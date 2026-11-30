@@ -59,7 +59,7 @@ npm start            # Entwicklung
 npm run dist:win     # release/win-unpacked + release/SOUL-AI-Setup-<version>.exe (benötigt NSIS/makensis)
 ```
 
-`npm run build:icon` erzeugt das Icon neu. `.github/workflows/build-windows.yml` baut den Installer auf einem Windows-Runner.
+`npm run build:icon` erzeugt das Icon neu. `.github/workflows/release.yml` baut den Installer auf einem Windows-Runner, testet die Windows-Helfer und veröffentlicht ihn bei einem Tag `v*` als GitHub-Release.
 
 ## Architektur
 
