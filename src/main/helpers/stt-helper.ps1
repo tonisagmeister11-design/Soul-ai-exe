@@ -13,7 +13,8 @@ try {
   if (-not $info) { $info = $all[0] }
   $eng = New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)
   $eng.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
-  $eng.SetInputToDefaultAudioDevice()
+  try { $eng.SetInputToDefaultAudioDevice() }
+  catch { Out-Json @{ type = 'error'; message = 'Kein Mikrofon gefunden. Bitte ein Mikrofon anschließen und in den Windows-Soundeinstellungen als Standard-Aufnahmegerät festlegen.' }; exit 3 }
   $eng.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(700)
   Register-ObjectEvent -InputObject $eng -EventName SpeechRecognized -SourceIdentifier rec | Out-Null
   Register-ObjectEvent -InputObject $eng -EventName SpeechHypothesized -SourceIdentifier hyp | Out-Null

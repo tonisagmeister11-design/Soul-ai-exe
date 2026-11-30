@@ -29,7 +29,7 @@ const { WindowsStt } = require('../../src/main/voice');
   stt.stop();
   console.log('Spracherkennung-Ereignisse:', JSON.stringify(events.slice(0, 3)));
   assert.ok(events.some((e) => e.type === 'ready' || e.type === 'error' || e.type === 'stopped'), 'STT-Helfer antwortet mit JSON');
-  const fatal = events.find((e) => e.type === 'error' && !/Spracherkennung installiert|audio|Audio|device|Gerät/i.test(e.message));
+  const fatal = events.find((e) => e.type === 'error' && !/Spracherkennung installiert|Mikrofon|audio|Audio|device|Gerät/i.test(e.message));
   if (fatal) throw new Error('STT-Helfer-Fehler: ' + fatal.message);
   console.log('Alle Windows-Helfer funktionieren ✓');
 })().catch((e) => { console.error(e); process.exit(1); });

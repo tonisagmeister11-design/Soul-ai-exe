@@ -44,6 +44,7 @@ jobs:
       - name: Echte Builds mit installierten Compilern
         run: node tests/integration/build.integration.js
         continue-on-error: true
+        timeout-minutes: 15
 
       - name: NSIS bereitstellen
         run: choco install nsis -y --no-progress

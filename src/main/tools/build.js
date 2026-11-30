@@ -81,14 +81,21 @@ function runStep(ctx, { label, cmd, args = [], cwd, env, timeoutSec = 1800, allo
     const onAbort = () => killTree(child);
     ctx.signal.addEventListener('abort', onAbort, { once: true });
     child.on('error', (e) => { clearTimeout(timer); ctx.progress({ phase: 'step', label, state: 'fail' }); reject(new Error(`${label}: ${cmd} konnte nicht gestartet werden (${e.code === 'ENOENT' ? 'nicht installiert' : e.message})`)); });
-    child.on('close', (code) => {
+    // Resolve when the process EXITS: build tools like the Gradle daemon can keep the output pipes open
+    // long after the build finished (seen on Windows), so waiting for 'close' alone could hang.
+    let finished = false;
+    const finish = (code) => {
+      if (finished) return; finished = true;
       clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort);
+      try { child.stdout.destroy(); child.stderr.destroy(); } catch {}
       const step = { label, code, ms: Date.now() - t0, output: out };
       if (ctx.signal.aborted) return reject(Object.assign(new Error('Abgebrochen'), { name: 'AbortError' }));
       ctx.progress({ phase: 'step', label, state: code === 0 || allowFail ? 'done' : 'fail' });
       if (code !== 0 && !allowFail) { const e = new Error(`${label} fehlgeschlagen (Exit ${code}):\n${trimOutput(out, 12000)}`); e.step = step; return reject(e); }
       resolve(step);
-    });
+    };
+    child.on('close', (code) => finish(code));
+    child.on('exit', (code) => setTimeout(() => finish(code), 1500));
   });
 }
 
@@ -306,7 +313,7 @@ const RECIPES = {
     const buildFile = ['build.gradle', 'build.gradle.kts'].map((f) => path.join(o.dir, f)).find((f) => fs.existsSync(f));
     const txt = buildFile ? fs.readFileSync(buildFile, 'utf8') : '';
     const task = /shadow/i.test(txt) ? 'shadowJar' : /remapJar|fabric-loom/i.test(txt) ? 'build' : 'build';
-    await runStep(ctx, { label: `Gradle ${task}`, cmd, args: [task, '--console=plain', ...(o.skip_tests ? ['-x', 'test'] : [])], cwd: o.dir });
+    await runStep(ctx, { label: `Gradle ${task}`, cmd, args: [task, '--console=plain', '--no-daemon', ...(o.skip_tests ? ['-x', 'test'] : [])], cwd: o.dir });
     const jars = listDir(path.join(o.dir, 'build', 'libs'), /\.jar$/i).filter((f) => !/(-sources|-javadoc|-plain|-dev)\.jar$/i.test(f));
     return RECIPES._javaArtifact(ctx, o, jars);
   },
