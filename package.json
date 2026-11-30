@@ -1,0 +1,88 @@
+{
+  "name": "soul-ai",
+  "productName": "SOUL AI",
+  "version": "1.2.0",
+  "description": "SOUL AI – persönlicher KI-Desktop-Assistent mit Claude",
+  "main": "src/main/main.js",
+  "author": "SOUL AI",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "build:renderer": "node scripts/build-renderer.mjs",
+    "build:icon": "node scripts/make-icon.cjs",
+    "start": "npm run build:renderer && electron .",
+    "test": "node --test tests/*.test.js",
+    "pack:win": "npm run build:renderer && electron-builder --win dir --x64",
+    "dist:win": "npm run pack:win && node scripts/make-installer.cjs",
+    "dist:win:builder": "npm run build:renderer && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@fontsource/orbitron": "^5.2.8",
+    "electron": "45.5.0",
+    "electron-builder": "26.0.12",
+    "esbuild": "0.25.10",
+    "pngjs": "7.0.0",
+    "resedit": "2.0.3",
+    "three": "0.180.0"
+  },
+  "build": {
+    "appId": "ai.soul.desktop",
+    "productName": "SOUL AI",
+    "copyright": "© SOUL AI",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/main/**/*",
+      "dist/renderer/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "src/main/helpers/*.ps1"
+    ],
+    "afterPack": "scripts/after-pack.cjs",
+    "electronLanguages": [
+      "de",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "artifactName": "SOUL-AI-Setup-${version}.${ext}",
+      "executableName": "SOUL AI"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SOUL AI",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "language": "1031",
+      "installerLanguages": [
+        "de_DE",
+        "en_US"
+      ],
+      "uninstallDisplayName": "SOUL AI"
+    }
+  }
+}

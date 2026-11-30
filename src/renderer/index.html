@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SOUL AI</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="vignette"></div>
+  <div id="scanlines"></div>
+
+  <div id="intro">
+    <div class="title-wrap"><h1 id="introTitle">SOUL AI</h1><div class="tag" id="introTag">NEURAL INTERFACE · POWERED BY CLAUDE</div></div>
+    <div id="boot"></div>
+    <div id="bootTimer"></div>
+    <div id="skipHint" title="Leertaste / Esc">ÜBERSPRINGEN ›</div>
+  </div>
+
+  <header id="topbar">
+    <div class="logo">SOUL <b>AI</b></div>
+    <div class="pill hide-compact" id="apiPill" title="Verbindung zur Claude API"><span class="dot" id="apiDot"></span><span id="apiText">API</span></div>
+    <div class="pill" id="statePill"><span class="dot" id="stateDot"></span><span id="stateText">STANDBY</span></div>
+    <div class="spacer"></div>
+    <button class="iconbtn hide-compact" data-open="conversations" title="Gespräche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H8l-4 4z"/></svg></button>
+    <button class="iconbtn hide-compact" data-open="projects" title="Projekte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h7l2 2h9v10H3z"/></svg></button>
+    <button class="iconbtn hide-compact" data-open="memory" title="Gedächtnis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></svg></button>
+    <button class="iconbtn hide-compact" data-open="activity" title="Aktivitätsprotokoll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></button>
+    <button class="iconbtn hide-compact" data-open="settings" title="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button id="killBtn" title="NOT-AUS: stoppt sofort alle Aktionen (Strg+Alt+Q)"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span id="killText">NOT-AUS</span></button>
+  </header>
+
+  <div id="compactBar"><span class="lbl" id="compactLbl">SOUL STEUERT DEN PC</span><button class="btn sm" id="compactExit">Vollbild</button></div>
+
+  <section id="hud">
+    <div class="state" id="hudState">STANDBY</div>
+    <div class="sub" id="hudSub">ALLE SYSTEME BEREIT</div>
+    <div class="meter" title="Mikrofonpegel"><i id="micMeter"></i></div>
+    <div id="hudTask"></div>
+    <div class="lines" id="hudLines"></div>
+  </section>
+
+  <aside id="chat">
+    <div id="resizer" title="Breite ändern"></div>
+    <div class="chat-head">
+      <div class="ttl" id="convTitle">Neue Unterhaltung</div>
+      <button class="model-chip" id="modelChip" title="Claude-Modell wechseln"><span class="dot ok"></span><span id="modelName">Claude</span><span class="chev">▾</span></button>
+      <button class="iconbtn" id="newChat" title="Neues Gespräch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div id="setupBanner" class="setup-banner hidden"><span>Kein Claude-API-Key hinterlegt – SOUL braucht ihn als Intelligenz.</span><button class="btn sm primary" id="setupBtn">Einrichten</button></div>
+    <div id="messages"></div>
+    <div class="composer">
+      <div class="atts" id="atts"></div>
+      <div class="inputrow">
+        <textarea id="input" rows="1" placeholder="Sprich mit SOUL … (Enter senden · Shift+Enter neue Zeile)"></textarea>
+        <input type="file" id="fileInput" multiple class="hidden">
+        <button class="cbtn" id="planBtn" title="Planmodus: erst Plan vorlegen, dann umsetzen (/plan)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5h11M9 12h11M9 19h11M4 5l1 1 2-2M4 12l1 1 2-2M4 19l1 1 2-2"/></svg></button>
+        <button class="cbtn" id="attachBtn" title="Datei/Bild anhängen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg></button>
+        <button class="cbtn" id="micBtn" title="Mikrofon (Strg+Leertaste)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button class="cbtn" id="sendBtn" title="Senden"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20l18-8L3 4l3 8-3 8zm3-8h8"/></svg></button>
+      </div>
+      <div class="meta"><span id="metaLeft"></span><span id="metaRight"></span></div>
+    </div>
+  </aside>
+
+  <div class="toast-wrap" id="toasts"></div>
+  <script src="app.js"></script>
+</body>
+</html>
