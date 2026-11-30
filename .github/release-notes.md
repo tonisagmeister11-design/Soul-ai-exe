@@ -1,8 +1,8 @@
-## SOUL AI 1.2.0
+## SOUL AI 1.2.1
 
 Persönlicher KI-Desktop-Assistent für Windows – Claude ist seine Intelligenz.
 
-**Download:** `SOUL-AI-Setup-1.2.0.exe` unten bei „Assets“.
+**Download:** `SOUL-AI-Setup-1.2.1.exe` unten bei „Assets“.
 
 ### Installation
 1. Setup ausführen (keine Admin-Rechte nötig). Der Installer ist nicht signiert: bei der SmartScreen-Warnung *Weitere Informationen → Trotzdem ausführen*.
@@ -17,3 +17,8 @@ Persönlicher KI-Desktop-Assistent für Windows – Claude ist seine Intelligenz
 - PC-Steuerung mit Berechtigungsmanager, Not-Aus (Strg+Alt+Q) und Aktivitätsprotokoll
 
 SHA-256: siehe `SHA256SUMS.txt`
+
+### Neu in 1.2.1
+- Windows: Maven-, npm- und npx-Builds starten jetzt zuverlässig (vorher wurde das falsche Skript gewählt)
+- Windows: Gradle-Builds hängen nicht mehr am Gradle-Daemon
+- Verständliche Meldung, wenn kein Mikrofon angeschlossen ist

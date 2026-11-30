@@ -15,12 +15,18 @@ const SKIP = new Set(['node_modules', '.git', '.soul', 'release', 'target', 'bui
 
 // ------------------------------------------------------------------ command resolution & PATH
 function exists(p) { try { return fs.statSync(p).isFile(); } catch { return false; } }
-function resolveCmd(cmd) {
-  if (path.isAbsolute(cmd)) return exists(cmd) ? cmd : null;
-  const exts = WIN ? ['', ...(process.env.PATHEXT || '.EXE;.CMD;.BAT;.COM').toLowerCase().split(';')] : [''];
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+/** Find an executable on PATH. On Windows only real executables count (PATHEXT): Maven, npm etc. ship an
+ *  extension-less shell script next to mvn.cmd / npm.cmd, which Windows cannot start. */
+function resolveCmd(cmd, { platform = process.platform, pathEnv = process.env.PATH, pathext = process.env.PATHEXT } = {}) {
+  const win = platform === 'win32';
+  const P = path; // native path ops; only the executable rules depend on the target platform
+  const exts = (pathext || '.COM;.EXE;.BAT;.CMD').toLowerCase().split(';').filter(Boolean);
+  const hasExt = win && exts.includes(P.extname(cmd).toLowerCase());
+  if (P.isAbsolute(cmd)) return exists(cmd) && (!win || hasExt) ? cmd : null;
+  const tries = win ? (hasExt ? [''] : exts) : [''];
+  for (const dir of (pathEnv || '').split(path.delimiter)) {
     if (!dir) continue;
-    for (const e of exts) { const f = path.join(dir.replace(/^"|"$/g, ''), cmd + e); if (exists(f)) return f; }
+    for (const e of tries) { const f = P.join(dir.replace(/^"|"$/g, ''), cmd + e); if (exists(f)) return f; }
   }
   return null;
 }

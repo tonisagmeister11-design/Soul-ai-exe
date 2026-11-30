@@ -56,6 +56,18 @@ test('project language detection and Java main class', async () => {
   assert.equal(findJavaMain([j]), 'com.x.Start');
 });
 
+test('Windows command resolution prefers .cmd/.exe over extension-less scripts', () => {
+  const { resolveCmd } = require('../src/main/tools/build');
+  const d = tmp();
+  for (const f of ['mvn', 'mvn.cmd', 'npm', 'npm.cmd', 'java.exe', 'gradlew']) fs.writeFileSync(path.join(d, f), '');
+  const opt = { platform: 'win32', pathEnv: d, pathext: '.COM;.EXE;.BAT;.CMD' };
+  assert.equal(path.basename(resolveCmd('mvn', opt)), 'mvn.cmd');
+  assert.equal(path.basename(resolveCmd('npm', opt)), 'npm.cmd');
+  assert.equal(path.basename(resolveCmd('java', opt)), 'java.exe');
+  assert.equal(resolveCmd('gradlew', opt), null, 'extension-less script is not runnable on Windows');
+  assert.equal(path.basename(resolveCmd('npm.cmd', opt)), 'npm.cmd');
+});
+
 test('installable toolchains use plausible winget ids', () => {
   for (const [k, v] of Object.entries(INSTALLABLE)) assert.ok(v.pip || /^[A-Za-z0-9]+(\.[A-Za-z0-9+-]+)+$/.test(v.winget), k);
 });
