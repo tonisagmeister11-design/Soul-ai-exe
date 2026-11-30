@@ -56,7 +56,8 @@ test('path guard: protected and secret files are refused, workspace allowed', as
   assert.equal(await p.checkPath('a/b.txt', 'write'), path.join(dir, 'a', 'b.txt'));
   await assert.rejects(p.checkPath(path.join(os.homedir(), '.ssh', 'id_rsa'), 'read'));
   await assert.rejects(p.checkPath(path.join(dir, '.env'), 'read'));
-  await assert.rejects(p.checkPath('/etc/passwd', 'read'));
+  const sysFile = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'config', 'SAM') : '/etc/passwd';
+  await assert.rejects(p.checkPath(sysFile, 'read'), /Geschützter Systempfad/);
   await assert.rejects(p.checkPath(path.join(os.tmpdir(), 'elsewhere.txt'), 'write'));
   assert.equal(asked.length, 1, 'outside write must ask');
   assert.equal(asked[0].critical, true);
