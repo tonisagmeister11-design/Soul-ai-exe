@@ -47,7 +47,7 @@ function tools() {
   return [
     {
       name: 'open', kind: 'pc',
-      description: 'Öffnet ein Programm ("paint", "word", "spotify", Pfad zu einer .exe), eine Datei, einen Ordner oder eine Internetadresse im normalen Browser des Nutzers.',
+      description: 'Öffnet ein Programm ("editor" = Notepad, "paint", "rechner", "word", "spotify", Pfad zu einer .exe), eine Datei, einen Ordner oder eine Internetadresse im normalen Browser des Nutzers.',
       schema: z.object({ target: z.string(), args: z.array(z.string()).optional() }),
       async run(inp, ctx) {
         const t = inp.target.trim();
