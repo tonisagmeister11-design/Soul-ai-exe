@@ -56,7 +56,9 @@ function createServices(host) {
     if (host.notify && !view.every) host.notify(`${view.name} ist ${view.status === 'failed' ? 'gescheitert' : view.status === 'stopped' ? 'angehalten' : 'fertig'}`, String(view.result || '').slice(0, 180));
     if (!pending) s.deliverReports();
   };
-  s.onTurnFinished = (conv) => { if (host.isCompact && host.isCompact()) { host.compact(false); if (host.focus) host.focus(); } s.pcLock.release('main'); if (s.manager.hasReports(conv.id)) setTimeout(() => s.deliverReports(), 400); else setTimeout(() => { if (conv === s.conv && !s.agent.busy && !s.perms.halted && !s.manager.activeCount() && (process.env.SOUL_ENGINE_URL || s.brains.status().loaded)) s.preload().catch(() => {}); }, 1500); }; // reads ahead for the next question
+  s.onTurnFinished = (conv) => { if (host.isCompact && host.isCompact()) { host.compact(false); if (host.focus) host.focus(); } s.pcLock.release('main'); if (s.manager.hasReports(conv.id)) setTimeout(() => s.deliverReports(), 400); else s.readAhead(1500); };
+  /** Reads the open conversation while nothing else is going on, so the next answer starts at once. */
+  s.readAhead = (ms = 600) => { clearTimeout(s.aheadTimer); s.aheadTimer = setTimeout(() => { if (!s.agent.busy && !s.perms.halted && !s.manager.activeCount() && (process.env.SOUL_ENGINE_URL || s.brains.status().loaded)) s.preload().catch(() => {}); }, ms); };
   s.manager = new AgentManager(s);
   s.agent = new Agent(s);
 
@@ -79,7 +81,7 @@ function createServices(host) {
   const last = s.conversations.list()[0];
   s.conv = (last && s.conversations.load(last.id)) || s.conversations.create('Soul');
   s.halt = () => { s.perms.halt(); s.agent.cancel(); s.manager.stopAll(); files.stopAllProcesses(); s.pc.stop(); s.pcLock.release(); s.stt.stop(); s.workshop.close(); s.browser.closeAll(); };
-  s.shutdown = () => { clearInterval(s.idleTimer); try { if (s.conv) s.conversations.save(s.conv); } catch {} s.manager.shutdown(); files.stopAllProcesses(); s.pc.stop(); s.stt.stop(); s.voice.stop(); s.workshop.close(); s.knowledge.close(); s.engine.cancelDownload(); s.voice.cancel(); s.engine.killNow(); };
+  s.shutdown = () => { clearTimeout(s.aheadTimer); clearInterval(s.idleTimer); try { if (s.conv) s.conversations.save(s.conv); } catch {} s.manager.shutdown(); files.stopAllProcesses(); s.pc.stop(); s.stt.stop(); s.voice.stop(); s.workshop.close(); s.knowledge.close(); s.engine.cancelDownload(); s.voice.cancel(); s.engine.killNow(); };
   return s;
 }
 module.exports = { createServices };

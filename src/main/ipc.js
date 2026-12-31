@@ -106,8 +106,8 @@ function registerIpc(svc, ui) {
     svc.conversations.save(svc.conv); svc.perms.log({ type: 'revert', turnId, ...res }); return res;
   });
   h('conv:list', () => svc.conversations.list());
-  h('conv:new', () => { notBusy(); svc.conv = svc.conversations.create(svc.brains.status().name); return convPayload(svc.conv); });
-  h('conv:load', (id) => { notBusy(); const c = svc.conversations.load(id); if (!c) throw new Error('Gespräch nicht gefunden'); svc.conv = c; setTimeout(() => svc.deliverReports(), 500); return convPayload(c); });
+  h('conv:new', () => { notBusy(); svc.conv = svc.conversations.create(svc.brains.status().name); svc.readAhead(); return convPayload(svc.conv); });
+  h('conv:load', (id) => { notBusy(); const c = svc.conversations.load(id); if (!c) throw new Error('Gespräch nicht gefunden'); svc.conv = c; setTimeout(() => svc.deliverReports(), 500); svc.readAhead(); return convPayload(c); });
   h('conv:delete', (id) => { if (svc.conv.id === id) notBusy(); svc.conversations.remove(id); if (svc.conv.id === id) svc.conv = svc.conversations.create('Soul'); return { list: svc.conversations.list(), current: convPayload(svc.conv) }; });
 
   h('memory:list', () => svc.memory.list()); h('memory:add', (m) => svc.memory.add(m)); h('memory:update', (id, p) => svc.memory.update(id, p)); h('memory:delete', (id) => svc.memory.remove(id));
