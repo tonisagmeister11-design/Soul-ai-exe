@@ -40,7 +40,7 @@ function strip(code) { // the usual scaffolding small models add although the en
 
 /** Measures how the parts fit together: a list with positions, and groups of parts that touch nothing else. Pictures alone hide such mistakes. */
 function assembly(scene, whole) {
-  const f = (v) => [v.x, v.y, v.z].map((n) => +n.toFixed(2)).join('/'), parts = [], eps = Math.max(...whole.toArray()) * 0.012;
+  const n = (v) => +v.toFixed(2), f = (v) => [v.x, v.y, v.z].map(n).join('/'), parts = [], eps = Math.max(...whole.toArray()) * 0.012;
   scene.traverse((o) => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return; const c = [].concat(o.material)[0], up = []; for (let p = o; p && p !== scene; p = p.parent) if (p.name) up.push(p.name); parts.push({ o, b, label: `${up[0] || o.geometry.type.replace('Geometry', '')}${c && c.color ? ' #' + c.color.getHexString() : ''}`, c: b.getCenter(new THREE.Vector3()), s: b.getSize(new THREE.Vector3()) }); });
   if (parts.length > 1500) return { list: '', loose: [] };
   const root = parts.map((_, i) => i), find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; }, big = parts.map((p) => p.b.clone().expandByScalar(eps / 2));
@@ -54,10 +54,10 @@ function assembly(scene, whole) {
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (find(i) !== find(j) && big[i].intersectsBox(big[j]) && touch(parts[i], parts[j])) root[find(i)] = find(j);
   const groups = new Map(); parts.forEach((p, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
   const vol = (l) => l.reduce((n, p) => n + (p.s.x + eps) * (p.s.y + eps) * (p.s.z + eps), 0), sorted = [...groups.values()].sort((a, b) => vol(b) - vol(a)), main = new THREE.Box3(); if (sorted[0]) sorted[0].forEach((p) => main.union(p.b));
-  const loose = sorted.slice(1).map((l) => { const b = new THREE.Box3(); l.forEach((p) => b.union(p.b)); const c = b.getCenter(new THREE.Vector3()), n = main.clampPoint(c, new THREE.Vector3()); return { text: `${[...new Set(l.map((p) => p.label))].slice(0, 3).join(', ')}${l.length > 1 ? ` (${l.length} Teile)` : ''} bei ${f(c)}, Abstand ${n.distanceTo(c).toFixed(2)} m` }; });
+  const loose = sorted.slice(1).map((l) => { const b = new THREE.Box3(); l.forEach((p) => b.union(p.b)); const d = [['y', 'hoch', 'tief'], ['x', 'weit rechts', 'weit links'], ['z', 'weit vorne', 'weit hinten']].flatMap(([a, more, less]) => (b.min[a] > main.max[a] ? [`${n(b.min[a] - main.max[a])} zu ${more} (beginnt bei ${a}=${n(b.min[a])}, der Hauptkörper endet bei ${a}=${n(main.max[a])})`] : b.max[a] < main.min[a] ? [`${n(main.min[a] - b.max[a])} zu ${less} (endet bei ${a}=${n(b.max[a])}, der Hauptkörper beginnt bei ${a}=${n(main.min[a])})`] : [])); return { text: `${[...new Set(l.map((p) => p.label))].slice(0, 3).join(', ')}${l.length > 1 ? ` (${l.length} Teile)` : ''}: ${d.join(' und ') || `liegt bei ${f(b.getCenter(new THREE.Vector3()))} daneben, ohne eine Fläche zu berühren`}` }; });
   const same = new Map(); for (const p of parts) { const k = p.label.split(' #')[0] + f(p.s); if (!same.has(k)) same.set(k, []); same.get(k).push(p); }
-  const list = [...same.values()].slice(0, 16).map((l) => `${l[0].label}${l.length > 1 ? ' ×' + l.length : ''}: Mitte ${l.slice(0, 4).map((p) => f(p.c)).join(' und ')}, Größe ${f(l[0].s)}`).join('\n');
-  return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, main: `Mitte ${f(main.getCenter(new THREE.Vector3()))}, Größe ${f(main.getSize(new THREE.Vector3()))}` };
+  const list = [...same.values()].slice(0, 16).map((l) => `${l[0].label}${l.length > 1 ? ' ×' + l.length : ''}: ${l.every((p) => n(p.b.min.y) === n(l[0].b.min.y)) ? `von y=${n(l[0].b.min.y)} bis y=${n(l[0].b.max.y)}, Mitte x/z ${l.slice(0, 4).map((p) => n(p.c.x) + '/' + n(p.c.z)).join(' und ')}` : `Mitte x/y/z ${l.slice(0, 4).map((p) => f(p.c)).join(' und ')}`}, Größe ${f(l[0].s)}`).join('\n');
+  return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, main: `von y=${n(main.min.y)} bis y=${n(main.max.y)}` };
 }
 /** "const window = …" for a window of a house or rocket hides the browser's own object: say so, instead of letting the model guess. */
 function nameHint(msg) { const m = /Cannot access '(\w+)' before initialization/.exec(msg || ''); return !m ? '' : m[1] in window ? `. Du hast ein eigenes Teil "${m[1]}" genannt, so heißt aber schon etwas Eingebautes. Benenne nur dein Teil um, zum Beispiel "${m[1]}Teil", und lass den übrigen Code gleich` : `. "${m[1]}" wird benutzt, bevor es angelegt ist. Verschiebe die Anlage nach oben`; }
@@ -91,7 +91,7 @@ window.runModel = async (code, formats) => {
   if (bad) warnings.push(`${bad} ungültige Koordinaten (NaN) wurden auf 0 gesetzt, prüfe die Berechnung`);
   scene.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
   if (!Number.isFinite(size.length()) || size.length() === 0) return { error: 'Das Modell hat keine Ausdehnung.' };
-  if (Math.abs(box.min.y) > size.y * 0.05 + 0.001) warnings.push(box.min.y > 0 ? 'das Modell schwebt über dem Boden' : 'das Modell ragt unter den Boden (y < 0)');
+  if (Math.abs(box.min.y) > size.y * 0.05 + 0.001) warnings.push(box.min.y > 0 ? `das Modell schwebt ${+box.min.y.toFixed(2)} über dem Boden` : `das Modell ragt ${+(-box.min.y).toFixed(2)} unter den Boden, hebe alles um diesen Wert an`);
   if (meshes === 1 && tris < 100) warnings.push('sehr einfach, mehr Details würden es deutlich besser machen');
   const fit = assembly(scene, size); const { sheet: preview, poster } = await render4(scene, box);
   // instanced meshes become normal ones so every format contains them

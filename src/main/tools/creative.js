@@ -27,7 +27,7 @@ function verifyFile(format, buf) {
 /** What the measuring found out, in words a small model can act on. */
 function fitText(fit) {
   if (!fit) return ''; const l = fit.loose || [];
-  return `${fit.list ? '\nTeile (x/y/z):\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${l.slice(0, 8).map((x) => x.text).join('; ')}${l.length > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: korrigiere die Positionen (y ist oben, x und z sind seitlich) und rufe model3d_code mit model_id und edits erneut auf.` : ''}`;
+  return `${fit.list ? '\nTeile:\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${l.slice(0, 8).map((x) => x.text).join('; ')}${l.length > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: korrigiere die Positionen genau um diese Werte und rufe model3d_code mit model_id und edits erneut auf.` : ''}`;
 }
 
 const draftFile = (ctx, name) => path.join(projectDir(ctx), 'models', name, 'entwurf.js');
