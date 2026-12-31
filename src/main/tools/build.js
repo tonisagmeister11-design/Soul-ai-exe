@@ -39,6 +39,9 @@ function addToPath(dir) {
 }
 function globDirs(base, re) { try { return fs.readdirSync(base).filter((d) => re.test(d)).sort().reverse().map((d) => path.join(base, d)); } catch { return []; } }
 
+/** Every Python on this PC that can be started, best guess first. */
+const pythons = () => (WIN ? [['py', ['-3']], ['python', []], ['python3', []]] : [['python3', []], ['python', []]]).filter((c) => resolveCmd(c[0]));
+
 /** .NET can be installed several times, often only to run programs. Puts the one that can also build first; null if there is none. */
 function dotnetSdk() {
   const exe = WIN ? 'dotnet.exe' : 'dotnet', dirs = [...(process.env.PATH || '').split(path.delimiter), process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Microsoft', 'dotnet'), path.join(os.homedir(), '.dotnet')].filter(Boolean).map((d) => d.replace(/^"|"$/g, ''));
@@ -382,10 +385,9 @@ const RECIPES = {
     return { ...img, extra: [dst], runJar: dst };
   },
   async python(ctx, o) {
-    const py = WIN ? (resolveCmd('py') ? ['py', ['-3']] : ['python', []]) : [resolveCmd('python3') ? 'python3' : 'python', []];
-    if (!resolveCmd(py[0])) throw new Error('Python fehlt – mit install_toolchain("python") installieren.');
-    const check = await probe(py[0], [...py[1], '-m', 'PyInstaller', '--version']);
-    if (!check || check.code !== 0) throw new Error('PyInstaller fehlt – mit install_toolchain("pyinstaller") installieren.');
+    const all = pythons(); if (!all.length) throw new Error('Python fehlt – mit install_toolchain("python") installieren.');
+    let py = null; for (const c of all) { const r = await probe(c[0], [...c[1], '-m', 'PyInstaller', '--version']); if (r && r.code === 0) { py = c; break; } } // several Pythons can be installed, only one of them may have it
+    if (!py) throw new Error('PyInstaller fehlt – mit install_toolchain("pyinstaller") installieren.');
     let entry = o.entry && path.resolve(o.dir, o.entry);
     if (!entry) { const files = await walkFiles(o.dir, ['.py']); entry = files.find((f) => /^(main|app|__main__|run)\.py$/i.test(path.basename(f))) || files.find((f) => /__name__\s*==\s*['"]__main__['"]/.test(fs.readFileSync(f, 'utf8'))); }
     if (!entry) throw new Error('Kein Python-Einstiegspunkt gefunden – entry angeben (z. B. main.py).');

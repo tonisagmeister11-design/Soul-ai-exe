@@ -1,6 +1,8 @@
 'use strict';
 // Conversation history helpers: token estimates, trimming old tool output and images, summarising.
 const IMG_TOKENS = 1100;
+/** Marks shortened text. A model that copies it into a file would destroy the file, see loop.js. */
+const CUT = 'Zeichen gekürzt, vollständiger Inhalt steht in der Datei';
 
 function estimate(messages) {
   let n = 0;
@@ -14,26 +16,42 @@ function estimate(messages) {
 }
 
 /** Shorten old tool results and drop old screenshots. Keeps the last `keep` messages untouched. Returns true when something changed. */
-function trimOld(messages, { keep = 6, maxChars = 900, keepImages = 1 } = {}) {
+function trimOld(messages, { keep = 6, maxChars = 900, keepImages = 1, maxArgs = 4000, toolsOnly = false } = {}) {
   let changed = false, images = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
-    if (Array.isArray(m.content)) {
+    if (Array.isArray(m.content) && !(toolsOnly && m.role !== 'tool')) {
       m.content = m.content.map((b) => { if (b.type !== 'image_url') return b; images++; if (images <= keepImages) return b; changed = true; return { type: 'text', text: '[älteres Bild entfernt]' }; });
     }
     if (i >= messages.length - keep) continue;
     if (m.role === 'tool') {
+      const one = Array.isArray(m.content) && m.content.every((b) => b.type === 'text'); if (one) m.content = m.content.map((b) => b.text).join('\n');
       const t = typeof m.content === 'string' ? m.content : null;
       if (t && t.length > maxChars) { m.content = t.slice(0, maxChars * 0.7) + `\n[… ${t.length - maxChars} Zeichen gekürzt …]\n` + t.slice(-maxChars * 0.3); changed = true; }
     }
     for (const c of m.tool_calls || []) {
-      if ((c.function.arguments || '').length > 4000) {
-        try { const a = JSON.parse(c.function.arguments); let hit = false; for (const k of Object.keys(a)) if (typeof a[k] === 'string' && a[k].length > 1500) { a[k] = a[k].slice(0, 400) + `\n[… ${a[k].length - 400} Zeichen gekürzt, vollständiger Inhalt steht in der Datei …]`; hit = true; } if (hit) { c.function.arguments = JSON.stringify(a); changed = true; } } catch {}
+      if ((c.function.arguments || '').length > maxArgs) {
+        try { const a = JSON.parse(c.function.arguments); let hit = false; for (const k of Object.keys(a)) if (typeof a[k] === 'string' && a[k].length > Math.min(1500, maxArgs)) { a[k] = a[k].slice(0, 400) + `\n[… ${a[k].length - 400} ${CUT} …]`; hit = true; } if (hit) { c.function.arguments = JSON.stringify(a); changed = true; } } catch {}
       }
     }
   }
   return changed;
 }
+
+/**
+ * Called when a turn is over. What the tools returned has done its job: keep it short, forget pictures and refused repeats.
+ * The next question is then answered much sooner, because less has to be read. Nothing is lost, files and pages can be opened again.
+ */
+function settle(messages, slow) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]; if (m.role !== 'assistant' || !(m.tool_calls || []).length || textIn(m.content)) continue;
+    const res = messages.slice(i + 1, i + 1 + m.tool_calls.length); if (res.length === m.tool_calls.length && res.every((r) => r.role === 'tool' && String(r.content).startsWith(REPEATED))) messages.splice(i, 1 + res.length);
+  }
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === 'user' && typeof messages[i].content === 'string' && messages[i].content.startsWith('[System]')) messages.splice(i, 1);
+  trimOld(messages, slow ? { keep: 0, maxChars: 700, keepImages: 0, maxArgs: 900, toolsOnly: true } : { keep: 4, maxChars: 6000, keepImages: 1, toolsOnly: true });
+}
+const REPEATED = 'Du hast genau diesen Aufruf schon mehrfach gemacht';
+const textIn = (c) => String(typeof c === 'string' ? c : (c || []).map((b) => b.text || '').join('')).trim();
 
 function render(messages, max) {
   const out = [];
@@ -73,4 +91,4 @@ function migrate(conv) {
   return conv;
 }
 
-module.exports = { estimate, trimOld, render, tailStart, migrate, IMG_TOKENS };
+module.exports = { settle, REPEATED, CUT, estimate, trimOld, render, tailStart, migrate, IMG_TOKENS };

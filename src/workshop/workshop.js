@@ -13,6 +13,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { MeshBVH } from 'three-mesh-bvh';
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg';
 
 const toB64 = async (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
@@ -27,6 +28,11 @@ function CSG(a, b, op = 'subtract') {
 }
 function canvasTexture(w, h, draw) { const c = document.createElement('canvas'); c.width = Math.min(2048, w | 0 || 512); c.height = Math.min(2048, h | 0 || 512); draw(c.getContext('2d'), c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
 
+// Models like to add what every web example has: a renderer, camera controls, an animation loop. None of it belongs to the
+// model, so it may be there but does nothing.
+const nothing = () => { const f = function () { return p; }, p = new Proxy(f, { get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : k === 'domElement' ? document.createElement('canvas') : p), set: () => true, apply: () => p, construct: () => p }); return p; };
+const LIB = { ...THREE, WebGLRenderer: nothing(), WebGPURenderer: nothing() }; window.THREE = LIB;
+const SCAFFOLD = { OrbitControls: nothing(), requestAnimationFrame: () => 0, setInterval: () => 0, alert: () => {} };
 function strip(code) { // the usual scaffolding small models add although the environment already provides it
   return String(code).replace(/^\s*import\s[^;]*?from\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*import\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*export\s+(default\s+)?/gm, '')
     .replace(/^(\s*)(?:const|let|var)\s+scene\s*=\s*new\s+THREE\.Scene\(\s*\)\s*;?/gm, '$1').replace(/^(\s*)(?:const|let|var)\s+(THREE)\s*=.*$/gm, '$1');
@@ -35,10 +41,17 @@ function strip(code) { // the usual scaffolding small models add although the en
 /** Measures how the parts fit together: a list with positions, and groups of parts that touch nothing else. Pictures alone hide such mistakes. */
 function assembly(scene, whole) {
   const f = (v) => [v.x, v.y, v.z].map((n) => +n.toFixed(2)).join('/'), parts = [], eps = Math.max(...whole.toArray()) * 0.012;
-  scene.traverse((o) => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return; const c = [].concat(o.material)[0], up = []; for (let p = o; p && p !== scene; p = p.parent) if (p.name) up.push(p.name); parts.push({ b, label: `${up[0] || o.geometry.type.replace('Geometry', '')}${c && c.color ? ' #' + c.color.getHexString() : ''}`, c: b.getCenter(new THREE.Vector3()), s: b.getSize(new THREE.Vector3()) }); });
+  scene.traverse((o) => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return; const c = [].concat(o.material)[0], up = []; for (let p = o; p && p !== scene; p = p.parent) if (p.name) up.push(p.name); parts.push({ o, b, label: `${up[0] || o.geometry.type.replace('Geometry', '')}${c && c.color ? ' #' + c.color.getHexString() : ''}`, c: b.getCenter(new THREE.Vector3()), s: b.getSize(new THREE.Vector3()) }); });
   if (parts.length > 1500) return { list: '', loose: [] };
   const root = parts.map((_, i) => i), find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; }, big = parts.map((p) => p.b.clone().expandByScalar(eps / 2));
-  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (find(i) !== find(j) && big[i].intersectsBox(big[j])) root[find(i)] = find(j);
+  // Boxes that overlap are only a hint: what counts is the distance between the surfaces themselves.
+  const exact = parts.length <= 250, end = performance.now() + 6000, none = new THREE.Matrix4();
+  const world = (p) => { if (p.g === undefined) { p.g = null; const q = p.o.geometry; if (exact && !p.o.isInstancedMesh && !p.o.isSkinnedMesh && q.attributes.position.count < 60000) { const g = new THREE.BufferGeometry(); g.setAttribute('position', q.attributes.position.clone()); if (q.index) g.setIndex(q.index.clone()); g.applyMatrix4(p.o.matrixWorld); g.boundsTree = new MeshBVH(g); g.computeBoundingBox(); p.g = g; } } return p.g; };
+  const touch = (p, q) => {
+    if (p.b.containsBox(q.b) || q.b.containsBox(p.b)) return true; const a = world(p), b = world(q); if (!a || !b || performance.now() > end) return true;
+    const [s, l] = a.attributes.position.count < b.attributes.position.count ? [a, b] : [b, a]; return !!l.boundsTree.closestPointToGeometry(s, none, {}, {}, 0, eps);
+  };
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (find(i) !== find(j) && big[i].intersectsBox(big[j]) && touch(parts[i], parts[j])) root[find(i)] = find(j);
   const groups = new Map(); parts.forEach((p, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
   const vol = (l) => l.reduce((n, p) => n + (p.s.x + eps) * (p.s.y + eps) * (p.s.z + eps), 0), sorted = [...groups.values()].sort((a, b) => vol(b) - vol(a)), main = new THREE.Box3(); if (sorted[0]) sorted[0].forEach((p) => main.union(p.b));
   const loose = sorted.slice(1).map((l) => { const b = new THREE.Box3(); l.forEach((p) => b.union(p.b)); const c = b.getCenter(new THREE.Vector3()), n = main.clampPoint(c, new THREE.Vector3()); return { text: `${[...new Set(l.map((p) => p.label))].slice(0, 3).join(', ')}${l.length > 1 ? ` (${l.length} Teile)` : ''} bei ${f(c)}, Abstand ${n.distanceTo(c).toFixed(2)} m` }; });
@@ -49,7 +62,7 @@ function assembly(scene, whole) {
 window.runModel = async (code, formats) => {
   const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; const src = strip(code), simplex = new SimplexNoise({ random: rng(7) }); let result;
   const env = {
-    THREE, scene, RoundedBoxGeometry, ConvexGeometry, ParametricGeometry, CSG, canvasTexture, random: rng(1234567), BufferGeometryUtils,
+    ...SCAFFOLD, THREE: LIB, scene, RoundedBoxGeometry, ConvexGeometry, ParametricGeometry, CSG, canvasTexture, random: rng(1234567), BufferGeometryUtils,
     mergeGeometries: BufferGeometryUtils.mergeGeometries, noise: (x = 0, y = 0, z = 0) => simplex.noise3d(x, y, z),
     TextGeometry: function (text, o = {}) { return new TextGeometry(String(text), { font: new FontLoader().parse(fontJson), size: 0.1, depth: 0.02, ...o, ...(o.height && !o.depth ? { depth: o.height } : {}) }); },
   };
@@ -60,8 +73,9 @@ window.runModel = async (code, formats) => {
   } catch (e) { const l = /<anonymous>:(\d+):/.exec(e.stack || ''); const line = l ? +l[1] - 3 : null; return { error: `${e.name}: ${e.message}`, line, source: line ? (src.split('\n')[line - 1] || '').trim().slice(0, 160) : '' }; }
   if (result && result.isObject3D && result !== scene && !result.parent) scene.add(result);
   const clips = result && Array.isArray(result.animations) ? result.animations : [];
-  const drop = []; let meshes = 0, tris = 0, bad = 0;
+  const drop = []; let dots = 0, meshes = 0, tris = 0, bad = 0;
   scene.traverse((o) => {
+    if (o.isPoints || o.isSprite) { drop.push(o); dots++; return; }
     if (o.isLight || o.isCamera || (o.isLine && !o.isMesh) || o.type.endsWith('Helper')) { drop.push(o); return; }
     if (!o.isMesh) return; meshes++; const g = o.geometry; const p = g && g.attributes.position; if (!p || !p.count) { drop.push(o); return; }
     for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) { p.array[i] = 0; bad++; }
@@ -70,6 +84,7 @@ window.runModel = async (code, formats) => {
   });
   drop.forEach((o) => o.removeFromParent());
   if (!meshes) return { error: 'Es wurde nichts zur Szene hinzugefügt. Füge deine Objekte mit scene.add(...) ein.' };
+  if (dots) warnings.push('THREE.Points und Sprites gehören nicht zu einem Modell und wurden weggelassen, nimm dafür kleine Körper');
   if (tris > 3e6) return { error: `Zu viele Dreiecke (${Math.round(tris)}). Bitte unter 1 Million bleiben.` };
   if (bad) warnings.push(`${bad} ungültige Koordinaten (NaN) wurden auf 0 gesetzt, prüfe die Berechnung`);
   scene.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());

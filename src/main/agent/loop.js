@@ -25,6 +25,8 @@ function toolDefs(registry, packs, allow) {
   return registry.definitions().filter((d) => names.has(d.function.name) && (!allow || allow.has(d.function.name)));
 }
 
+/** Calls that may well be the same several times, and calls that change nothing more after the third time. */
+const FREE = /^(browser_scroll|keyboard|mouse|process_control|agents_status)$/, CIRCLE = /^(window|open|draw|browser_open)$/;
 /** Tools whose result is worth a second look. Opening a page or a program is not: there the answer should simply come fast. */
 const MAKES = /^(write_file|edit_file|multi_edit|model3d_code|blender_run_script|build_executable)$/;
 
@@ -34,7 +36,7 @@ const MAKES = /^(write_file|edit_file|multi_edit|model3d_code|blender_run_script
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, acted = 0, made = 0, finalText = '';
+  const recent = []; let nudges = 0, checks = 0, acted = 0, made = 0, blocked = 0, stopping = false, finalText = ''; const count = new Map();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -80,7 +82,7 @@ async function runLoop(o) {
       if (checking) { sink.discard(msgId); conv.messages.pop(); return finalText; }
       conv.messages.push(msg); sink.end(msgId, 'stop'); finalText = text;
       // Self-check: after real work a second, unbiased look at the result. Only a concrete problem sends Soul back to work.
-      if (o.selfCheck && (made || acted >= 4) && checks < 2) {
+      if (o.selfCheck && !stopping && (made || acted >= 4) && checks < 2) {
         checks++; acted = made = 0; sink.state('checking'); let problem = null;
         try { problem = await review(ep, conv.messages, text, { signal, budget: thinkingBudget('auto', o.speed && o.speed()) }); } catch (e) { if (signal.aborted) throw new Cancelled(); }
         if (o.log) o.log({ tool: 'selbstkontrolle', ok: !problem, ms: 0, summary: problem || 'OK' });
@@ -101,13 +103,16 @@ async function runLoop(o) {
       const t0 = Date.now(); let res;
       const sig = c.name + ' ' + c.raw;
       recent.push(sig); if (recent.length > 8) recent.shift();
+      const times = (count.get(sig) || 0) + 1; count.set(sig, times);
+      const again = (recent.filter((x) => x === sig).length >= 3 && !FREE.test(c.name)) || (CIRCLE.test(c.name) && times > 3);
       if (!c.input) res = { content: r.finish === 'length' ? 'Die Eingabe war zu lang und wurde abgeschnitten. Teile sie auf: schreibe erst einen kleineren Teil der Datei und ergänze den Rest mit edit_file.' : 'Die Eingabe war kein gültiges JSON. Bitte erneut aufrufen.', isError: true };
-      else if (recent.filter((x) => x === sig).length >= 3 && !/^(browser_scroll|keyboard|mouse|process_control|agents_status)$/.test(c.name)) res = { content: 'Du hast genau diesen Aufruf schon mehrfach gemacht, ohne weiterzukommen. Wähle einen anderen Weg oder sage dem Nutzer ehrlich, woran es hängt.', isError: true };
+      else if (again) { blocked++; res = { content: H.REPEATED + ', ohne weiterzukommen. Wähle einen anderen Weg oder sage dem Nutzer ehrlich, woran es hängt.', isError: true }; }
+      else if (Object.values(c.input).some((v) => typeof v === 'string' && v.includes(H.CUT))) res = { content: 'Dein Text enthält den Platzhalter einer gekürzten Anzeige. Schreibe den Inhalt vollständig aus, lies dafür bei Bedarf die Datei mit read_file.', isError: true };
       else {
         const pack = packOf(c.name); if (pack && pack !== 'core') conv.packs.add(pack);
         if (o.allow && !o.allow.has(c.name)) res = { content: 'Dieses Werkzeug steht dir nicht zur Verfügung.', isError: true };
         else res = await registry.execute({ id: c.id, name: c.name, input: c.input }, o.makeCtx({ id: c.id, name: c.name, conv, signal, progress: (d) => sink.toolProgress(c.id, d) }));
-        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { acted++; if (MAKES.test(c.name)) made++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense
+        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { acted++; if (times === 1) blocked = 0; if (MAKES.test(c.name)) made++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense
       }
       const ms = Date.now() - t0, maxChars = Math.floor(ep.ctx * 0.22 * 3);
       const content = clip(res.content, maxChars);
@@ -117,6 +122,9 @@ async function runLoop(o) {
     }
     sink.save(msgId);
     if (signal.aborted) throw new Cancelled();
+    // Going round in circles: one request to sum up honestly, then the turn ends in any case.
+    if (stopping) { sink.notice('warn', 'Soul hat sich wiederholt und deshalb hier aufgehört.'); return finalText; }
+    if (blocked >= 2) { stopping = true; conv.messages.push({ role: 'user', content: '[System] Du drehst dich im Kreis. Rufe kein Werkzeug mehr auf. Sage dem Nutzer jetzt kurz und ehrlich, was geschafft ist und was nicht.' }); }
   }
   throw new Error('Sehr viele Arbeitsschritte erreicht. Sage „weiter“, dann mache ich weiter.');
 }

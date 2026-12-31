@@ -72,7 +72,10 @@ function tools() {
         const ALIAS = { paint: 'mspaint', editor: 'notepad', rechner: 'calc', 'taschenrechner': 'calc', 'explorer': 'explorer', 'eingabeaufforderung': 'cmd', word: 'winword', excel: 'excel', powerpoint: 'powerpnt' };
         if (process.platform === 'win32') {
           const target = ALIAS[t.toLowerCase()] || t;
-          try { r = await ctx.pc.call('open', { target, args: inp.args || null }, 30000); } catch (e) { if (target === t) throw e; r = await ctx.pc.call('open', { target: t, args: inp.args || null }, 30000); }
+          try { r = await ctx.pc.call('open', { target, args: inp.args || null }, 30000); } catch (e) {
+            const web = (x) => new Error(x.message + (/nicht gefunden/i.test(x.message) && /^[\w-]{2,30}$/.test(t) ? `. Ist die Webseite gemeint, nimm browser_open, zum Beispiel mit https://www.${t.toLowerCase()}.com` : ''));
+            if (target === t) throw web(e); r = await ctx.pc.call('open', { target: t, args: inp.args || null }, 30000).catch((x) => { throw web(x); });
+          }
           await wait(1800);
           const w = await ctx.pc.call('active').catch(() => null); if (w && w.title) r += `\nAktives Fenster jetzt: "${w.title}" (${w.process})`;
         } else { const { spawn } = require('child_process'); await new Promise((res, rej) => { const c = spawn(t, inp.args || [], { detached: true, stdio: 'ignore' }); c.on('error', () => rej(new Error('Programm nicht gefunden: ' + t))); c.on('spawn', () => { c.unref(); res(); }); }); }
@@ -86,7 +89,7 @@ function tools() {
       async run(inp, ctx) {
         await ctx.perms.require('screen', { title: 'Bildschirm ansehen', detail: 'Das Bild bleibt auf diesem PC und wird nur vom lokalen Modell gelesen.', grantKey: 'screenshot' });
         const { withImage } = require('./index');
-        if (inp.area && inp.area[0] <= 30 && inp.area[1] <= 30 && inp.area[2] >= 970 && inp.area[3] >= 970) inp = {}; // the whole screen is no detail
+        const A = inp.area; if (A && (Math.max(...A) > 1010 || Math.min(...A) < 0 || A[2] - A[0] < 10 || A[3] - A[1] < 10 || (A[2] - A[0]) * (A[3] - A[1]) > 700000)) inp = {}; // no real detail: show everything with its numbered elements
         const win = inp.area ? null : await readElements(ctx);
         const shot = await ctx.screen.capture({ hideSoul: true, region: inp.area || null });
         ctx.perms.log({ type: 'screenshot', width: shot.width, height: shot.height });

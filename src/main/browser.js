@@ -35,6 +35,8 @@ function pageScan(opts) {
         if (n.tagName !== 'A' && n.tagName !== 'BUTTON' && !/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) && n.children.length > 3) walk(n);
         continue;
       }
+      const al = clean(n.getAttribute('aria-label')); // short figures such as "5,04 Mio." are often only explained in the label
+      if (al && al.length < 140 && n.children.length < 6) { const tx = clean(n.innerText); if (/\d/.test(tx) && tx.length < 60 && al.length > tx.length + 3) { const r = vis(n); if (r) { if (r.bottom > top && r.top < bottom) put(al.includes(tx) ? al : `${tx} (${al})`); continue; } } }
       if (n.tagName === 'IMG' && n.alt && clean(n.alt).length > 3) { const r = vis(n); if (r && r.width > 40 && r.bottom > top && r.top < bottom) put(`(Bild: ${clean(n.alt).slice(0, 80)})`); }
       if (n.shadowRoot) walk(n.shadowRoot);
       walk(n);
