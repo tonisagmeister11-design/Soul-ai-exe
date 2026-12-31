@@ -48,9 +48,16 @@ const run = (f, a) => { const r = spawnSync(f, a, { timeout: 600000 }); log(path
   await ask('Öffne auf YouTube den Kanal von Gronkh und sag mir, wie viele Abonnenten er hat.', 'youtube', 10, { desk: true });
   await ask('Starte einen Agenten im Hintergrund, der in einer Datei gedicht.txt ein kurzes Gedicht über den Winter schreibt.', 'agent', 8); await wait(60000); await snap('agent-spaeter'); log('Agenten:', JSON.stringify(await page.evaluate(() => window.soul.agents())).slice(0, 500));
   log('Not-Aus:', JSON.stringify(await page.evaluate(() => window.soul.killSwitch(true)))); await wait(900); await snap('not-aus'); await page.evaluate(() => window.soul.killSwitch(false));
+  const umlaut = path.join(path.parse(L).root, 'Jürgen Größe', 'Soul Gehirne'); await page.evaluate((d) => window.soul.updateSettings({ brain: { modelsDir: d } }), umlaut);
   log('Fehler im Fenster:', JSON.stringify(errors)); await app.evaluate(({ app: a }) => a.quit()).catch(() => {}); await wait(6000);
   try { fs.cpSync(path.join(L, 'Soul', 'logs'), path.join(out, 'logs'), { recursive: true }); fs.copyFileSync(path.join(A, 'SOUL AI', 'activity.log'), path.join(out, 'activity.log')); } catch (e) { log(e.message); }
   log('Prozesse übrig:', ps("@(Get-Process Soul,llama-server -ErrorAction SilentlyContinue).Count"));
+
+  // ---- second start: everything is remembered, and a user name with umlauts in the path is no problem
+  fs.mkdirSync(path.dirname(umlaut), { recursive: true }); fs.renameSync(path.join(L, 'Soul', 'models'), umlaut);
+  const app2 = await _electron.launch({ executablePath: exe, args: [], timeout: 90000 }), p2 = await app2.firstWindow(); await p2.waitForFunction(() => !!window.soul); await wait(9000); await p2.screenshot({ path: path.join(out, 'zweiter-start.png') });
+  const again = await p2.evaluate(async () => { const done = new Promise((r) => { let t = ''; window.soul.on((c, p) => { if (c !== 'agent') return; if (p.type === 'text') t += p.delta; if (p.type === 'turn_end') r({ ok: p.ok, error: p.error, t }); }); }); const say = await window.soul.speak('Guten Morgen').then((x) => x.samples.length, (e) => e.message); const convs = (await window.soul.conversations()).length; await window.soul.newConversation(); await window.soul.send('Was ist 12 mal 12? Antworte nur mit der Zahl.', [], {}); return { say, convs, ...(await Promise.race([done, new Promise((r) => setTimeout(() => r({ t: 'Zeit' }), 300000))])) }; });
+  log('Zweiter Start:', JSON.stringify(again).slice(0, 400)); assert.ok(again.say > 1000, 'Stimme im Umlaut-Ordner'); assert.match(again.t, /144/); assert.ok(again.convs > 0, 'Gespräche gespeichert'); await app2.evaluate(({ app: a }) => a.quit()).catch(() => {}); await wait(6000);
 
   // ---- uninstall
   spawnSync(path.join(inst, 'Uninstall Soul.exe'), ['/S']); for (let i = 0; i < 30 && fs.existsSync(exe); i++) await wait(1000);

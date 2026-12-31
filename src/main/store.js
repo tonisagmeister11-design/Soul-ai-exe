@@ -55,6 +55,10 @@ class Store {
       delete saved.claude; delete saved.images; if (saved.permissions) delete saved.permissions.imageApi;
       if (saved.voice) { delete saved.voice.ttsProvider; delete saved.voice.sttProvider; for (const k of Object.keys(saved.voice)) if (/^openai/.test(k)) delete saved.voice[k]; }
       if (saved.ui) delete saved.ui.chatWidth;
+      if (saved.persona && /^Du bist SOUL – extrem intelligent/.test(saved.persona.personality || '')) delete saved.persona.personality;
+      // Own permission choices stay as they are; the old defaults make way for the access level chosen in the setup.
+      const old = { files: 'auto', filesOutside: 'ask', terminal: 'ask', apps: 'auto', input: 'ask', screen: 'ask', web: 'auto', system: 'auto', blender: 'ask' };
+      if (saved.permissions && Object.keys(old).some((k) => saved.permissions[k] && saved.permissions[k] !== old[k])) saved.access = 'custom'; else delete saved.permissions;
     }
     this.settings = deepMerge(this.defaults, saved);
     this.listeners = new Set();
