@@ -25,13 +25,16 @@ function toolDefs(registry, packs, allow) {
   return registry.definitions().filter((d) => names.has(d.function.name) && (!allow || allow.has(d.function.name)));
 }
 
+/** Tools whose result is worth a second look. Opening a page or a program is not: there the answer should simply come fast. */
+const MAKES = /^(write_file|edit_file|multi_edit|model3d_code|blender_run_script|build_executable)$/;
+
 /**
  * o: { endpoint(), registry, conv {system, messages, packs:Set, usage}, params {temperature, thinking}, signal, sink, makeCtx(call), log(entry),
  *      halted(), inbox() -> string[], allow?:Set, maxSteps, share, selfCheck, speed }
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, acted = 0, finalText = '';
+  const recent = []; let nudges = 0, checks = 0, acted = 0, made = 0, finalText = '';
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -77,8 +80,8 @@ async function runLoop(o) {
       if (checking) { sink.discard(msgId); conv.messages.pop(); return finalText; }
       conv.messages.push(msg); sink.end(msgId, 'stop'); finalText = text;
       // Self-check: after real work a second, unbiased look at the result. Only a concrete problem sends Soul back to work.
-      if (o.selfCheck && acted >= 2 && checks < 2) {
-        checks++; acted = 0; sink.state('checking'); let problem = null;
+      if (o.selfCheck && (made || acted >= 4) && checks < 2) {
+        checks++; acted = made = 0; sink.state('checking'); let problem = null;
         try { problem = await review(ep, conv.messages, text, { signal, budget: thinkingBudget('auto', o.speed && o.speed()) }); } catch (e) { if (signal.aborted) throw new Cancelled(); }
         if (o.log) o.log({ tool: 'selbstkontrolle', ok: !problem, ms: 0, summary: problem || 'OK' });
         if (problem) {
@@ -104,7 +107,7 @@ async function runLoop(o) {
         const pack = packOf(c.name); if (pack && pack !== 'core') conv.packs.add(pack);
         if (o.allow && !o.allow.has(c.name)) res = { content: 'Dieses Werkzeug steht dir nicht zur Verfügung.', isError: true };
         else res = await registry.execute({ id: c.id, name: c.name, input: c.input }, o.makeCtx({ id: c.id, name: c.name, conv, signal, progress: (d) => sink.toolProgress(c.id, d) }));
-        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { acted++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense
+        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { acted++; if (MAKES.test(c.name)) made++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense
       }
       const ms = Date.now() - t0, maxChars = Math.floor(ep.ctx * 0.22 * 3);
       const content = clip(res.content, maxChars);
