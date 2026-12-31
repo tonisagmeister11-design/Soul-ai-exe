@@ -59,6 +59,8 @@ function assembly(scene, whole) {
   const list = [...same.values()].slice(0, 16).map((l) => `${l[0].label}${l.length > 1 ? ' ×' + l.length : ''}: Mitte ${l.slice(0, 4).map((p) => f(p.c)).join(' und ')}, Größe ${f(l[0].s)}`).join('\n');
   return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, main: `Mitte ${f(main.getCenter(new THREE.Vector3()))}, Größe ${f(main.getSize(new THREE.Vector3()))}` };
 }
+/** "const window = …" for a window of a house or rocket hides the browser's own object: say so, instead of letting the model guess. */
+function nameHint(msg) { const m = /Cannot access '(\w+)' before initialization/.exec(msg || ''); return !m ? '' : m[1] in window ? `. Du hast ein eigenes Teil "${m[1]}" genannt, so heißt aber schon etwas Eingebautes. Benenne nur dein Teil um, zum Beispiel "${m[1]}Teil", und lass den übrigen Code gleich` : `. "${m[1]}" wird benutzt, bevor es angelegt ist. Verschiebe die Anlage nach oben`; }
 window.runModel = async (code, formats) => {
   const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; const src = strip(code), simplex = new SimplexNoise({ random: rng(7) }); let result;
   const env = {
@@ -70,7 +72,7 @@ window.runModel = async (code, formats) => {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
     let fn; try { fn = new AF(...Object.keys(env), '"use strict";\n' + src); } catch (e) { return { error: 'Syntaxfehler: ' + e.message + syntaxHint(src) }; }
     result = await fn(...Object.values(env));
-  } catch (e) { const l = /<anonymous>:(\d+):/.exec(e.stack || ''); const line = l ? +l[1] - 3 : null; return { error: `${e.name}: ${e.message}`, line, source: line ? (src.split('\n')[line - 1] || '').trim().slice(0, 160) : '' }; }
+  } catch (e) { const l = /<anonymous>:(\d+):/.exec(e.stack || ''); const line = l ? +l[1] - 3 : null; return { error: `${e.name}: ${e.message}${nameHint(e.message)}`, line, source: line ? (src.split('\n')[line - 1] || '').trim().slice(0, 160) : '' }; }
   if (result && result.isObject3D && result !== scene && !result.parent) scene.add(result);
   const clips = result && Array.isArray(result.animations) ? result.animations : [];
   const drop = []; let dots = 0, meshes = 0, tris = 0, bad = 0;
