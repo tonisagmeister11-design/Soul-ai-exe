@@ -31,6 +31,7 @@ const CATASTROPHIC_CMD = [
   /\bsystemreset\b/i, /\b(shutdown|restart-computer|stop-computer)\b/i, /\bnet\s+user\b.*\/(add|delete)/i, /(remove|disable|new)-localuser/i, /set-mppreference|add-mppreference/i, /netsh\s+(advfirewall|firewall)/i, /set-netfirewallprofile/i,
   /\b(rm|rmdir|rd|del|erase|remove-item)\b[^|;]*\s["']?([a-z]:[\\/]?|~|\$home|\$env:(userprofile|systemroot|programfiles)|%(userprofile|systemroot|programfiles)%|\/|\/\*|[a-z]:[\\/](windows|users|program files)[^\\/]*[\\/]?(\*)?)["']?(\s|$)/i,
   /reg(\.exe)?\s+delete\s+hk(lm|cr)/i, /\bgit\s+push\b/i, /\bmkfs|\bdd\s+if=/i, /set-executionpolicy/i, /\b(npm|yarn|pnpm)\s+publish\b/i,
+  /\b(powershell|pwsh)(\.exe)?\b.*\s[-\/]e(n(c(odedcommand)?)?|c)?\s+[a-z0-9+\/=]{16,}/i, /frombase64string[\s\S]*(\biex\b|invoke-expression)|(\biex\b|invoke-expression)[\s\S]*frombase64string/i, // hides what it does
 ];
 // Reading stored credentials is never allowed, whatever the access level.
 const SECRET_CMD = /(mimikatz|lsass|vaultcmd|cmdkey\s+\/list|get-storedcredential|\\sam\b.*save|reg\s+save\s+hklm\\s(am|ecurity)|login data|\\cookies\b|key4\.db|logins\.json|\.ssh[\\/]id_|\bdpapi\b|unprotectdata|netsh\s+wlan\s+show\s+profile.*key=clear)/i;
@@ -76,6 +77,12 @@ const SECRET_FILE = /(^|[\\/])(\.env(\..*)?|id_rsa.*|id_ed25519.*|.*\.pem|.*\.pf
 function isInside(child, parent) {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
   return rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/** Resolves links in the part of the path that exists already. */
+function realPath(p) {
+  let head = path.resolve(p); const tail = [];
+  for (;;) { try { return path.join(fs.realpathSync.native(head), ...tail); } catch { const up = path.dirname(head); if (up === head) return path.resolve(p); tail.unshift(path.basename(head)); head = up; } }
 }
 
 class Permissions {
@@ -146,9 +153,9 @@ class Permissions {
   async checkPath(p, kind, baseDir) {
     this.assertRunning();
     const abs = path.resolve(baseDir || this.workspace(), p);
-    const low = abs.toLowerCase(), under = (list) => list.some((pp) => low === pp || low.startsWith(pp + path.sep));
-    if (under(this.protected.secret) || SECRET_FILE.test(abs)) throw new PermissionError('Geschützt: Hier liegen Zugangsdaten, darauf greift Soul nicht zu: ' + path.basename(abs));
-    const inside = this.allowedDirs().some((d) => isInside(abs, d));
+    const low = abs.toLowerCase(), real = realPath(abs).toLowerCase(), hit = (q, list) => list.some((pp) => q === pp || q.startsWith(pp + path.sep)), under = (list) => hit(low, list) || hit(real, list); // links and short names count as their target
+    if (under(this.protected.secret) || SECRET_FILE.test(abs) || SECRET_FILE.test(real)) throw new PermissionError('Geschützt: Hier liegen Zugangsdaten, darauf greift Soul nicht zu: ' + path.basename(abs));
+    const inside = this.allowedDirs().some((d) => isInside(abs, d) && isInside(realPath(abs), realPath(d)));
     if (!inside && under(this.protected.system) && kind !== 'read') {
       await this.require('filesOutside', { title: `Systemordner ${kind === 'write' ? 'verändern' : 'löschen'}`, detail: abs, critical: true, catastrophic: true });
     } else if (inside) {

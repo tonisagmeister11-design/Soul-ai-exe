@@ -140,3 +140,10 @@ test('settings of the old version are taken over without anything about the API'
   const a = make({}); assert.equal(a.persona.address, 'Chef'); assert.ok(!/SOUL/.test(a.persona.personality)); assert.equal(a.voice.volume, 0.4); assert.ok(!('claude' in a) && !('images' in a) && !Object.keys(a.voice).some((k) => /openai/.test(k))); assert.deepEqual(a.permissions, P.ACCESS.standard); assert.notEqual(a.access, 'custom');
   const b = make({ terminal: 'off' }); assert.equal(b.access, 'custom'); assert.equal(b.permissions.terminal, 'off'); assert.equal(b.permissions.input, 'ask');
 });
+test('links cannot lead out of the work folder and hidden commands are always asked', async () => {
+  const asked = [], { p } = perms({ permissions: P.ACCESS.standard }, async (r) => { asked.push(r); return false; }), ws = p.workspace(), other = tmp(); fs.mkdirSync(ws, { recursive: true }); fs.mkdirSync(path.join(other, 'x')); fs.writeFileSync(path.join(other, 'secrets.json'), '{}');
+  fs.symlinkSync(other, path.join(ws, 'raus'), process.platform === 'win32' ? 'junction' : 'dir'); await assert.rejects(p.checkPath(path.join(ws, 'raus', 'neu.txt'), 'write'), /abgelehnt/); assert.equal(asked.length, 1); await p.checkPath(path.join(ws, 'neu', 'a.txt'), 'write'); assert.equal(asked.length, 1);
+  if (process.platform !== 'win32') { fs.symlinkSync(path.join(other, 'secrets.json'), path.join(ws, 'harmlos.txt')); await assert.rejects(p.checkPath(path.join(ws, 'harmlos.txt'), 'read'), /Zugangsdaten/); }
+  for (const c of ['powershell -enc SQBFAFgAIAAoAE4AZQB3AC0A', 'powershell.exe -NoProfile -EncodedCommand SQBFAFgAIAAoAE4AZQB3AC0A', 'iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($x)))']) assert.equal(P.isCatastrophicCommand(c), true, c);
+  for (const c of ['powershell -File build.ps1', 'powershell -ExecutionPolicy Bypass -File a.ps1', 'python main.py', 'npm run build']) assert.equal(P.isCatastrophicCommand(c), false, c);
+});
