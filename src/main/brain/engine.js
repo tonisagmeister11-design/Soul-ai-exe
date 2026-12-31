@@ -41,6 +41,16 @@ async function detectHardware() {
   };
 }
 
+/**
+ * The engine's threads wait for each other at every step, so one thread that has to share its core slows all of them down.
+ * Measured on 4 cores with one of them busy: 4 threads 1.5 tokens/s (0.6 with lowered priority), 3 threads 6.1 tokens/s.
+ * Therefore one core always stays free, which also keeps the PC smooth.
+ */
+function threadPlan(hw, wanted) {
+  const n = hw.threads || 4, free = Math.max(2, n - 1), w = wanted > 0 ? Math.min(wanted, n) : 0;
+  return { gen: w || Math.max(2, Math.min(24, hw.cores || 4, free)), batch: w || Math.max(2, n > 4 ? n - 2 : free) };
+}
+
 /** Working context for a base on this machine. The model's own maximum is the upper bound, memory decides the rest. */
 function pickContext(base, hw, wanted) {
   if (wanted && wanted > 0) return Math.min(wanted, base.nativeCtx);
@@ -114,12 +124,11 @@ class Engine {
       '--image-max-tokens', '1600', '--spec-type', 'ngram-mod'];
     if (vision) args.push('--mmproj', this.fileFor(b, vision));
     if (s.useGpu === false || attempt >= 2) args.push('-ngl', '0', '--no-mmproj-offload');
-    args.push('-t', String(s.threads || Math.max(2, Math.min(24, hw.cores || 4))), '-tb', String(Math.max(2, s.threads || Math.max(hw.cores || 4, os.cpus().length - 2))));
+    const th = threadPlan(hw, s.threads); args.push('-t', String(th.gen), '-tb', String(th.batch));
     fs.mkdirSync(this.logDir, { recursive: true });
     const logFile = path.join(this.logDir, 'engine-' + id + '.log'); const log = fs.createWriteStream(logFile, { flags: 'w' });
     this.emit('brain-state', { id, state: 'loading', name: b.name, ctx });
     const proc = spawn(exe, args, { env: childEnv(exe), cwd: path.dirname(exe), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    try { os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {} // the PC stays smooth while Soul thinks
     entry.proc = proc; let tail = '';
     for (const st of [proc.stdout, proc.stderr]) st.on('data', (d) => { tail = (tail + d).slice(-4000); log.write(d); });
     let exited = null; proc.on('error', (e) => { exited = e.message; }); proc.on('exit', (c) => { exited = exited || 'Code ' + c; log.end(); if (entry.up) { this.running.delete(id); this.emit('brain-state', { id, state: entry.wanted ? 'stopped' : 'crashed', name: b.name }); } });
@@ -150,4 +159,4 @@ class Engine {
   killNow() { for (const e of this.running.values()) { e.wanted = true; try { e.proc && e.proc.kill(); } catch {} } this.running.clear(); }
 }
 
-module.exports = { Engine, detectHardware, parseDevices, pickContext, serverPath };
+module.exports = { Engine, detectHardware, parseDevices, threadPlan, pickContext, serverPath };

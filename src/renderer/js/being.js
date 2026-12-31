@@ -44,8 +44,11 @@ const damp = (a, b, l, dt) => a + (b - a) * (1 - Math.exp(-l * dt));
 const DENSE = { code: 0.26, cursor: 0.3, gear: 0.36, eye: 0.65, team: 0.65, word: 0.8 };
 export class Being {
   constructor(el, { reduced = false, quality = 'auto', onSatellites = null } = {}) {
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'default' }), gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+    // Without a graphics card the processor draws every frame, and the brain needs that processor: fewer points, fewer frames.
+    this.soft = /swiftshader|llvmpipe|softpipe|basic render|warp/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''); if (this.soft && quality === 'auto') quality = 'low';
     this.el = el; this.reduced = reduced; this.onSatellites = onSatellites; this.count = { low: 16000, medium: 42000, high: 88000 }[quality] || 60000; this.auto = quality === 'auto';
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'default' }); this.ratio = Math.min(devicePixelRatio || 1, quality === 'low' ? 1 : 1.75); r.setPixelRatio(this.ratio); r.setClearColor(0x000000, 1); el.append(r.domElement);
+    this.ratio = Math.min(devicePixelRatio || 1, quality === 'low' ? 1 : 1.75); r.setPixelRatio(this.ratio); r.setClearColor(0x000000, 1); el.append(r.domElement);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(34, 1, 0.1, 60); this.cam.position.set(0, 0, 7.4);
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.scene.add(this.root); this.tex = glow();
     const V = (x) => ({ value: x });
@@ -92,8 +95,8 @@ export class Being {
   }
   loop(now) {
     requestAnimationFrame(this.loop); if (document.hidden || this.paused) { this.last = now; return; }
-    const quiet = this.morphT >= 1 && this.mood !== 'speaking' && !this.intro && this.level < 0.02; const raw = (now - this.last) / 1000; if (quiet && raw < (this.mood === 'standby' || this.mood === 'sleeping' ? 0.031 : 0.022)) return; // leave the graphics card to the brain
-    const dt = Math.min(raw, 0.05); this.last = now; this.t += dt; if (!quiet) this.tune(raw); this.soften(dt);
+    const quiet = this.morphT >= 1 && this.mood !== 'speaking' && !this.intro && this.level < 0.02; const raw = (now - this.last) / 1000; if (this.soft ? raw < (quiet ? 0.12 : 0.045) : quiet && raw < (this.mood === 'standby' || this.mood === 'sleeping' ? 0.031 : 0.022)) return; // leave the machine to the brain
+    const dt = Math.min(raw, this.soft ? 0.15 : 0.05); this.last = now; this.t += dt; if (!quiet) this.tune(raw); this.soften(dt);
     const u = this.u, m = MOOD[this.mood], q = this.reduced ? 0.3 : 1; u.uTime.value = this.t;
     m.c.forEach((c, i) => u['uC' + (i + 1)].value.lerp(tmp.set(c), 1 - Math.exp(-3.2 * dt))); u.uEnergy.value = damp(u.uEnergy.value, m.e, 2.5, dt); u.uLevel.value = damp(u.uLevel.value, this.level, 16, dt); u.uSpeak.value = damp(u.uSpeak.value, this.speak, 18, dt);
     if (this.morphT < 1) { this.morphT = Math.min(1, this.morphT + dt / this.morphD); u.uMorph.value = this.morphT; }
