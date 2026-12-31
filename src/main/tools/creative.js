@@ -5,7 +5,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { spawn } = require('child_process');
 const { z } = require('zod/v4');
-const { projectDir, safeName, killTree, trimOutput } = require('./files');
+const { projectDir, safeName, killTree, trimOutput, swap } = require('./files');
 
 function registryFile(ctx) { return path.join(ctx.dataDir, 'models3d.json'); }
 function loadReg(ctx) { try { return JSON.parse(fs.readFileSync(registryFile(ctx), 'utf8')); } catch { return {}; } }
@@ -27,15 +27,21 @@ function verifyFile(format, buf) {
 /** What the measuring found out, in words a small model can act on. */
 function fitText(fit) {
   if (!fit) return ''; const l = fit.loose || [];
-  return `${fit.list ? '\nTeile (x/y/z):\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${l.slice(0, 8).map((x) => x.text).join('; ')}${l.length > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: korrigiere die Positionen (y ist oben, x und z sind seitlich) und rufe model3d_code mit model_id erneut auf.` : ''}`;
+  return `${fit.list ? '\nTeile (x/y/z):\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${l.slice(0, 8).map((x) => x.text).join('; ')}${l.length > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: korrigiere die Positionen (y ist oben, x und z sind seitlich) und rufe model3d_code mit model_id und edits erneut auf.` : ''}`;
 }
+
+const draftFile = (ctx, name) => path.join(projectDir(ctx), 'models', name, 'entwurf.js');
 
 /** Runs the model's own Three.js code in the isolated workshop window, saves and verifies the exported files. */
 async function buildModel(ctx, inp, modelId, version) {
   const name = safeName(inp.name), formats = inp.formats && inp.formats.length ? inp.formats : ['glb', 'stl'];
   ctx.progress({ phase: 'build', message: 'Code wird ausgeführt' });
-  const r = await ctx.workshop.model3d(inp.code, { formats, signal: ctx.signal });
-  if (r.error) throw new Error(`Der 3D-Code läuft noch nicht: ${r.error}${r.line ? ` (Zeile ${r.line}: ${r.source || ''})` : ''}\nBitte beheben und erneut aufrufen.`);
+  const r = await ctx.workshop.model3d(inp.code, { formats, signal: ctx.signal }), draft = draftFile(ctx, name);
+  if (r.error) { // the code is kept, so only the wrong passage has to be written again
+    await ctx.perms.checkPath(draft, 'write'); await fsp.mkdir(path.dirname(draft), { recursive: true }); await fsp.writeFile(draft, inp.code, 'utf8');
+    throw new Error(`Der 3D-Code läuft noch nicht: ${r.error}${r.line ? ` (Zeile ${r.line}: ${r.source || ''})` : ''}\nDein Code ist gespeichert, schreibe ihn nicht noch einmal. Rufe model3d_code mit name "${inp.name}"${inp.model_id ? `, model_id "${inp.model_id}"` : ''} und edits auf: old_text ist die falsche Stelle, new_text die richtige.`);
+  }
+  await fsp.rm(draft, { force: true });
   const dir = path.join(projectDir(ctx), 'models', name, 'v' + version);
   await ctx.perms.checkPath(dir, 'write'); await fsp.mkdir(dir, { recursive: true });
   await fsp.writeFile(path.join(dir, 'model.js'), inp.code, 'utf8');
@@ -49,7 +55,7 @@ async function buildModel(ctx, inp, modelId, version) {
   reg[modelId].versions.push({ version, dir, files, stats: r.stats, ts: Date.now() }); saveReg(ctx, reg);
   const p = ctx.projects.active(); if (p) ctx.projects.addArtifact(p.id, { kind: '3d', name, path: dir });
   ctx.perms.log({ type: 'model3d', modelId, version, files: files.map((f) => f.path) });
-  const s = r.stats, text = `3D-Modell "${name}" (ID ${modelId}, Version ${version}): ${s.meshes} Teile, ${s.triangles} Dreiecke, Größe ${s.size.join(' × ')} m, Unterkante bei y=${s.minY}.${fitText(r.fit)}${r.warnings.length ? '\nHinweise: ' + r.warnings.join('; ') : ''}\nDateien: ${files.map((f) => `${f.path} ${f.verified ? '(geprüft)' : '(FEHLER: ' + f.problem + ')'}`).join(', ')}\nDas Bild zeigt vorne, Seite, hinten und oben. Prüfe Proportionen und Details und verbessere den Code mit model_id, wenn etwas nicht stimmt.`;
+  const s = r.stats, text = `3D-Modell "${name}" (ID ${modelId}, Version ${version}): ${s.meshes} Teile, ${s.triangles} Dreiecke, Größe ${s.size.join(' × ')} m, Unterkante bei y=${s.minY}.${fitText(r.fit)}${r.warnings.length ? '\nHinweise: ' + r.warnings.join('; ') : ''}\nDateien: ${files.map((f) => `${f.path} ${f.verified ? '(geprüft)' : '(FEHLER: ' + f.problem + ')'}`).join(', ')}\nDas Bild zeigt vorne, Seite, hinten und oben. Prüfe Proportionen und Details und wenn etwas nicht stimmt, verbessere die Stellen mit model_id und edits.`;
   const { withImage } = require('./index');
   return { content: withImage(r.preview, text), text, display: { type: 'model3d', modelId, version, files, stats: s, name, code: inp.code.slice(0, 60000), preview: r.poster || 'data:image/jpeg;base64,' + r.preview } };
 }
@@ -117,10 +123,17 @@ function tools() {
   return [
     {
       name: 'model3d_code', kind: '3d', eager: true, mutating: true,
-      description: 'Baut ein 3D-Modell aus deinem eigenen JavaScript-Code mit Three.js, zeigt es dem Nutzer interaktiv und speichert GLB und STL. Im Code gibt es: THREE, scene (hier mit scene.add alles einfügen), RoundedBoxGeometry, ConvexGeometry, mergeGeometries, CSG(a, b, "subtract"|"union"|"intersect") für Aussparungen, canvasTexture(breite, höhe, (g) => {...}) für eigene Texturen, noise(x, y, z), random(). Einheit Meter, y ist oben, das Modell steht auf y = 0. Baue detailreich mit Schleifen und Funktionen, nutze MeshStandardMaterial. Du bekommst danach Bilder aus vier Richtungen.',
-      schema: z.object({ name: z.string(), code: z.string().describe('kompletter Code, ohne import und ohne Renderer oder Kamera'), model_id: z.string().optional().describe('bestehendes Modell verbessern (neue Version)'), formats: z.array(z.enum(['glb', 'gltf', 'obj', 'stl'])).optional() }),
+      description: 'Baut ein 3D-Modell aus deinem eigenen JavaScript-Code mit Three.js, zeigt es dem Nutzer interaktiv und speichert GLB und STL. Im Code gibt es: THREE, scene (hier mit scene.add alles einfügen), RoundedBoxGeometry, ConvexGeometry, mergeGeometries, CSG(a, b, "subtract"|"union"|"intersect") für Aussparungen, canvasTexture(breite, höhe, (g) => {...}) für eigene Texturen, noise(x, y, z), random(). Einheit Meter, y ist oben, das Modell steht auf y = 0. Baue detailreich mit Schleifen und Funktionen, nutze MeshStandardMaterial. Du bekommst danach Bilder aus vier Richtungen. Zum Ändern nur edits schicken, nicht den ganzen Code.',
+      schema: z.object({ name: z.string(), code: z.string().optional().describe('kompletter Code beim ersten Mal, ohne import und ohne Renderer oder Kamera'), model_id: z.string().optional().describe('bestehendes Modell verbessern (neue Version)'), edits: z.array(z.object({ old_text: z.string(), new_text: z.string(), replace_all: z.boolean().optional() })).optional().describe('statt code: einzelne Stellen im gespeicherten Code ersetzen'), formats: z.array(z.enum(['glb', 'gltf', 'obj', 'stl'])).optional() }),
       async run(inp, ctx) {
         const reg = loadReg(ctx); if (inp.model_id && !reg[inp.model_id]) throw new Error('Unbekannte model_id. Vorhanden: ' + Object.keys(reg).filter((k) => !k.startsWith('__')).join(', '));
+        const old = inp.model_id && reg[inp.model_id], edits = inp.edits || []; if (old) inp = { ...inp, name: old.name };
+        if (!inp.code) {
+          const last = old && old.versions[old.versions.length - 1], file = [draftFile(ctx, safeName(inp.name)), last && path.join(last.dir, 'model.js')].find((f) => f && fs.existsSync(f));
+          if (!edits.length || !file) throw new Error(file ? 'Es fehlt code oder edits.' : `Zu "${inp.name}" gibt es noch keinen Code. Schicke ihn vollständig in code.`);
+          let src = await fsp.readFile(file, 'utf8'); edits.forEach((e, i) => { try { src = swap(src, e, 'old_text steht so nicht im Code, übernimm die Stelle genau.'); } catch (x) { throw new Error(`Änderung ${i + 1}: ${x.message} Es wurde nichts geändert.`); } });
+          inp = { ...inp, code: src };
+        }
         return buildModel(ctx, inp, inp.model_id || 'm' + Date.now().toString(36), inp.model_id ? reg[inp.model_id].versions.length + 1 : 1);
       },
     },

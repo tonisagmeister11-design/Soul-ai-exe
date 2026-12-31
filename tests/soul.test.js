@@ -188,3 +188,9 @@ test('what is not installed is neither offered as a tool nor recommended', () =>
   const s = new Skills({ bundledDir: path.resolve('skills'), userDir: tmp() }), has = (q) => s.suggest(q).some((x) => /blender/i.test(x.id + x.name + x.description)); s.missing = () => ['blender'];
   assert.ok(!has('Modelliere mir eine 3D-Rakete als GLB')); assert.ok(s.suggest('Modelliere mir eine 3D-Rakete als GLB').length); assert.ok(has('Modelliere ein Auto in Blender'));
 });
+test('faulty 3D code is kept, a correction only needs the wrong passage', async () => {
+  const dir = tmp(), run = buildRegistry().get('model3d_code').run, seen = [], ctx = { projects: { active: () => ({ id: 'p', path: dir }), addArtifact() {} }, perms: { checkPath: async (p) => p, log() {} }, progress() {}, signal: null, dataDir: dir, workshop: { model3d: async (code) => { seen.push(code); return { error: 'ReferenceError: x', line: 1, source: code }; } } };
+  await assert.rejects(run({ name: 'Rakete', code: 'a(1);\nb(2);' }, ctx), /edits/); await assert.rejects(run({ name: 'Rakete', edits: [{ old_text: 'b(2)', new_text: 'c(3)' }] }, ctx), /edits/);
+  await assert.rejects(run({ name: 'Rakete', edits: [{ old_text: 'fehlt', new_text: 'z' }] }, ctx), /nichts geändert/); await assert.rejects(run({ name: 'Andere', edits: [{ old_text: 'a', new_text: 'z' }] }, ctx), /noch keinen Code/);
+  assert.deepEqual(seen, ['a(1);\nb(2);', 'a(1);\nc(3);']);
+});

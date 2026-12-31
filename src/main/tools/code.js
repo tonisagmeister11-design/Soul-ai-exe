@@ -5,7 +5,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { execFile } = require('child_process');
 const { z } = require('zod/v4');
-const { projectDir, trackBefore } = require('./files');
+const { projectDir, trackBefore, swap } = require('./files');
 const { unifiedDiff, diffText } = require('../diff');
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.soul', '__pycache__', '.venv', 'venv', 'dist', 'build', '.next', '.gradle', 'target', '.idea', '.vscode', '.cache', 'coverage', 'out', 'bin', 'obj']);
@@ -132,10 +132,7 @@ function tools() {
         const before = await fsp.readFile(abs, 'utf8');
         let src = before;
         inp.edits.forEach((e, i) => {
-          const n = src.split(e.old_text).length - 1;
-          if (n === 0) throw new Error(`Änderung ${i + 1}: old_text nicht gefunden – nichts wurde geändert.`);
-          if (n > 1 && !e.replace_all) throw new Error(`Änderung ${i + 1}: old_text kommt ${n}-mal vor – mehr Kontext angeben oder replace_all setzen. Nichts wurde geändert.`);
-          src = e.replace_all ? src.split(e.old_text).join(e.new_text) : src.replace(e.old_text, () => e.new_text);
+          try { src = swap(src, e, 'old_text steht so nicht in der Datei, übernimm die Stelle genau.'); } catch (x) { throw new Error(`Änderung ${i + 1}: ${x.message} Nichts wurde geändert.`); }
         });
         await trackBefore(ctx, abs);
         await fsp.writeFile(abs, src, 'utf8');

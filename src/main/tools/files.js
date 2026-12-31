@@ -68,6 +68,14 @@ function syntaxProblem(file, text) {
 }
 const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return e ? `\nAchtung, Syntaxfehler: ${e}. Bitte gleich beheben.` : ''; };
 
+/** Replaces one passage. An empty old_text appends; small differences in spacing are forgiven. */
+function swap(src, { old_text: a, new_text: b, replace_all: all }, missing) {
+  if (!a) return src + (src && !src.endsWith('\n') ? '\n' : '') + b;
+  const n = src.split(a).length - 1;
+  if (n === 0) { const at = looseFind(src, a); if (!at) throw new Error(missing); return src.slice(0, at[0]) + b + src.slice(at[1]); }
+  if (n > 1 && !all) throw new Error(`old_text kommt ${n}-mal vor. Gib mehr Zeilen drumherum an oder setze replace_all.`);
+  return all ? src.split(a).join(b) : src.replace(a, () => b);
+}
 /** Find old_text even when only indentation or line endings differ. Returns [start, end] or null. */
 function looseFind(src, old) {
   const norm = (l) => l.trim().replace(/\s+/g, ' '); const want = old.replace(/\r/g, '').split('\n').map(norm);
@@ -214,11 +222,7 @@ function tools() {
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
         const src = await fsp.readFile(abs, 'utf8');
-        let out; const n = inp.old_text ? src.split(inp.old_text).length - 1 : 0;
-        if (!inp.old_text) out = src + (src && !src.endsWith('\n') ? '\n' : '') + inp.new_text;
-        else if (n === 0) { const at = looseFind(src, inp.old_text); if (!at) throw new Error('old_text steht so nicht in der Datei. Lies die Stelle mit read_file und übernimm sie genau.'); out = src.slice(0, at[0]) + inp.new_text + src.slice(at[1]); }
-        else if (n > 1 && !inp.replace_all) throw new Error(`old_text kommt ${n}-mal vor. Gib mehr Zeilen drumherum an oder setze replace_all.`);
-        else out = inp.replace_all ? src.split(inp.old_text).join(inp.new_text) : src.replace(inp.old_text, () => inp.new_text);
+        const n = inp.old_text ? src.split(inp.old_text).length - 1 : 0, out = swap(src, inp, 'old_text steht so nicht in der Datei. Lies die Stelle mit read_file und übernimm sie genau.');
         await trackBefore(ctx, abs);
         await fsp.writeFile(abs, out, 'utf8');
         ctx.perms.log({ type: 'file-edit', path: abs, replacements: inp.replace_all ? n : 1 });
@@ -369,4 +373,4 @@ async function listTree(root, depth, max) {
   return { items, text: lines.join('\n') };
 }
 
-module.exports = { tools, syntaxProblem, looseFind, projectDir, serveStatic, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };
+module.exports = { swap, tools, syntaxProblem, looseFind, projectDir, serveStatic, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };
