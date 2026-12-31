@@ -157,7 +157,7 @@ test('drawing area and colour palette are found in a picture of the screen', () 
 });
 test('what the model has already read stays the same from one step to the next', () => {
   const { asSent, toolDefs } = require('../src/main/agent/loop'), { BASE, guessPacks } = require('../src/main/agent/toolpacks'), reg = buildRegistry(), names = (t) => toolDefs(reg, new Set([...BASE, ...guessPacks(t)])).map((x) => x.function.name);
-  assert.deepEqual(names('Hallo, wie geht es dir?'), names('Öffne auf YouTube den Kanal von Gronkh')); assert.deepEqual(names('Hallo'), names('Öffne Paint und male ein Haus')); assert.ok(names('Programmiere ein Spiel').includes('show_preview')); assert.ok(names('Hallo').length < 28);
+  assert.deepEqual(names('Hallo, wie geht es dir?'), names('Öffne auf YouTube den Kanal von Gronkh')); assert.deepEqual(names('Hallo'), names('Öffne Paint und male ein Haus')); assert.ok(names('Programmiere ein Spiel').includes('show_preview')); assert.ok(names('Hallo').length < 28); const base = names('Hallo'); for (const q of ['Programmiere ein Spiel', 'Modelliere eine 3D-Rakete', 'Erstelle 2 Agenten']) assert.deepEqual(names(q).slice(0, base.length), base, 'more tools are only added at the end');
   const m = [{ role: 'user', content: 'Hallo' }, { role: 'assistant', content: 'x' }, { role: 'user', content: '[Selbstkontrolle] Prüfe.' }], s = asSent(m); assert.equal(s[0], m[0]); assert.match(s[2].content, /^<tool_response>\n\[Selbstkontrolle\] Prüfe\.\n<\/tool_response>$/); assert.equal(m[2].content, '[Selbstkontrolle] Prüfe.');
 });
 test('a repeated project name in a path means the project, except when deleting', async () => {

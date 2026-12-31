@@ -22,8 +22,8 @@ function thinkingBudget(setting, speed) {
 function asSent(messages) { return messages.map((m) => (m.role === 'user' && typeof m.content === 'string' && /^\[(System|Selbstkontrolle)\]/.test(m.content) ? { ...m, content: `<tool_response>\n${m.content}\n</tool_response>` } : m)); }
 const usable = (t) => !t || !t.available || t.available(); // tools that need a program which is not installed
 function toolDefs(registry, packs, allow) {
-  const names = toolNames(packs);
-  return registry.definitions().filter((d) => names.has(d.function.name) && (!allow || allow.has(d.function.name)) && usable(registry.get(d.function.name)));
+  const all = new Map(registry.definitions().map((d) => [d.function.name, d]));
+  return [...toolNames(packs)].filter((n) => all.has(n) && (!allow || allow.has(n)) && usable(registry.get(n))).map((n) => all.get(n));
 }
 
 /** Calls that may well be the same several times, and calls that change nothing more after the third time. */

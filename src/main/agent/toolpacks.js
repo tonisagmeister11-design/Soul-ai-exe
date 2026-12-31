@@ -33,7 +33,9 @@ const HINTS = [
 const BASE = ['pc', 'browser'];
 
 function guessPacks(text) { const t = String(text || ''); return HINTS.filter(([, re]) => re.test(t)).map(([p]) => p); }
-function toolNames(packs) { const set = new Set(); for (const p of ORDER) if (p === 'core' || packs.has(p)) for (const t of PACKS[p].tools) set.add(t); return set; }
+/** What is always there comes first, everything else is added behind it: the engine then keeps what it has already read. */
+const SEQUENCE = ['core', ...BASE, ...ORDER.filter((p) => p !== 'core' && !BASE.includes(p))];
+function toolNames(packs) { const set = new Set(); for (const p of SEQUENCE) if (p === 'core' || packs.has(p)) for (const t of PACKS[p].tools) set.add(t); return set; }
 function packOf(tool) { return ORDER.find((p) => PACKS[p].tools.includes(tool)) || null; }
 function packList(loaded) { return ORDER.filter((p) => p !== 'core' && !PACKS[p].hidden && !(loaded && loaded.has(p))).map((p) => `${p} (${PACKS[p].label})`).join('; '); }
 
