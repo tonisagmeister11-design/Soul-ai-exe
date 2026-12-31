@@ -48,12 +48,26 @@ jobs:
         run: node tests/integration/windows-helpers.js
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}
 
+      - name: Werkzeuge in Editor und Paint
+        shell: pwsh
+        run: |
+          npm run build:renderer
+          $env:SOUL_USER_DATA = "$env:RUNNER_TEMP\soul-test"; $env:SOUL_TEST_HOOK = "$PWD\tests\integration\windows-pc-hook.cjs"; $env:SOUL_NO_MAXIMIZE = '1'
+          $p = Start-Process node -ArgumentList 'node_modules/electron/cli.js', '.' -NoNewWindow -PassThru -RedirectStandardOutput hook.log
+          if (-not $p.WaitForExit(240000)) { $p.Kill($true); Get-Content hook.log; throw 'Zeit abgelaufen' }
+          Get-Content hook.log -Encoding utf8 | Select-String 'HOOK'
+          if (Select-String -Path hook.log -Pattern 'HOOK Alles in Ordnung' -Quiet) { exit 0 } else { exit 1 }
+        timeout-minutes: 6
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+
       - name: NSIS und UPX bereitstellen
         run: choco install nsis upx -y --no-progress
 
       - name: Echte Builds mit installierten Compilern
         if: github.ref != 'refs/heads/main'
-        run: node tests/integration/build.integration.js
+        run: |
+          python -m pip install --quiet pyinstaller
+          node tests/integration/build.integration.js
         continue-on-error: true
         timeout-minutes: 15
 

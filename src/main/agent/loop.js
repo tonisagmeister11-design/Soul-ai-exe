@@ -93,7 +93,7 @@ async function runLoop(o) {
         const pack = packOf(c.name); if (pack && pack !== 'core') conv.packs.add(pack);
         if (o.allow && !o.allow.has(c.name)) res = { content: 'Dieses Werkzeug steht dir nicht zur Verfügung.', isError: true };
         else res = await registry.execute({ id: c.id, name: c.name, input: c.input }, o.makeCtx({ id: c.id, name: c.name, conv, signal, progress: (d) => sink.toolProgress(c.id, d) }));
-        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) acted++;
+        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { acted++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense
       }
       const ms = Date.now() - t0, maxChars = Math.floor(ep.ctx * 0.22 * 3);
       const content = clip(res.content, maxChars);

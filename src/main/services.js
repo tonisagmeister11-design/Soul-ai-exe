@@ -50,7 +50,7 @@ function createServices(host) {
     previewTest: (url, o) => s.workshop.preview(url, o),
     projectDir: () => files.projectDir({ store, projects }),
     renderer: host.rendererCall,
-    ui: { compact: (on) => { if (actor === 'main') host.compact(on); } },
+    ui: { compact: (on, avoid) => { if (actor === 'main') host.compact(on, avoid); }, through: (on) => { if (host.through) host.through(on); } },
   });
   s.onAgentFinished = (view, pending) => {
     if (host.notify && !view.every) host.notify(`${view.name} ist ${view.status === 'failed' ? 'gescheitert' : view.status === 'stopped' ? 'angehalten' : 'fertig'}`, String(view.result || '').slice(0, 180));

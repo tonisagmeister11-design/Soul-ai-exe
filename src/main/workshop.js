@@ -26,7 +26,7 @@ class Workshop {
     const p = this.queue.then(run, run); this.queue = p.catch(() => {}); return p;
   }
   model3d(code, { formats, signal }) { return this.job(`window.runModel(${JSON.stringify(String(code))}, ${JSON.stringify(formats)})`, { signal }); }
-  svgStrokes(svg, signal) { return this.job(`window.svgStrokes(${JSON.stringify(String(svg))})`, { timeout: 30000, signal }); }
+  svgStrokes(svg, signal, opts = {}) { return this.job(`window.svgStrokes(${JSON.stringify(String(svg))}, ${JSON.stringify(opts)})`, { timeout: 30000, signal }); }
   svgImage(svg, signal) { return this.job(`window.svgImage(${JSON.stringify(String(svg))})`, { timeout: 30000, signal }); }
 
   /** Opens a local page invisibly, collects errors, optionally operates it, and takes a picture. */

@@ -7,8 +7,8 @@ import path from 'node:path';
 
 const TAG = 'b13876';
 const FILES = [
-  { name: `llama-${TAG}-bin-win-cpu-x64.zip`, sha256: '' },
-  { name: `llama-${TAG}-bin-win-vulkan-x64.zip`, sha256: '' },
+  { name: `llama-${TAG}-bin-win-cpu-x64.zip`, sha256: 'f9ee04668118a060b0241e739dcd237df5a3deb3b9b4a1397f13be7da133c01e' },
+  { name: `llama-${TAG}-bin-win-vulkan-x64.zip`, sha256: '227f3851200b9dd7a9e9e1be385020ffbcb04a3307a6787c0f1ff24924fa4a86' },
 ];
 const out = path.resolve('vendor/llama'), tmp = path.resolve('vendor/tmp'); fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true }); fs.mkdirSync(out, { recursive: true });
 for (const f of FILES) {

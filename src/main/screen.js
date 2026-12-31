@@ -22,6 +22,13 @@ class ScreenService {
       return { base64: img.toJPEG(82).toString('base64'), width: out.width, height: out.height, screenWidth: physW, screenHeight: physH };
     } finally { if (restore !== null && win && !win.isDestroyed()) win.setOpacity(restore); }
   }
+  /** Every pixel of the main screen, without Soul's own window: for finding colours and drawing areas. */
+  async raw() {
+    const d = screen.getPrimaryDisplay(), { w, h } = this.size(), win = this.getWindow(); let restore = null;
+    if (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()) { restore = win.getOpacity(); win.setOpacity(0); await new Promise((r) => setTimeout(r, 180)); }
+    try { const l = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } }), s = l.find((x) => String(x.display_id) === String(d.id)) || l[0]; if (!s || s.thumbnail.isEmpty()) return null; const z = s.thumbnail.getSize(1); return z.width === w && z.height === h ? { data: s.thumbnail.toBitmap(), width: w, height: h } : null; }
+    finally { if (restore !== null && win && !win.isDestroyed()) win.setOpacity(restore); }
+  }
   toScreen(x, y) { const { w, h } = this.size(); return { x: Math.round(Math.max(0, Math.min(1000, x)) / 1000 * (w - 1)), y: Math.round(Math.max(0, Math.min(1000, y)) / 1000 * (h - 1)) }; }
   toRel(x, y) { const { w, h } = this.size(); return [Math.round(x / w * 1000), Math.round(y / h * 1000)]; }
 }

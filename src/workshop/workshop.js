@@ -92,23 +92,36 @@ async function render4(obj, box) {
 }
 
 /** Outline of every visible SVG shape as polylines in viewBox units. */
-window.svgStrokes = (svg) => {
+/** Every line and filled area of a drawing as pen strokes with colours. pitch: distance of the hatching in screen pixels for a drawing area of w x h. */
+window.svgStrokes = (svg, { w: areaW = 600, h: areaH = 400, pitch = 4 } = {}) => {
   if (!/<svg[^>]*\sxmlns=/.test(svg)) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
   const host = document.getElementById('svg'); host.innerHTML = ''; const doc = new DOMParser().parseFromString(svg, 'image/svg+xml'); if (doc.querySelector('parsererror') || doc.documentElement.nodeName !== 'svg') return { error: 'Das SVG ist ungültig: ' + ((doc.querySelector('parsererror') || {}).textContent || '').slice(0, 160) };
   const el = document.importNode(doc.documentElement, true); const vb = (el.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number); let [x, y, width, height] = vb.length === 4 && vb.every(Number.isFinite) ? vb : [0, 0, parseFloat(el.getAttribute('width')) || 1000, parseFloat(el.getAttribute('height')) || 1000];
   el.setAttribute('viewBox', [x, y, width, height].join(' ')); el.setAttribute('width', width); el.setAttribute('height', height); el.setAttribute('preserveAspectRatio', 'none'); host.append(el);
-  const strokes = [], root = el.getScreenCTM().inverse(), step = Math.max(width, height) / 260; let total = 0;
+  const strokes = [], colors = [], root = el.getScreenCTM().inverse(), step = Math.max(width, height) / 260, gap = Math.max(pitch / Math.min(areaW / width, areaH / height), Math.max(width, height) / 900); let total = 0;
+  const own = (s, k) => { for (let e = s; e && e !== el.parentNode; e = e.parentNode) if ((e.hasAttribute && e.hasAttribute(k)) || (e.style && e.style[k])) return true; return false; };
+  const rgb = (v, op) => { let m = /url\(["']?#([^"')]+)/.exec(v); if (m) { const g = el.querySelector('#' + CSS.escape(m[1])), st = g && [...g.querySelectorAll('stop')]; if (!st || !st.length) return null; v = getComputedStyle(st[st.length >> 1]).stopColor; } m = /rgba?\(([^)]+)\)/.exec(v); if (!m) return null; const p = m[1].split(/[\s,/]+/).map(Number), a = (p.length > 3 ? p[3] : 1) * op; return a < 0.06 ? null : p.slice(0, 3).map((c) => Math.round(c * a + 255 * (1 - a))); };
+  /** Fills a shape like a person with a pen: line by line, without lifting it where possible. */
+  const hatch = (s, m, color) => {
+    const b = s.getBBox(), im = m.inverse(), pts = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([px, py]) => [m.a * px + m.c * py + m.e, m.b * px + m.d * py + m.f]), X0 = Math.max(x, Math.min(...pts.map((p) => p[0]))), X1 = Math.min(x + width, Math.max(...pts.map((p) => p[0]))), Y0 = Math.max(y, Math.min(...pts.map((p) => p[1]))), Y1 = Math.min(y + height, Math.max(...pts.map((p) => p[1])));
+    const dx = Math.max(gap / 2, (X1 - X0) / 400), q = el.createSVGPoint(), inside = (px, py) => { q.x = im.a * px + im.c * py + im.e; q.y = im.b * px + im.d * py + im.f; return s.isPointInFill(q); }; let open = [], back = false;
+    for (let Y = Y0 + gap / 2; Y < Y1; Y += gap) {
+      const spans = []; let from = null; for (let X = X0 + dx / 2; X <= X1 + dx; X += dx) { const on = X < X1 && inside(X, Y); if (on && from === null) from = X; if (!on && from !== null) { spans.push([from, X - dx]); from = null; } }
+      const next = []; for (const [a, z] of spans) { const o = open.find((k) => !k.used && k.a <= z && k.z >= a), line = back ? [[z, Y], [a, Y]] : [[a, Y], [z, Y]]; if (o) { o.used = true; o.s.push(...line); next.push({ s: o.s, a, z }); } else { const st = [...line]; strokes.push(st); colors.push(color); next.push({ s: st, a, z }); } total += z - a; }
+      open = next; back = !back; if (strokes.length > 4000) return;
+    }
+  };
   for (const s of el.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse')) {
     if (s.closest('defs,clipPath,mask,symbol,pattern,marker')) continue; const cs = getComputedStyle(s); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-    const m = root.multiply(s.getScreenCTM()); let len; try { len = s.getTotalLength(); } catch { continue; } if (!len) continue; const scale = Math.hypot(m.a, m.b) || 1, n = Math.max(2, Math.min(900, Math.ceil(len * scale / step)));
+    const m = root.multiply(s.getScreenCTM()), op = Number(cs.opacity) || 1, fill = own(s, 'fill') && s.nodeName !== 'line' ? rgb(cs.fill, op * Number(cs.fillOpacity)) : null, line = rgb(cs.stroke, op * Number(cs.strokeOpacity)), ink = line || fill || [0, 0, 0]; if (fill) hatch(s, m, fill); let len; try { len = s.getTotalLength(); } catch { continue; } if (!len) continue; const scale = Math.hypot(m.a, m.b) || 1, n = Math.max(2, Math.min(900, Math.ceil(len * scale / step)));
     let cur = [], prev = null; const jump = Math.max(step * 3.2, (len * scale / n) * 3.2);
     for (let i = 0; i <= n; i++) { const p = s.getPointAtLength(len * i / n), q = [m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f]; if (prev && Math.hypot(q[0] - prev[0], q[1] - prev[1]) > jump) { if (cur.length > 1) strokes.push(cur); cur = []; } cur.push(q); prev = q; }
-    if (cur.length) strokes.push(simplify(cur, step * 0.12)); total += len * scale; if (strokes.length > 4000) break;
+    if (cur.length) strokes.push(simplify(cur, step * 0.12)); while (colors.length < strokes.length) colors.push(ink); total += len * scale; if (strokes.length > 4000) break;
   }
   host.innerHTML = ''; if (!strokes.length) return { error: 'In der Zeichnung sind keine Linien oder Formen (Text wird nicht gezeichnet, benutze dafür Pfade).' };
   const xs = strokes.flat(); const bx = [Math.min(...xs.map((p) => p[0])), Math.min(...xs.map((p) => p[1])), Math.max(...xs.map((p) => p[0])), Math.max(...xs.map((p) => p[1]))];
   if (bx[0] < x - width * 0.02 || bx[1] < y - height * 0.02 || bx[2] > x + width * 1.02 || bx[3] > y + height * 1.02) { [x, y] = bx; width = bx[2] - bx[0] || 1; height = bx[3] - bx[1] || 1; }
-  return { x, y, width, height, strokes, length: Math.round(total), clean: svg };
+  return { x, y, width, height, strokes, colors, length: Math.round(total), clean: svg };
 };
 function simplify(p, eps) { if (p.length < 3) return p; const keep = new Uint8Array(p.length); keep[0] = keep[p.length - 1] = 1; const st = [[0, p.length - 1]]; while (st.length) { const [a, b] = st.pop(); let md = 0, mi = 0; const [ax, ay] = p[a], dx = p[b][0] - ax, dy = p[b][1] - ay, l = Math.hypot(dx, dy); for (let i = a + 1; i < b; i++) { const d = l ? Math.abs(dy * (p[i][0] - ax) - dx * (p[i][1] - ay)) / l : Math.hypot(p[i][0] - ax, p[i][1] - ay); if (d > md) { md = d; mi = i; } } if (md > eps) { keep[mi] = 1; st.push([a, mi], [mi, b]); } } return p.filter((_, i) => keep[i]); }
 

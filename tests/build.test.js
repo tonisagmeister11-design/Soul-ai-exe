@@ -71,3 +71,9 @@ test('Windows command resolution prefers .cmd/.exe over extension-less scripts',
 test('installable toolchains use plausible winget ids', () => {
   for (const [k, v] of Object.entries(INSTALLABLE)) assert.ok(v.pip || /^[A-Za-z0-9-]+(\.[A-Za-z0-9+-]+)+$/.test(v.winget), k);
 });
+
+test('.NET: an installation that can only run programs does not count, the SDK comes first', () => {
+  const fs = require('fs'), os = require('os'), path = require('path'), { dotnetSdk } = require('../src/main/tools/build'), exe = process.platform === 'win32' ? 'dotnet.exe' : 'dotnet', old = process.env.PATH, home = process.env.LOCALAPPDATA;
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'dn-')), run = path.join(base, 'x86'), sdk = path.join(base, 'x64'); fs.mkdirSync(run); fs.mkdirSync(path.join(sdk, 'sdk', '10.0.100'), { recursive: true }); for (const d of [run, sdk]) fs.writeFileSync(path.join(d, exe), '');
+  try { process.env.LOCALAPPDATA = base; process.env.PATH = run; if (!fs.existsSync(path.join(os.homedir(), '.dotnet', exe))) assert.equal(dotnetSdk(), null); process.env.PATH = [run, sdk].join(path.delimiter); assert.equal(dotnetSdk(), path.join(sdk, exe)); assert.ok(process.env.PATH.startsWith(sdk + path.delimiter)); } finally { process.env.PATH = old; if (home === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = home; }
+});

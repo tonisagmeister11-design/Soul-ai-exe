@@ -6,6 +6,7 @@ const path = require('path');
 const { z } = require('zod/v4');
 const { parseKeys } = require('../helpers/pc');
 const { projectDir } = require('./files');
+const { findCanvas, findPalette, nearest, overlap } = require('../canvas');
 
 const num = z.number();
 const RUNNABLE = /\.(exe|bat|cmd|ps1|vbs|msi|scr|com|js|jse|wsf|hta|reg)$/i;
@@ -23,6 +24,13 @@ function pickElements(raw, max = 70) {
   return [...good, ...rest].slice(0, max).map((e, i) => ({ n: i + 1, ...e }));
 }
 
+let lastCanvas = null; // { key, box }: the drawing area stays known once there is a picture on it
+/** The program Soul works in. If Soul's own window is in front, the last other window comes forward, so nothing is typed into the chat. */
+async function otherWindow(ctx) {
+  const w = await ctx.pc.call('active').catch(() => null); if (!w || w.pid !== process.pid) return w;
+  const next = [].concat(await ctx.pc.call('windows')).find((x) => x.pid !== process.pid && !x.minimized && x.title !== 'Program Manager' && !/^(TextInputHost|ShellExperienceHost|SystemSettings)$/i.test(x.process || '')); if (!next) throw new Error('Es ist kein anderes Programm offen. Zuerst mit open starten.');
+  await ctx.pc.call('focus', { title: next.title }); await wait(250); return next;
+}
 async function wait(ms) { await new Promise((r) => setTimeout(r, ms)); }
 async function readElements(ctx) {
   if (process.platform !== 'win32') { lastElements = []; return null; }
@@ -78,6 +86,7 @@ function tools() {
       async run(inp, ctx) {
         await ctx.perms.require('screen', { title: 'Bildschirm ansehen', detail: 'Das Bild bleibt auf diesem PC und wird nur vom lokalen Modell gelesen.', grantKey: 'screenshot' });
         const { withImage } = require('./index');
+        if (inp.area && inp.area[0] <= 30 && inp.area[1] <= 30 && inp.area[2] >= 970 && inp.area[3] >= 970) inp = {}; // the whole screen is no detail
         const win = inp.area ? null : await readElements(ctx);
         const shot = await ctx.screen.capture({ hideSoul: true, region: inp.area || null });
         ctx.perms.log({ type: 'screenshot', width: shot.width, height: shot.height });
@@ -96,6 +105,7 @@ function tools() {
         if (inp.element != null) { const e = lastElements.find((x) => x.n === inp.element); if (!e) throw new Error(`Element ${inp.element} gibt es nicht (mehr). Bitte neu mit screen_look ansehen.`); p = { x: Math.round(e.x + e.w / 2), y: Math.round(e.y + e.h / 2) }; name = ` "${e.name}"`; }
         else if (inp.x != null && inp.y != null) p = ctx.screen.toScreen(inp.x, inp.y);
         if (!p && inp.action !== 'scroll') throw new Error('Gib element oder x und y an.');
+        if (p) ctx.ui.compact(true, { x: p.x - 50, y: p.y - 40, w: 100, h: 80 });
         const mod = inp.keys ? parseKeys(inp.keys) : null;
         if (mod) await ctx.pc.call('keydown', mod);
         try {
@@ -116,7 +126,7 @@ function tools() {
       async run(inp, ctx) {
         if (!inp.text && !inp.keys) throw new Error('Gib text oder keys an.');
         await ctx.perms.require('input', { title: 'Tastatur benutzen', detail: [inp.text && 'Text: ' + inp.text.slice(0, 200), inp.keys && 'Tasten: ' + inp.keys].filter(Boolean).join('\n'), grantKey: 'keyboard' });
-        ctx.pcLock.take(ctx.actor, ctx.actorName); ctx.ui.compact(true);
+        ctx.pcLock.take(ctx.actor, ctx.actorName); ctx.ui.compact(true); await otherWindow(ctx);
         if (inp.text) await ctx.pc.call('type', { text: inp.text, delay: 3 }, 180000);
         for (const k of (inp.keys || '').trim().split(/\s+/).filter(Boolean)) { await ctx.pc.call('keys', parseKeys(k)); await wait(90); }
         ctx.perms.log({ type: 'keyboard', keys: inp.keys, chars: inp.text ? inp.text.length : 0 }); await wait(250);
@@ -126,27 +136,34 @@ function tools() {
     },
     {
       name: 'draw', kind: 'pc', eager: true,
-      description: 'Malt mit der Maus im aktiven Zeichenprogramm. svg ist deine eigene Zeichnung aus Linien, Pfaden und Formen (viewBox angeben, Details zeichnen, Schraffuren für Flächen). area [x0,y0,x1,y1] (0–1000) ist die Malfläche auf dem Bildschirm. Es wird die gerade gewählte Farbe benutzt: für mehrere Farben Farbe anklicken und draw je Farbe einmal aufrufen.',
+      description: 'Malt mit der Maus im offenen Zeichenprogramm, zum Beispiel Paint. svg ist deine eigene Zeichnung: viewBox angeben, aus vielen Formen und Pfaden aufbauen, von hinten nach vorne, mit fill und stroke in Farbe. Flächen werden ausgemalt und die Farben in der Palette des Programms selbst gewählt. Malfläche und Farben findet Soul selbst; area [x0,y0,x1,y1] (0–1000) nur angeben, wenn du einen bestimmten Bereich willst.',
       schema: z.object({ svg: z.string(), area: z.array(num).length(4).optional(), speed: z.enum(['slow', 'normal', 'fast']).optional() }),
       async run(inp, ctx) {
         await ctx.perms.require('input', { title: 'Mit der Maus zeichnen', detail: 'Zeichnung im aktiven Fenster', grantKey: 'mouse' });
-        const r = await ctx.workshop.svgStrokes(require('./creative').sanitizeSvg(inp.svg), ctx.signal);
-        if (!r || r.error || !r.strokes.length) throw new Error((r && r.error) || 'In der Zeichnung sind keine Linien.');
         ctx.pcLock.take(ctx.actor, ctx.actorName); ctx.ui.compact(true); await wait(200);
-        let box;
-        if (inp.area) { const a = ctx.screen.toScreen(inp.area[0], inp.area[1]), b = ctx.screen.toScreen(inp.area[2], inp.area[3]); box = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) }; }
-        else { const w = await ctx.pc.call('active'); box = { x: w.x + w.width * 0.12, y: w.y + w.height * 0.3, w: w.width * 0.6, h: w.height * 0.55 }; }
+        const w = (await otherWindow(ctx)) || {}, win = { x: w.x || 0, y: w.y || 0, w: w.width || ctx.screen.size().w, h: w.height || ctx.screen.size().h }, img = await ctx.screen.raw().catch(() => null), key = [w.handle, win.x, win.y, win.w, win.h].join();
+        let sheet = img && findCanvas(img, win); if (lastCanvas && lastCanvas.key === key && (!sheet || sheet.w * sheet.h < lastCanvas.box.w * lastCanvas.box.h)) sheet = lastCanvas.box; if (sheet) lastCanvas = { key, box: sheet };
+        let box = sheet;
+        if (inp.area) { const a = ctx.screen.toScreen(inp.area[0], inp.area[1]), b = ctx.screen.toScreen(inp.area[2], inp.area[3]), want = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) }; if (!sheet) box = want; else if (overlap(want, sheet) > want.w * want.h * 0.5) { const x = Math.max(want.x, sheet.x), y = Math.max(want.y, sheet.y); box = { x, y, w: Math.min(want.x + want.w, sheet.x + sheet.w) - x, h: Math.min(want.y + want.h, sheet.y + sheet.h) - y }; } }
+        if (!box) box = { x: win.x + win.w * 0.12, y: win.y + win.h * 0.3, w: win.w * 0.6, h: win.h * 0.55 };
         if (box.w < 30 || box.h < 30) throw new Error('Die Malfläche ist zu klein.');
-        const k = Math.min(box.w / r.width, box.h / r.height), ox = box.x + (box.w - r.width * k) / 2, oy = box.y + (box.h - r.height * k) / 2;
-        const strokes = r.strokes.map((s) => { const out = []; let lx = null, ly = null; for (const [x, y] of s) { const X = Math.round(ox + (x - r.x) * k), Y = Math.round(oy + (y - r.y) * k); if (X !== lx || Y !== ly) { out.push(X, Y); lx = X; ly = Y; } } return out; }).filter((s) => s.length >= 2);
-        const delay = { slow: 6, normal: 2, fast: 0 }[inp.speed || 'normal'];
-        for (let i = 0; i < strokes.length; i += 12) {
-          if (ctx.signal.aborted) break;
-          await ctx.pc.call('stroke', { strokes: strokes.slice(i, i + 12), delay }, 120000);
-          ctx.progress({ phase: 'draw', message: `Strich ${Math.min(strokes.length, i + 12)} von ${strokes.length}` });
-        }
-        ctx.perms.log({ type: 'draw', strokes: strokes.length });
-        return { text: `${strokes.length} Striche gezeichnet. Mit screen_look das Bild prüfen und bei Bedarf ergänzen.`, display: { type: 'drawing', svg: r.clean, strokes: strokes.length } };
+        box = { x: box.x + box.w * 0.02, y: box.y + box.h * 0.02, w: box.w * 0.96, h: box.h * 0.96 };
+        const r = await ctx.workshop.svgStrokes(require('./creative').sanitizeSvg(inp.svg), ctx.signal, { w: Math.round(box.w), h: Math.round(box.h), pitch: 3 });
+        if (!r || r.error || !r.strokes.length) throw new Error((r && r.error) || 'In der Zeichnung sind keine Linien.');
+        const colours = img ? findPalette(img, win) : [], k = Math.min(box.w / r.width, box.h / r.height), ox = box.x + (box.w - r.width * k) / 2, oy = box.y + (box.h - r.height * k) / 2, jobs = [];
+        r.strokes.forEach((s, i) => { const out = []; let lx = null, ly = null; for (const [x, y] of s) { const X = Math.round(ox + (x - r.x) * k), Y = Math.round(oy + (y - r.y) * k); if (X !== lx || Y !== ly) { out.push(X, Y); lx = X; ly = Y; } } if (out.length < 2) return; const c = colours.length ? nearest(r.colors[i], colours) : null, last = jobs[jobs.length - 1]; if (last && last.c === c) last.s.push(out); else jobs.push({ c, s: [out] }); });
+        const total = jobs.reduce((n, j) => n + j.s.length, 0), delay = { slow: 6, normal: 2, fast: 0 }[inp.speed || 'normal']; let done = 0;
+        ctx.ui.compact(true, colours.length ? { x: win.x, y: win.y, w: Math.max(...colours.map((c) => c.x + c.w), box.x + box.w) - win.x, h: box.y + box.h - win.y } : box); ctx.ui.through(true); await wait(120); // Soul's window neither hides the picture nor catches the pen
+        try {
+          for (const j of jobs) {
+            if (ctx.signal.aborted) break;
+            if (j.c) { await ctx.pc.call('click', { x: j.c.x, y: j.c.y, button: 'left' }); await wait(90); }
+            for (let i = 0; i < j.s.length; i += 12) { if (ctx.signal.aborted) break; ctx.perms.assertRunning(); await ctx.pc.call('stroke', { strokes: j.s.slice(i, i + 12), delay }, 120000); done += Math.min(12, j.s.length - i); ctx.progress({ phase: 'draw', message: `Strich ${done} von ${total}` }); }
+          }
+        } finally { ctx.ui.through(false); }
+        ctx.perms.log({ type: 'draw', strokes: done }); await wait(250);
+        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. Prüfe am Bild, ob es dem Auftrag entspricht. Zum Verbessern nur die fehlenden Teile zeichnen; soll alles neu, vorher das Bild leeren (ctrl+a, delete, danach den Pinsel wieder anklicken).`, display = { type: 'drawing', svg: r.clean, strokes: done };
+        try { const a = ctx.screen.toRel(box.x, box.y), b = ctx.screen.toRel(box.x + box.w, box.y + box.h), shot = await ctx.screen.capture({ hideSoul: true, region: [...a, ...b] }), { withImage } = require('./index'); return { content: withImage(shot.base64, text), text, display }; } catch { return { text, display }; }
       },
     },
     {

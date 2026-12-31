@@ -12,6 +12,7 @@ app.setAppUserModelId('ai.soul.desktop');
 const { createServices } = require('./services');
 const { registerIpc } = require('./ipc');
 
+const { freeCorner, overlap } = require('./canvas');
 let win = null, tray = null, svc = null, quitting = false, compact = null, told = false;
 const confirms = new Map(), calls = new Map();
 const iconFile = path.join(__dirname, '..', '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
@@ -29,11 +30,17 @@ function rendererCall(method, data, timeoutMs = 120000) {
 function confirmInWindow(req) { return new Promise((resolve) => { confirms.set(req.id, { resolve, req }); show(); win.flashFrame(true); send('confirm', req); }); }
 
 /** Small always-on-top window while Soul works in other programs, so the desktop stays visible. */
-function setCompact(on) {
+function setCompact(on, avoid = null) {
   if (!win || win.isDestroyed()) return;
+  const place = () => { // avoid: rectangle in screen pixels that Soul must not cover
+    const a = avoid && (process.platform === 'win32' ? screen.screenToDipRect(null, { x: avoid.x, y: avoid.y, width: avoid.w, height: avoid.h }) : { x: avoid.x, y: avoid.y, width: avoid.w, height: avoid.h }), box = a && { x: a.x, y: a.y, w: a.width, h: a.height }, now = win.getBounds();
+    if (compact.placed && (!box || !overlap({ x: now.x, y: now.y, w: now.width, h: now.height }, box))) return;
+    const wa = screen.getDisplayMatching(now).workArea, c = freeCorner({ x: wa.x, y: wa.y, w: wa.width, h: wa.height }, box); compact.placed = true; win.setBounds({ x: c.x, y: c.y, width: c.w, height: c.h });
+  };
+  if (on && compact) { place(); return; }
   if (on && !compact) {
-    const wa = screen.getDisplayMatching(win.getBounds()).workArea; compact = { bounds: win.getNormalBounds(), maximized: win.isMaximized() };
-    if (win.isMaximized()) win.unmaximize(); win.setMinimumSize(320, 300); win.setBounds({ x: wa.x + wa.width - 392, y: wa.y + wa.height - 500, width: 380, height: 488 }); win.setAlwaysOnTop(true, 'floating'); send('compact', true);
+    compact = { bounds: win.getNormalBounds(), maximized: win.isMaximized() };
+    if (win.isMaximized()) win.unmaximize(); win.setMinimumSize(320, 300); place(); win.setAlwaysOnTop(true, 'floating'); send('compact', true);
   } else if (!on && compact) { win.setAlwaysOnTop(false); win.setMinimumSize(940, 620); win.setBounds(compact.bounds); if (compact.maximized) win.maximize(); compact = null; send('compact', false); }
 }
 function killSwitch(on) {
@@ -79,7 +86,7 @@ else {
     svc = createServices({
       dataDir: app.getPath('userData'), docsDir: app.getPath('documents'), skillsDir: app.isPackaged ? path.join(process.resourcesPath, 'skills') : path.join(root, 'skills'),
       localDir: app.isPackaged && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Soul') : app.getPath('userData'), icon: icon(), shell,
-      emit: (ch, p) => { send(ch, p); if (ch === 'agents' && createTray.refresh) createTray.refresh(); }, confirm: confirmInWindow, rendererCall, compact: setCompact, isCompact: () => !!compact, getWindow: () => win, focus: show, notify,
+      emit: (ch, p) => { send(ch, p); if (ch === 'agents' && createTray.refresh) createTray.refresh(); }, confirm: confirmInWindow, rendererCall, compact: setCompact, through: (on) => { if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(!!on); }, isCompact: () => !!compact, getWindow: () => win, focus: show, notify,
       fork: (file) => utilityProcess.fork(file, [], { serviceName: 'Soul Stimme', stdio: 'ignore' }),
     });
     registerIpc(svc, { send, win: () => win, setCompact, isCompact: () => !!compact, killSwitch });

@@ -39,6 +39,13 @@ function addToPath(dir) {
 }
 function globDirs(base, re) { try { return fs.readdirSync(base).filter((d) => re.test(d)).sort().reverse().map((d) => path.join(base, d)); } catch { return []; } }
 
+/** .NET can be installed several times, often only to run programs. Puts the one that can also build first; null if there is none. */
+function dotnetSdk() {
+  const exe = WIN ? 'dotnet.exe' : 'dotnet', dirs = [...(process.env.PATH || '').split(path.delimiter), process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Microsoft', 'dotnet'), path.join(os.homedir(), '.dotnet')].filter(Boolean).map((d) => d.replace(/^"|"$/g, ''));
+  for (const d of dirs) { const f = path.join(d, exe); if (!exists(f)) continue; let root = d; try { root = path.dirname(fs.realpathSync(f)); } catch {} if (!globDirs(path.join(root, 'sdk'), /^\d+\./).length) continue; process.env.PATH = [d, ...(process.env.PATH || '').split(path.delimiter).filter((p) => p !== d)].join(path.delimiter); return f; }
+  return null;
+}
+
 /** Windows: pick up PATH changes from installers (registry) and common SDK folders without restarting Soul. */
 async function refreshPath() {
   if (!WIN) return;
@@ -61,6 +68,7 @@ async function refreshPath() {
     ...globDirs(path.join(local, 'Programs', 'Python'), /^Python3/i).flatMap((d) => [d, path.join(d, 'Scripts')]),
   ];
   for (const d of extra) addToPath(d);
+  dotnetSdk();
 }
 
 function winQuote(a) { a = String(a); return /[\s"&|<>^()%!]/.test(a) || a === '' ? '"' + a.replace(/"/g, '""') + '"' : a; }
@@ -170,6 +178,7 @@ async function detectToolchains() {
     if (p.winOnly && !WIN) return;
     let found = null;
     if (p.special === 'msvc') found = await vswhere();
+    else if (p.id === 'dotnet' && !dotnetSdk()) found = null;
     else for (const [c, a] of p.cmds) { found = await probe(c, a); if (found) { found.cmd = c; break; } }
     const extras = {};
     if (found && p.also) for (const [c, a] of p.also) extras[c] = !!(await probe(c, a));
@@ -392,7 +401,7 @@ const RECIPES = {
     return { primary: path.join(release, o.name + (WIN ? '.exe' : '')) };
   },
   async csharp(ctx, o) {
-    if (!resolveCmd('dotnet')) throw new Error('.NET SDK fehlt – mit install_toolchain("dotnet") installieren.');
+    if (!dotnetSdk()) throw new Error('.NET SDK fehlt – mit install_toolchain("dotnet") installieren.');
     let proj = (await fsp.readdir(o.dir)).find((f) => /\.(cs|fs|vb)proj$/.test(f));
     if (!proj) { // loose .cs files: the compiler needs a project file
       const v = await probe('dotnet', ['--version']); const major = (/(\d+)\./.exec((v && v.version) || '') || [])[1] || '8'; proj = o.name + '.csproj';
@@ -678,4 +687,4 @@ function tools() {
   ];
 }
 
-module.exports = { tools, upxPack, inspectArtifact, detectLanguage, findJavaMain, resolveCmd, detectToolchains, INSTALLABLE, RECIPES };
+module.exports = { tools, upxPack, inspectArtifact, detectLanguage, findJavaMain, resolveCmd, dotnetSdk, detectToolchains, INSTALLABLE, RECIPES };

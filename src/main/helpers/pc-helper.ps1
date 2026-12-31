@@ -136,7 +136,7 @@ public static class SoulUia {
           if (!off || r.IsEmpty) q.Enqueue(c);
           if (!off && !r.IsEmpty && r.Width >= 4 && r.Height >= 4) {
             string type = c.Cached.ControlType.ProgrammaticName.Replace("ControlType.", ""); string name = c.Cached.Name ?? ""; string val = "";
-            if (!c.Cached.IsPassword && (type == "Edit" || type == "ComboBox" || type == "Document")) { object vp; if (c.TryGetCurrentPattern(ValuePattern.Pattern, out vp)) { val = ((ValuePattern)vp).Current.Value ?? ""; if (val.Length > 160) val = val.Substring(0, 160); } }
+            if (!c.Cached.IsPassword && (type == "Edit" || type == "ComboBox" || type == "Document")) { object vp; if (c.TryGetCurrentPattern(ValuePattern.Pattern, out vp)) { val = ((ValuePattern)vp).Current.Value ?? ""; } else if (c.TryGetCurrentPattern(TextPattern.Pattern, out vp)) { val = ((TextPattern)vp).DocumentRange.GetText(400) ?? ""; } if (val.Length > 400) val = val.Substring(0, 400); }
             string state = ""; object tp; if ((type == "CheckBox" || type == "Button") && c.TryGetCurrentPattern(TogglePattern.Pattern, out tp)) state = ((TogglePattern)tp).Current.ToggleState.ToString();
             res.Add(new object[] { type, name.Length > 90 ? name.Substring(0, 90) : name, (int)r.X, (int)r.Y, (int)r.Width, (int)r.Height, c.Cached.IsEnabled, val, state, c.Cached.AutomationId ?? "" });
           }
