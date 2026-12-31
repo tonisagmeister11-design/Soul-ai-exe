@@ -1,0 +1,29 @@
+{
+ "interface": 1,
+ "name": "example-pack",
+ "version": "0.1.0",
+ "author": "music-skill",
+ "license": "MIT",
+ "homepage": "https://github.com/<owner>/<repo>",
+ "description": "A plugin to copy: one data file of each kind.",
+ "needs": {
+  "skill": ">=0.14"
+ },
+ "runs_code": false,
+ "provides": {
+  "styles": "styles.json",
+  "vocabulary": "vocabulary.json",
+  "synth_presets": "synth_presets.json",
+  "effects": "effects.json",
+  "guides": [
+   "guides/example.md"
+  ]
+ },
+ "files": {
+  "effects.json": "721aed824416c13ae904d2df9b709333a60f8e84c54ba81bd39f312fffd03c20",
+  "guides/example.md": "21bfa0688aa441f77288fbe627b0a7ee34b2559152cbe52a25d2fe8a4f8448c0",
+  "styles.json": "24b15d73cfc97822230cdccebfb86372aa0e34389528c53e8441c336276ddd85",
+  "synth_presets.json": "22869e3b01b7ae04f4467baaa4c1b9edccd02b41ab79e6b471b073245a8b58ba",
+  "vocabulary.json": "f40ff1dffed2cbca9a9dadb8b92760499574c98c4988264f22e01e8b639c72c8"
+ }
+}

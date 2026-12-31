@@ -1,0 +1,34 @@
+{
+ "entries": [
+  {
+   "id": "soft_tape",
+   "basis": "taste",
+   "sources": [],
+   "entry": {
+    "kinds": [
+     "colour"
+    ],
+    "summary": "A little tanh saturation and a low-pass at 10 kHz.",
+    "character": [
+     "warm"
+    ],
+    "roles": [
+     "harmony",
+     "melody"
+    ],
+    "where": "mix.saturate and mix.lowpass",
+    "fragment": {
+     "mix": {
+      "saturate": {
+       "drive": 0.2,
+       "curve": "tanh"
+      },
+      "lowpass": 10000
+     }
+    },
+    "repeat": "exact",
+    "watch": "Compare the part with and without it at the same level."
+   }
+  }
+ ]
+}

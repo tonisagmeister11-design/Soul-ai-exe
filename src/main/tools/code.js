@@ -1,5 +1,5 @@
 'use strict';
-// Claude-Code-style coding tools: glob, grep, multi-edit, todo list, git, plan approval, sub-agent.
+// Coding tools: glob, grep, multi-edit, todo list, git, plan approval.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -64,8 +64,8 @@ const GIT_READONLY = new Set(['status', 'diff', 'log', 'show', 'blame', 'remote'
 function tools() {
   return [
     {
-      name: 'glob_files', kind: 'code', permission: 'files',
-      description: 'Findet Dateien per Glob-Muster (z. B. "**/*.ts", "src/**/*.{js,jsx}", "*.java"), sortiert nach letzter Änderung. Ignoriert node_modules, .git, Build-Ordner. Ideal, um sich in einer Codebasis zu orientieren.',
+      name: 'glob_files', kind: 'code',
+      description: 'Findet Dateien nach Namen oder Muster, z. B. "**/*.ts" oder "*rechnung*", neueste zuerst.',
       schema: z.object({ pattern: z.string(), path: z.string().optional().describe('Startordner, Standard: aktives Projekt'), limit: z.number().int().min(1).max(1000).optional() }),
       async run(inp, ctx) {
         const root = await ctx.perms.checkPath(inp.path || '.', 'read', projectDir(ctx));
@@ -80,8 +80,8 @@ function tools() {
       },
     },
     {
-      name: 'grep_search', kind: 'code', permission: 'files',
-      description: 'Durchsucht Dateiinhalte mit einem regulären Ausdruck (JavaScript-RegExp). output_mode: "content" (Zeilen mit Nummern + Kontext), "files" (nur Dateinamen, Standard), "count". Optional per Glob filtern. Für Definitionen, Aufrufe, Fehlertexte, TODOs usw.',
+      name: 'grep_search', kind: 'code',
+      description: 'Durchsucht den Inhalt von Dateien mit einem regulären Ausdruck und zeigt die Fundstellen mit Zeilennummern.',
       schema: z.object({
         pattern: z.string(), path: z.string().optional(), glob: z.string().optional().describe('z. B. "*.py" oder "src/**/*.ts"'),
         case_insensitive: z.boolean().optional(), output_mode: z.enum(['content', 'files', 'count']).optional(),
@@ -93,7 +93,7 @@ function tools() {
         const gre = inp.glob ? globToRegex(inp.glob) : null;
         const st = await fsp.stat(root);
         const files = st.isFile() ? [root] : await walk(root, { signal: ctx.signal });
-        const mode = inp.output_mode || 'files', ctxN = inp.context ?? 0, max = inp.max_results || (mode === 'content' ? 300 : 200);
+        const mode = inp.output_mode || 'content', ctxN = inp.context ?? 0, max = inp.max_results || (mode === 'content' ? 80 : 200);
         const out = []; const fileHits = []; let total = 0;
         for (const f of files) {
           if (ctx.signal.aborted) break;
@@ -124,8 +124,8 @@ function tools() {
       },
     },
     {
-      name: 'multi_edit', kind: 'code', permission: 'files', eager: true, mutating: true,
-      description: 'Mehrere Ersetzungen in EINER Datei atomar: entweder alle gelingen oder keine. Jede old_text muss eindeutig sein (oder replace_all setzen). Die Ersetzungen werden nacheinander angewendet.',
+      name: 'multi_edit', kind: 'code', eager: true, mutating: true,
+      description: 'Mehrere Ersetzungen in einer Datei auf einmal: entweder alle gelingen oder keine.',
       schema: z.object({ path: z.string(), edits: z.array(z.object({ old_text: z.string().min(1), new_text: z.string(), replace_all: z.boolean().optional() })).min(1).max(100) }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
@@ -146,9 +146,10 @@ function tools() {
       },
     },
     {
-      name: 'todo_write', kind: 'todo', permission: null, eager: true,
-      description: 'Pflegt die sichtbare Aufgabenliste für die aktuelle Arbeit (immer die VOLLSTÄNDIGE Liste übergeben). Für mehrstufige Aufgaben (3+ Schritte) zu Beginn anlegen, genau eine Aufgabe "in_progress", erledigte sofort auf "completed" setzen.',
-      schema: z.object({ todos: z.array(z.object({ content: z.string(), status: z.enum(['pending', 'in_progress', 'completed']), active_form: z.string().optional().describe('Verlaufsform, z. B. "Schreibe Tests"') })).max(60) }),
+      name: 'todo_write', kind: 'todo', eager: true,
+      acts: false,
+      description: 'Führt die sichtbare Aufgabenliste (immer die ganze Liste übergeben). Bei mehr als drei Schritten am Anfang anlegen und nach jedem Schritt aktualisieren.',
+      schema: z.object({ todos: z.array(z.object({ content: z.string(), status: z.enum(['pending', 'in_progress', 'completed']) })).max(60) }),
       async run(inp, ctx) {
         ctx.conv.todos = inp.todos;
         const done = inp.todos.filter((t) => t.status === 'completed').length;
@@ -156,8 +157,8 @@ function tools() {
       },
     },
     {
-      name: 'git', kind: 'code', permission: 'terminal',
-      description: `Git im aktiven Projekt. action: ${GIT_ACTIONS.join(', ')}; args = zusätzliche Argumente (Array, ohne Shell). Lesende Aktionen (status, diff, log, show, blame) laufen direkt; commit/add/branch nach Berechtigung; push, pull, reset, restore, checkout, stash erfordern immer Bestätigung. Commits nur, wenn der Nutzer es wünscht.`,
+      name: 'git', kind: 'code',
+      description: `Git im Projekt. action: ${GIT_ACTIONS.join(', ')}; args = weitere Argumente. Commits nur, wenn der Nutzer sie möchte.`,
       schema: z.object({ action: z.enum(GIT_ACTIONS), args: z.array(z.string()).optional(), message: z.string().optional().describe('Commit-Nachricht für action=commit') }),
       async run(inp, ctx) {
         const cwd = projectDir(ctx);
@@ -169,7 +170,7 @@ function tools() {
         const forceLike = (inp.args || []).some((a) => /^(--force|-f|--hard|-D|--delete)$/.test(a));
         if (!GIT_READONLY.has(inp.action) || forceLike) {
           if (ctx.conv && ctx.conv.planMode && !ctx.conv.planApproved) throw new Error('Planmodus: Änderungen erst nach Freigabe des Plans (present_plan).');
-          await ctx.perms.require('terminal', { title: `git ${inp.action}`, detail: `git ${args.join(' ')}\nOrdner: ${cwd}`, critical: GIT_CRITICAL.has(inp.action) || forceLike, grantKey: 'git:' + inp.action });
+          await ctx.perms.require('terminal', { title: `git ${inp.action}`, detail: `git ${args.join(' ')}\nOrdner: ${cwd}`, critical: GIT_CRITICAL.has(inp.action) || forceLike, catastrophic: inp.action === 'push', grantKey: 'git:' + inp.action });
         } else await ctx.perms.require('terminal', { title: 'git (lesen)', detail: `git ${args.join(' ')}`, grantKey: 'git:read' });
         ctx.perms.log({ type: 'git', args, cwd });
         const r = await runGit(args, cwd, ctx.signal);
@@ -178,8 +179,9 @@ function tools() {
       },
     },
     {
-      name: 'present_plan', kind: 'plan', permission: null, eager: true,
-      description: 'Legt dem Nutzer einen Umsetzungsplan (Markdown: Ziel, betroffene Dateien, Schritte, Risiken, Tests) zur Freigabe vor und wartet auf seine Entscheidung. Im Planmodus PFLICHT vor jeder Änderung. Bei Ablehnung das Feedback einarbeiten und einen neuen Plan vorlegen.',
+      name: 'present_plan', kind: 'plan', eager: true,
+      acts: false,
+      description: 'Legt dem Nutzer einen Plan (Markdown) zur Freigabe vor und wartet auf die Entscheidung. Im Planmodus Pflicht vor jeder Änderung.',
       schema: z.object({ title: z.string(), plan: z.string() }),
       async run(inp, ctx) {
         ctx.progress({ phase: 'review', message: 'Warte auf Freigabe des Plans' });
@@ -191,15 +193,6 @@ function tools() {
           return { text: `Plan freigegeben.${res.feedback ? ' Anmerkung des Nutzers: ' + res.feedback : ''} Setze ihn jetzt um.`, display: { type: 'plan', title: inp.title, approved: true, feedback: res.feedback || '' } };
         }
         return { text: `Plan NICHT freigegeben. Feedback: ${(res && res.feedback) || '(keins)'} – überarbeite den Plan und lege ihn erneut vor, keine Änderungen vornehmen.`, display: { type: 'plan', title: inp.title, approved: false, feedback: (res && res.feedback) || '' } };
-      },
-    },
-    {
-      name: 'delegate_task', kind: 'agent', permission: null,
-      description: 'Startet einen Sub-Agenten mit eigenem Kontext, der NUR LESEND arbeitet (Dateien finden, durchsuchen, lesen, Web-Recherche) und einen kompakten Bericht zurückgibt. Ideal, um große Codebasen zu erkunden oder mehrere Fragen zu klären, ohne den Hauptkontext zu füllen. Gib eine präzise, eigenständige Aufgabenbeschreibung mit.',
-      schema: z.object({ description: z.string().describe('Kurztitel, 3–6 Wörter'), prompt: z.string().describe('Vollständige Aufgabe für den Sub-Agenten') }),
-      async run(inp, ctx) {
-        const report = await ctx.agent.runSubAgent(inp, ctx);
-        return { text: report.text, display: { type: 'subagent', description: inp.description, steps: report.steps, model: report.model } };
       },
     },
   ];

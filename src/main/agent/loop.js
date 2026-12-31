@@ -1,0 +1,153 @@
+'use strict';
+// The agent loop shared by the main chat and every background agent:
+// model turn -> validated tool calls -> results -> next turn, with context budget, loop detection and self-check.
+const { chat, EngineError } = require('../brain/client');
+const H = require('./history');
+const { toolNames, packOf } = require('./toolpacks');
+
+class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name = 'AbortError'; } }
+
+const THINK = { off: 0, short: 400, normal: 1800, deep: 8000 };
+function thinkingBudget(setting, speed) {
+  if (setting && setting !== 'auto' && setting in THINK) return THINK[setting];
+  if (!speed) return THINK.short;
+  return speed < 12 ? THINK.short : speed < 30 ? THINK.normal : 4000;
+}
+
+function toolDefs(registry, packs, allow) {
+  const names = toolNames(packs);
+  return registry.definitions().filter((d) => names.has(d.function.name) && (!allow || allow.has(d.function.name)));
+}
+
+/**
+ * o: { endpoint(), registry, conv {system, messages, packs:Set, usage}, params {temperature, thinking}, signal, sink, makeCtx(call), log(entry),
+ *      halted(), inbox() -> string[], allow?:Set, maxSteps, share, selfCheck, speed }
+ */
+async function runLoop(o) {
+  const { registry, conv, sink, signal } = o;
+  const recent = []; let nudges = 0, checks = 0, acted = 0, finalText = '';
+  for (let step = 0; step < (o.maxSteps || 120); step++) {
+    if (signal.aborted) throw new Cancelled();
+    if (o.halted && o.halted()) throw new Cancelled();
+    const inbox = o.inbox ? o.inbox() : [];
+    if (inbox.length) conv.messages.push({ role: 'user', content: inbox.join('\n\n') });
+    const ep = await o.endpoint();
+    const budget = Math.floor(ep.ctx * (o.share || 0.8));
+    const maxOut = Math.max(2048, Math.min(16384, Math.floor(budget * 0.45)));
+    await fitContext(o, ep, budget - maxOut);
+
+    const msgId = 'a' + Date.now().toString(36) + step;
+    sink.start({ msgId, step });
+    const think = thinkingBudget(o.params.thinking, o.speed && o.speed());
+    const body = {
+      messages: [{ role: 'system', content: conv.system }, ...conv.messages],
+      tools: toolDefs(registry, conv.packs, o.allow), parallel_tool_calls: true,
+      temperature: o.params.temperature ?? 0.6, top_p: 0.95, top_k: 20, min_p: 0.02, max_tokens: maxOut, cache_prompt: true,
+      chat_template_kwargs: { enable_thinking: think > 0 }, ...(think > 0 ? { reasoning_budget_tokens: think, reasoning_budget_message: '\nGenug überlegt, ich handle jetzt.\n' } : {}),
+    };
+    let r;
+    try {
+      r = await chat(ep, body, { signal, on: {
+        progress: (p) => sink.progress(p), reasoning: (d) => sink.reasoning(msgId, d), text: (d) => sink.text(msgId, d),
+        toolStart: (t) => sink.toolPending(msgId, t), toolInput: (t) => sink.toolInput(msgId, t),
+      } });
+    } catch (e) {
+      if (signal.aborted) throw new Cancelled();
+      if (e instanceof EngineError && /context|exceed/i.test(e.message) && nudges++ < 3) { H.trimOld(conv.messages, { keep: 2, maxChars: 400, keepImages: 0 }); await summarize(o, ep, Math.floor(budget * 0.3)); sink.discard(msgId); continue; }
+      if (!(e instanceof EngineError) && nudges++ < 3) { sink.notice('warn', 'Verbindung zum Gehirn unterbrochen, ich versuche es erneut …'); sink.discard(msgId); await new Promise((res) => setTimeout(res, 1500)); if (o.restart) await o.restart(); continue; }
+      throw e;
+    }
+    account(o, conv, r);
+    const calls = r.toolCalls.map((c) => { let input = null; try { input = JSON.parse(c.args || '{}'); } catch {} return { id: c.id, name: c.name, input, raw: c.args }; });
+    const text = r.text.trim();
+    const msg = { role: 'assistant', content: r.text || '' };
+    if (r.reasoning) msg.reasoning_content = r.reasoning;
+    if (calls.length) msg.tool_calls = calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input || {}) } }));
+
+    if (!calls.length) {
+      if (!text && nudges++ < 2) { sink.discard(msgId); conv.messages.push({ role: 'user', content: '[System] Deine letzte Antwort war leer. Rufe jetzt das nächste Werkzeug auf oder antworte dem Nutzer.' }); continue; }
+      if (r.finish === 'length' && nudges++ < 3) { conv.messages.push(msg, { role: 'user', content: '[System] Deine Antwort wurde abgeschnitten. Mach genau dort weiter.' }); sink.end(msgId, 'length'); continue; }
+      const checking = checks > 0 && /^\W*(ok|fertig|erledigt|alles erledigt)\W*$/i.test(text);
+      if (checking) { sink.discard(msgId); conv.messages.pop(); return finalText; }
+      conv.messages.push(msg); sink.end(msgId, 'stop'); finalText = text;
+      // Self-check: after real work Soul looks at its own result once more before it stops.
+      if (o.selfCheck && acted >= 2 && checks < 1) {
+        checks++; acted = 0; sink.state('checking');
+        conv.messages.push({ role: 'user', content: '[Selbstkontrolle] Vergleiche das Ergebnis mit dem Auftrag. Fehlt etwas oder ist etwas ungeprüft, arbeite jetzt mit Werkzeugen weiter. Ist alles erledigt, antworte nur mit: OK' });
+        continue;
+      }
+      return finalText;
+    }
+
+    conv.messages.push(msg); sink.end(msgId, 'tool_calls');
+    for (const c of calls) {
+      if (signal.aborted || (o.halted && o.halted())) { conv.messages.push({ role: 'tool', tool_call_id: c.id, content: 'Abgebrochen vom Nutzer.' }); continue; }
+      const kind = registry.kind(c.name);
+      sink.toolStart(msgId, { id: c.id, name: c.name, kind, input: c.input || {} });
+      const t0 = Date.now(); let res;
+      const sig = c.name + ' ' + c.raw;
+      recent.push(sig); if (recent.length > 8) recent.shift();
+      if (!c.input) res = { content: r.finish === 'length' ? 'Die Eingabe war zu lang und wurde abgeschnitten. Teile sie auf: schreibe erst einen kleineren Teil der Datei und ergänze den Rest mit edit_file.' : 'Die Eingabe war kein gültiges JSON. Bitte erneut aufrufen.', isError: true };
+      else if (recent.filter((x) => x === sig).length >= 3 && !/^(browser_scroll|keyboard|mouse|process_control|agents_status)$/.test(c.name)) res = { content: 'Du hast genau diesen Aufruf schon mehrfach gemacht, ohne weiterzukommen. Wähle einen anderen Weg oder sage dem Nutzer ehrlich, woran es hängt.', isError: true };
+      else {
+        const pack = packOf(c.name); if (pack && pack !== 'core') conv.packs.add(pack);
+        if (o.allow && !o.allow.has(c.name)) res = { content: 'Dieses Werkzeug steht dir nicht zur Verfügung.', isError: true };
+        else res = await registry.execute({ id: c.id, name: c.name, input: c.input }, o.makeCtx({ id: c.id, name: c.name, conv, signal, progress: (d) => sink.toolProgress(c.id, d) }));
+        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) acted++;
+      }
+      const ms = Date.now() - t0, maxChars = Math.floor(ep.ctx * 0.22 * 3);
+      const content = clip(res.content, maxChars);
+      if (o.log) o.log({ tool: c.name, ok: !res.isError, ms, summary: textOf(content).slice(0, 300) });
+      sink.toolEnd(msgId, { id: c.id, name: c.name, kind, ok: !res.isError, ms, text: res.summary || textOf(content), display: res.display || null });
+      conv.messages.push({ role: 'tool', tool_call_id: c.id, content });
+    }
+    sink.save(msgId);
+    if (signal.aborted) throw new Cancelled();
+  }
+  throw new Error('Sehr viele Arbeitsschritte erreicht. Sage „weiter“, dann mache ich weiter.');
+}
+
+function textOf(c) { return typeof c === 'string' ? c : c.filter((b) => b.type === 'text').map((b) => b.text).join('\n'); }
+function clip(c, max) {
+  const cut = (t) => (t.length > max ? t.slice(0, max * 0.65) + `\n[… ${t.length - max} Zeichen gekürzt …]\n` + t.slice(-max * 0.35) : t);
+  return typeof c === 'string' ? cut(c) : c.map((b) => (b.type === 'text' ? { type: 'text', text: cut(b.text) } : b));
+}
+
+function account(o, conv, r) {
+  const u = r.usage || {}, t = r.timings || {};
+  conv.usage = conv.usage || {}; conv.usage.input = (conv.usage.input || 0) + (u.prompt_tokens || 0); conv.usage.output = (conv.usage.output || 0) + (u.completion_tokens || 0);
+  conv.lastContextTokens = (u.prompt_tokens || 0) + (u.completion_tokens || 0);
+  conv.lastCount = conv.messages.length;
+  o.sink.usage({ usage: conv.usage, contextTokens: conv.lastContextTokens, speed: t.predicted_per_second ? +t.predicted_per_second.toFixed(1) : null });
+}
+
+function currentSize(o) {
+  const c = o.conv;
+  if (c.lastContextTokens && c.lastCount <= c.messages.length) return c.lastContextTokens + H.estimate(c.messages.slice(c.lastCount + 1));
+  return H.estimate(c.messages) + 3500;
+}
+
+async function fitContext(o, ep, limit) {
+  if (currentSize(o) < limit) return;
+  if (H.trimOld(o.conv.messages)) { o.conv.lastContextTokens = 0; if (currentSize(o) < limit * 0.75) return; }
+  await summarize(o, ep, Math.floor(limit * 0.35));
+}
+
+async function summarize(o, ep, tailBudget) {
+  const { conv, sink, signal } = o;
+  const start = H.tailStart(conv.messages, tailBudget);
+  const old = conv.messages.slice(0, start), tail = conv.messages.slice(start);
+  if (old.length < 2) return;
+  sink.notice('info', 'Ich fasse den bisherigen Verlauf zusammen, damit ich weiter Platz zum Denken habe.');
+  const lastUser = [...old].reverse().find((m) => m.role === 'user' && !/^\[/.test(typeof m.content === 'string' ? m.content : ''));
+  const goal = lastUser ? (typeof lastUser.content === 'string' ? lastUser.content : lastUser.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n')).replace(/<kontext>[\s\S]*?<\/kontext>/, '').trim().slice(0, 3000) : '';
+  let summary = '';
+  try {
+    const r = await chat(ep, { messages: [{ role: 'system', content: 'Du schreibst Arbeitsnotizen. Fasse den Verlauf so zusammen, dass jemand die Arbeit nahtlos fortsetzen kann: Ziel, Entscheidungen, erstellte Dateien mit Pfaden, was funktioniert, was offen ist, wichtige Fakten. Höchstens 500 Wörter, nur die Notizen.' }, { role: 'user', content: H.render(old, Math.floor(ep.ctx * 1.4)) }], temperature: 0.2, max_tokens: 1600, chat_template_kwargs: { enable_thinking: false } }, { signal });
+    summary = r.text.trim();
+  } catch (e) { if (signal.aborted) throw new Cancelled(); summary = H.render(old, 4000); }
+  conv.messages = [{ role: 'user', content: `<bisheriger_verlauf>\n${summary}\n</bisheriger_verlauf>\n\nAktueller Auftrag des Nutzers:\n${goal}` }, ...tail];
+  conv.compactions = (conv.compactions || 0) + 1; conv.lastContextTokens = 0;
+}
+
+module.exports = { runLoop, Cancelled, thinkingBudget, toolDefs, clip, textOf };

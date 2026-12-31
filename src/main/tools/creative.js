@@ -1,42 +1,11 @@
 'use strict';
-// 3D studio, vector designs, external image generation, Blender scripting and blueprints.
+// 3D models from the model's own code, vector designs, Blender scripting and project plans.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const { spawn } = require('child_process');
 const { z } = require('zod/v4');
 const { projectDir, safeName, killTree, trimOutput } = require('./files');
-
-const vec3 = z.array(z.number()).length(3);
-const SHAPES = ['box', 'rounded_box', 'sphere', 'hemisphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane', 'ring', 'lathe', 'extrude', 'tube', 'icosahedron', 'octahedron', 'dodecahedron', 'tetrahedron', 'torus_knot'];
-const TEXTURES = ['none', 'brushed_metal', 'carbon', 'grid', 'noise', 'panels', 'hex', 'stripes', 'circuit', 'wood', 'fabric'];
-
-const MaterialSchema = z.object({
-  id: z.string(), color: z.string().describe('Hex, z. B. "#1a1f2b"'),
-  metalness: z.number().min(0).max(1).optional(), roughness: z.number().min(0).max(1).optional(),
-  emissive: z.string().optional(), emissive_intensity: z.number().min(0).max(20).optional(),
-  opacity: z.number().min(0).max(1).optional(), transmission: z.number().min(0).max(1).optional(),
-  texture: z.enum(TEXTURES).optional(), texture_scale: z.number().optional(), flat_shading: z.boolean().optional(),
-});
-const PartSchema = z.object({
-  name: z.string(), shape: z.enum(SHAPES),
-  size: z.array(z.number()).optional().describe('box:[b,h,t] rounded_box:[b,h,t,radius] sphere/hemisphere/ico/octa/dodeca/tetra:[r] cylinder:[rOben,rUnten,h] cone:[r,h] torus:[r,rohr] torus_knot:[r,rohr] capsule:[r,länge] plane:[b,h] ring:[innen,außen] tube:[radius]'),
-  position: vec3.optional(), rotation: vec3.optional().describe('Grad'), scale: vec3.optional(),
-  material: z.string().describe('Material-id'), parent: z.string().optional().describe('Name eines übergeordneten Teils (Transformationen relativ dazu)'),
-  points: z.array(z.array(z.number()).length(2)).optional().describe('lathe: [[radius,y],…] Profil; extrude: [[x,y],…] Umriss'),
-  path: z.array(vec3).optional().describe('tube: Pfadpunkte'),
-  depth: z.number().optional(), bevel: z.number().optional(), segments: z.number().int().min(3).max(256).optional(),
-  repeat: z.object({ count: z.number().int().min(2).max(200), offset: vec3.optional(), rotate: vec3.optional().describe('Grad pro Schritt'), around: vec3.optional().describe('Drehzentrum für radiale Anordnung') }).optional(),
-});
-const ModelSpec = z.object({
-  name: z.string(), description: z.string().optional(),
-  units: z.string().optional().describe('Maßeinheit, Standard Meter'),
-  materials: z.array(MaterialSchema).min(1),
-  parts: z.array(PartSchema).min(1).max(600),
-  lights: z.array(z.object({ type: z.enum(['point', 'spot', 'directional', 'ambient', 'hemisphere']), color: z.string().optional(), intensity: z.number().optional(), position: vec3.optional() })).optional(),
-  animations: z.array(z.object({ part: z.string(), type: z.enum(['rotate', 'bob', 'pulse', 'blink']), axis: z.enum(['x', 'y', 'z']).optional(), speed: z.number().optional() })).optional(),
-  background: z.string().optional(),
-});
 
 function registryFile(ctx) { return path.join(ctx.dataDir, 'models3d.json'); }
 function loadReg(ctx) { try { return JSON.parse(fs.readFileSync(registryFile(ctx), 'utf8')); } catch { return {}; } }
@@ -55,37 +24,28 @@ function verifyFile(format, buf) {
   return null;
 }
 
+/** Runs the model's own Three.js code in the isolated workshop window, saves and verifies the exported files. */
 async function buildModel(ctx, inp, modelId, version) {
-  const formats = inp.formats && inp.formats.length ? inp.formats : ['glb', 'obj', 'stl'];
-  const spec = inp.spec;
-  const result = await ctx.renderer('model3d:build', { toolId: ctx.toolId, modelId, version, spec, formats }, 10 * 60 * 1000);
-  if (!result || result.error) throw new Error('3D-Aufbau fehlgeschlagen: ' + ((result && result.error) || 'keine Antwort'));
-  const dir = path.join(projectDir(ctx), 'models', safeName(spec.name), 'v' + version);
-  await ctx.perms.checkPath(dir, 'write');
-  await fsp.mkdir(dir, { recursive: true });
-  await fsp.writeFile(path.join(dir, 'spec.json'), JSON.stringify(spec, null, 2));
+  const name = safeName(inp.name), formats = inp.formats && inp.formats.length ? inp.formats : ['glb', 'stl'];
+  ctx.progress({ phase: 'build', message: 'Code wird ausgeführt' });
+  const r = await ctx.workshop.model3d(inp.code, { formats, signal: ctx.signal });
+  if (r.error) throw new Error(`Der 3D-Code läuft noch nicht: ${r.error}${r.line ? ` (Zeile ${r.line}: ${r.source || ''})` : ''}\nBitte beheben und erneut aufrufen.`);
+  const dir = path.join(projectDir(ctx), 'models', name, 'v' + version);
+  await ctx.perms.checkPath(dir, 'write'); await fsp.mkdir(dir, { recursive: true });
+  await fsp.writeFile(path.join(dir, 'model.js'), inp.code, 'utf8');
   const files = [];
-  for (const [fmt, data] of Object.entries(result.files || {})) {
-    const buf = Buffer.isBuffer(data) ? data : typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data);
-    const file = path.join(dir, `${safeName(spec.name).replace(/\s+/g, '_')}.${fmt}`);
-    await fsp.writeFile(file, buf);
-    const back = await fsp.readFile(file);
-    const problem = verifyFile(fmt, back);
-    files.push({ format: fmt, path: file, size: back.length, verified: !problem, problem });
+  for (const [fmt, b64] of Object.entries(r.files)) {
+    const file = path.join(dir, `${name.replace(/\s+/g, '_')}.${fmt}`); await fsp.writeFile(file, Buffer.from(b64, 'base64'));
+    const back = await fsp.readFile(file), problem = verifyFile(fmt, back); files.push({ format: fmt, path: file, size: back.length, verified: !problem, problem });
   }
-  if (result.preview) await fsp.writeFile(path.join(dir, 'preview.png'), Buffer.from(result.preview.split(',')[1], 'base64'));
-  const reg = loadReg(ctx);
-  reg[modelId] = reg[modelId] || { id: modelId, name: spec.name, versions: [] };
-  reg[modelId].versions.push({ version, dir, files, stats: result.stats, ts: Date.now() });
-  saveReg(ctx, reg);
-  const p = ctx.projects.active(); if (p) ctx.projects.addArtifact(p.id, { kind: '3d', name: spec.name, path: dir });
+  await fsp.writeFile(path.join(dir, 'preview.jpg'), Buffer.from(r.preview, 'base64'));
+  const reg = loadReg(ctx); reg[modelId] = reg[modelId] || { id: modelId, name, versions: [] };
+  reg[modelId].versions.push({ version, dir, files, stats: r.stats, ts: Date.now() }); saveReg(ctx, reg);
+  const p = ctx.projects.active(); if (p) ctx.projects.addArtifact(p.id, { kind: '3d', name, path: dir });
   ctx.perms.log({ type: 'model3d', modelId, version, files: files.map((f) => f.path) });
-  ctx.renderer('model3d:files', { toolId: ctx.toolId, files }).catch(() => {});
-  const s = result.stats || {};
-  return {
-    text: `3D-Modell "${spec.name}" (ID ${modelId}, Version ${version}) erstellt: ${s.parts} Bauteile, ${s.vertices} Vertices, ${s.triangles} Dreiecke.\nDateien:\n${files.map((f) => `- ${f.format.toUpperCase()} ${f.path} (${f.size} B) ${f.verified ? '✓ geprüft' : '✗ ' + f.problem}`).join('\n')}`,
-    display: { type: 'model3d', modelId, version, files, stats: s, name: spec.name },
-  };
+  const s = r.stats, text = `3D-Modell "${name}" (ID ${modelId}, Version ${version}): ${s.meshes} Teile, ${s.triangles} Dreiecke, Größe ${s.size.join(' × ')} m, Unterkante bei y=${s.minY}.${r.warnings.length ? '\nHinweise: ' + r.warnings.join('; ') : ''}\nDateien: ${files.map((f) => `${f.path} ${f.verified ? '(geprüft)' : '(FEHLER: ' + f.problem + ')'}`).join(', ')}\nDas Bild zeigt vorne, Seite, hinten und oben. Prüfe Proportionen und Details und verbessere den Code mit model_id, wenn etwas nicht stimmt.`;
+  const { withImage } = require('./index');
+  return { content: withImage(r.preview, text), text, display: { type: 'model3d', modelId, version, files, stats: s, name, code: inp.code.slice(0, 60000), preview: 'data:image/jpeg;base64,' + r.preview } };
 }
 
 function sanitizeSvg(svg) {
@@ -109,6 +69,7 @@ function blenderPath() {
       for (const d of dirs) { const exe = path.join(r, d, 'blender.exe'); if (fs.existsSync(exe)) return exe; }
     } catch {}
   }
+  const found = require('./build').resolveCmd('blender'); if (found) return found;
   const steam = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Blender\\blender.exe';
   return fs.existsSync(steam) ? steam : null;
 }
@@ -145,41 +106,29 @@ const BlueprintSchema = z.object({
 function tools() {
   return [
     {
-      name: 'create_3d_model', kind: '3d', permission: 'files', eager: true,
-      description: 'Erstellt ein echtes 3D-Modell aus Bauteilen (Primitive, Lathe-Profile, Extrusionen, Rohre, Wiederholungen) mit PBR-Materialien und prozeduralen Texturen. Es wird im Chat live aufgebaut, interaktiv angezeigt und als GLB/OBJ/STL exportiert und geprüft. Für detaillierte Modelle viele Bauteile (30–300) verwenden, Einheiten in Metern, Y ist oben, Modell auf dem Boden (y>=0) zentriert.',
-      schema: z.object({ spec: ModelSpec, formats: z.array(z.enum(['glb', 'gltf', 'obj', 'stl'])).optional() }),
+      name: 'model3d_code', kind: '3d', eager: true, mutating: true,
+      description: 'Baut ein 3D-Modell aus deinem eigenen JavaScript-Code mit Three.js, zeigt es dem Nutzer interaktiv und speichert GLB und STL. Im Code gibt es: THREE, scene (hier mit scene.add alles einfügen), RoundedBoxGeometry, ConvexGeometry, mergeGeometries, CSG(a, b, "subtract"|"union"|"intersect") für Aussparungen, canvasTexture(breite, höhe, (g) => {...}) für eigene Texturen, noise(x, y, z), random(). Einheit Meter, y ist oben, das Modell steht auf y = 0. Baue detailreich mit Schleifen und Funktionen, nutze MeshStandardMaterial. Du bekommst danach Bilder aus vier Richtungen.',
+      schema: z.object({ name: z.string(), code: z.string().describe('kompletter Code, ohne import und ohne Renderer oder Kamera'), model_id: z.string().optional().describe('bestehendes Modell verbessern (neue Version)'), formats: z.array(z.enum(['glb', 'gltf', 'obj', 'stl'])).optional() }),
       async run(inp, ctx) {
-        const modelId = 'm' + Date.now().toString(36);
-        return buildModel(ctx, inp, modelId, 1);
+        const reg = loadReg(ctx); if (inp.model_id && !reg[inp.model_id]) throw new Error('Unbekannte model_id. Vorhanden: ' + Object.keys(reg).filter((k) => !k.startsWith('__')).join(', '));
+        return buildModel(ctx, inp, inp.model_id || 'm' + Date.now().toString(36), inp.model_id ? reg[inp.model_id].versions.length + 1 : 1);
       },
     },
     {
-      name: 'update_3d_model', kind: '3d', permission: 'files', eager: true,
-      description: 'Erstellt eine neue Version eines bestehenden 3D-Modells. Zuerst get_3d_model aufrufen, dann die vollständige geänderte Spezifikation übergeben.',
-      schema: z.object({ model_id: z.string(), change_summary: z.string(), spec: ModelSpec, formats: z.array(z.enum(['glb', 'gltf', 'obj', 'stl'])).optional() }),
-      async run(inp, ctx) {
-        const reg = loadReg(ctx); const m = reg[inp.model_id];
-        if (!m) throw new Error('Unbekannte Modell-ID. Verfügbar: ' + Object.keys(reg).join(', '));
-        return buildModel(ctx, inp, inp.model_id, m.versions.length + 1);
-      },
-    },
-    {
-      name: 'get_3d_model', kind: '3d', permission: 'files',
-      description: 'Liefert die Spezifikation (JSON) der neuesten (oder einer bestimmten) Version eines 3D-Modells, oder listet alle Modelle ohne model_id.',
+      name: 'model3d_get', kind: '3d', acts: false,
+      description: 'Holt den Code eines früheren 3D-Modells, um es zu ändern, oder listet alle Modelle.',
       schema: z.object({ model_id: z.string().optional(), version: z.number().int().optional() }),
       async run(inp, ctx) {
-        const reg = loadReg(ctx);
-        if (!inp.model_id) return { text: Object.values(reg).map((m) => `${m.id}: ${m.name} (${m.versions.length} Versionen)`).join('\n') || 'Noch keine Modelle.' };
-        const m = reg[inp.model_id]; if (!m) throw new Error('Unbekannte Modell-ID');
-        const v = inp.version ? m.versions.find((x) => x.version === inp.version) : m.versions[m.versions.length - 1];
-        const spec = await fsp.readFile(path.join(v.dir, 'spec.json'), 'utf8');
-        return { text: `Modell ${m.id} "${m.name}" Version ${v.version}:\n${spec}` };
+        const reg = loadReg(ctx); if (!inp.model_id) return { text: Object.values(reg).filter((m) => m.versions).map((m) => `${m.id}: ${m.name} (${m.versions.length} Versionen)`).join('\n') || 'Noch keine Modelle.' };
+        const m = reg[inp.model_id]; if (!m) throw new Error('Unbekannte Modell-ID'); const v = inp.version ? m.versions.find((x) => x.version === inp.version) : m.versions[m.versions.length - 1]; if (!v) throw new Error('Diese Version gibt es nicht.');
+        const f = ['model.js', 'spec.json'].map((n) => path.join(v.dir, n)).find((x) => fs.existsSync(x)); if (!f) throw new Error('Der Code dieser Version wurde gelöscht.');
+        return { text: `Modell ${m.id} "${m.name}" Version ${v.version}:\n${await fsp.readFile(f, 'utf8')}` };
       },
     },
     {
-      name: 'create_svg_design', kind: 'design', permission: 'files', eager: true,
-      description: 'Erstellt eine Vektorgrafik (Logo, Icon, UI-Entwurf, Poster, Diagramm, Illustration) als vollständiges SVG. Wird im Chat angezeigt, gespeichert und kann als SVG/PNG exportiert werden. Hinweis: Das ist von Claude geschriebener Vektorcode, keine KI-Rasterbildgenerierung.',
-      schema: z.object({ title: z.string(), width: z.number().int().min(16).max(8192), height: z.number().int().min(16).max(8192), svg: z.string() }),
+      name: 'create_svg_design', kind: 'design', eager: true,
+      description: 'Zeichnet eine Vektorgrafik (Logo, Icon, Illustration, Poster, Oberfläche) aus deinem eigenen SVG-Code, speichert sie und zeigt dir das Ergebnis als Bild.',
+      schema: z.object({ title: z.string(), svg: z.string().describe('vollständiges <svg> mit viewBox') }),
       async run(inp, ctx) {
         const svg = sanitizeSvg(inp.svg);
         const file = path.join(projectDir(ctx), 'designs', safeName(inp.title).replace(/\s+/g, '_') + '.svg');
@@ -187,42 +136,20 @@ function tools() {
         await fsp.mkdir(path.dirname(file), { recursive: true });
         await fsp.writeFile(file, svg, 'utf8');
         const p = ctx.projects.active(); if (p) ctx.projects.addArtifact(p.id, { kind: 'design', name: inp.title, path: file });
-        return { text: `Design gespeichert: ${file}`, display: { type: 'design', title: inp.title, path: file, svg, width: inp.width, height: inp.height } };
+        const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(svg) || [0, 1024, 1024];
+        const display = { type: 'design', title: inp.title, path: file, svg, width: Math.round(+vb[1]), height: Math.round(+vb[2]) }, text = `Grafik gespeichert: ${file}. So sieht sie aus. Verbessere sie, wenn etwas nicht stimmt.`;
+        const r = ctx.workshop ? await ctx.workshop.svgImage(svg).catch((e) => ({ error: e.message })) : null;
+        if (r && r.error) throw new Error('Das SVG lässt sich nicht darstellen: ' + r.error);
+        const { withImage } = require('./index'); return { content: r ? withImage(r.image, text) : text, text, display };
       },
     },
     {
-      name: 'generate_image', kind: 'design', permission: 'imageApi',
-      description: 'Erzeugt ein fotorealistisches oder gemaltes Rasterbild über den externen Bilddienst (OpenAI Images), sofern der Nutzer einen OpenAI-Key hinterlegt hat. Claude selbst kann keine Rasterbilder erzeugen.',
-      schema: z.object({ prompt: z.string(), size: z.enum(['1024x1024', '1536x1024', '1024x1536']).optional(), title: z.string().optional() }),
-      async run(inp, ctx) {
-        const key = ctx.store.getSecret('openai');
-        if (!key) throw new Error('Kein OpenAI-API-Key hinterlegt. Der Nutzer kann ihn unter Einstellungen → Dienste eintragen. Alternativ create_svg_design für Vektorgrafiken verwenden.');
-        await ctx.perms.require('imageApi', { title: 'Bild über OpenAI generieren', detail: inp.prompt.slice(0, 300), grantKey: 'imageapi' });
-        ctx.progress({ phase: 'request', message: 'Anfrage an OpenAI Images gesendet' });
-        const model = ctx.store.get().images.model || 'gpt-image-1';
-        const res = await fetch('https://api.openai.com/v1/images/generations', {
-          method: 'POST', signal: ctx.signal,
-          headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, prompt: inp.prompt, size: inp.size || '1024x1024', n: 1 }),
-        });
-        const j = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error('OpenAI Images Fehler ' + res.status + ': ' + ((j.error && j.error.message) || ''));
-        const b64 = j.data && j.data[0] && j.data[0].b64_json;
-        if (!b64) throw new Error('Keine Bilddaten erhalten');
-        const file = path.join(projectDir(ctx), 'images', safeName(inp.title || inp.prompt.slice(0, 40)).replace(/\s+/g, '_') + '_' + Date.now().toString(36) + '.png');
-        await fsp.mkdir(path.dirname(file), { recursive: true });
-        await fsp.writeFile(file, Buffer.from(b64, 'base64'));
-        ctx.perms.log({ type: 'image-generated', file, model });
-        return { text: `Bild erzeugt (${model}) und gespeichert: ${file}`, display: { type: 'image', title: inp.title || 'Generiertes Bild', path: file, dataUrl: 'data:image/png;base64,' + b64, provider: 'OpenAI ' + model } };
-      },
-    },
-    {
-      name: 'blender_run_script', kind: '3d', permission: 'blender',
-      description: 'Führt ein Blender-Python-Skript (bpy) im Hintergrundmodus der lokal installierten Blender-Version aus, z. B. für komplexe Modelle, Modifier, Rendering. Exportierte .glb-Dateien werden im Chat angezeigt. Setze output_file auf den Pfad, den das Skript exportiert.',
+      name: 'blender_run_script', kind: '3d',
+      description: 'Führt dein eigenes Blender-Python-Skript (bpy) unsichtbar in Blender aus, für komplexe Modelle, Modifier und gerenderte Bilder. output_file = Datei, die das Skript erzeugt (z. B. models/schiff.glb oder render.png).',
       schema: z.object({ script: z.string(), output_file: z.string().optional().describe('relativ zum Projekt, z. B. models/schiff.glb'), timeout_sec: z.number().int().max(1800).optional() }),
       async run(inp, ctx) {
         const exe = blenderPath();
-        if (!exe) throw new Error('Blender wurde nicht gefunden. Bitte Blender von blender.org installieren (Standardpfad Program Files\\Blender Foundation).');
+        if (!exe) throw new Error('Blender wurde nicht gefunden. Installiere es mit install_toolchain("blender") oder baue das Modell mit model3d_code.');
         await ctx.perms.require('blender', { title: 'Blender-Skript ausführen', detail: inp.script.slice(0, 1200), grantKey: 'blender' });
         const dir = path.join(projectDir(ctx), 'blender'); await fsp.mkdir(dir, { recursive: true });
         const scriptFile = path.join(dir, 'soul_' + Date.now().toString(36) + '.py');
@@ -247,12 +174,13 @@ function tools() {
           const problem = verifyFile(fmt, buf);
           display = { type: 'model-file', path: out, format: fmt, size: buf.length, verified: !problem, data: fmt === 'glb' ? buf.toString('base64') : null };
         }
+        if (out && fs.existsSync(out) && /\.(png|jpe?g|webp)$/i.test(out)) return require('./files').tools().find((t) => t.name === 'read_file').run({ path: out }, ctx);
         return { text: `Blender Exit-Code ${res.code}${out ? (fs.existsSync(out) ? `\nExport: ${out}` : '\nExport-Datei wurde NICHT erstellt.') : ''}\n${trimOutput(res.log, 10000)}`, display };
       },
     },
     {
-      name: 'create_blueprint', kind: 'blueprint', permission: 'files', eager: true,
-      description: 'Erstellt einen visuellen Projektbauplan: Ziel, Technologie, Architekturdiagramm (Knoten/Verbindungen), Entwicklungsphasen mit Aufgaben und Abhängigkeiten, Risiken. Wird im Chat aufgebaut und als JSON/Markdown im Projekt gespeichert.',
+      name: 'create_blueprint', kind: 'blueprint', eager: true,
+      description: 'Erstellt einen sichtbaren Projektplan mit Architektur, Phasen und Aufgaben. Für größere Projekte vor dem Programmieren.',
       schema: BlueprintSchema,
       async run(inp, ctx) {
         const id = 'bp_' + Date.now().toString(36);
@@ -271,8 +199,8 @@ function tools() {
       },
     },
     {
-      name: 'update_blueprint', kind: 'blueprint', permission: 'files',
-      description: 'Aktualisiert den Status von Aufgaben eines Bauplans (Fortschrittsverfolgung) und zeigt den aktualisierten Plan.',
+      name: 'update_blueprint', kind: 'blueprint',
+      description: 'Aktualisiert den Status von Aufgaben eines Projektplans.',
       schema: z.object({ blueprint_id: z.string(), updates: z.array(z.object({ task_id: z.string(), status: z.enum(['todo', 'doing', 'done']) })) }),
       async run(inp, ctx) {
         const reg = loadReg(ctx); const file = reg.__blueprints && reg.__blueprints[inp.blueprint_id];
@@ -288,4 +216,4 @@ function tools() {
   ];
 }
 
-module.exports = { tools, sanitizeSvg, verifyFile, blueprintMarkdown, ModelSpec };
+module.exports = { tools, sanitizeSvg, verifyFile, blueprintMarkdown };

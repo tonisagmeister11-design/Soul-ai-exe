@@ -1,38 +1,28 @@
 'use strict';
-// Screen capture for screen understanding + mapping of screenshot coordinates to physical screen pixels.
+// Screen capture for screen understanding. The model works with positions from 0 to 1000 over the picture width and height.
 const { desktopCapturer, screen } = require('electron');
 
-const MAX_W = 1456;
-
 class ScreenService {
-  constructor(getWindow) { this.getWindow = getWindow; this.last = null; }
-  displays() { return screen.getAllDisplays().map((d) => ({ id: d.id, width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor), scale: d.scaleFactor, primary: d.id === screen.getPrimaryDisplay().id })); }
-  async capture(hideSoul = true) {
-    const d = screen.getPrimaryDisplay();
-    const physW = Math.round(d.size.width * d.scaleFactor), physH = Math.round(d.size.height * d.scaleFactor);
-    const win = this.getWindow();
+  constructor(getWindow, opts = {}) { this.getWindow = getWindow; this.maxWidth = opts.maxWidth || (() => 1280); }
+  displays() { return screen.getAllDisplays().map((d) => ({ width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor), scale: d.scaleFactor, primary: d.id === screen.getPrimaryDisplay().id })); }
+  size() { const d = screen.getPrimaryDisplay(); return { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) }; }
+  /** marks: [{n,x,y,w,h}] in screen pixels – drawn by the caller; region in 0-1000 crops the picture (zoom). */
+  async capture({ hideSoul = true, region = null } = {}) {
+    const d = screen.getPrimaryDisplay(), { w: physW, h: physH } = this.size(), win = this.getWindow();
     let restore = null;
-    if (hideSoul && win && !win.isDestroyed() && win.isVisible()) { restore = win.getOpacity(); win.setOpacity(0); await new Promise((r) => setTimeout(r, 220)); }
+    if (hideSoul && win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()) { restore = win.getOpacity(); win.setOpacity(0); await new Promise((r) => setTimeout(r, 180)); }
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: physW, height: physH } });
       const src = sources.find((s) => String(s.display_id) === String(d.id)) || sources[0];
-      if (!src) throw new Error('Kein Bildschirm gefunden');
-      let img = src.thumbnail;
-      const size = img.getSize();
-      const w = Math.min(MAX_W, size.width);
-      if (size.width > w) img = img.resize({ width: w, quality: 'best' });
+      if (!src || src.thumbnail.isEmpty()) throw new Error('Der Bildschirm konnte nicht aufgenommen werden.');
+      let img = src.thumbnail; const size = img.getSize();
+      if (region) { const [x0, y0, x1, y1] = region, X = Math.max(0, Math.round(x0 / 1000 * size.width)), Y = Math.max(0, Math.round(y0 / 1000 * size.height)); img = img.crop({ x: X, y: Y, width: Math.max(16, Math.min(size.width - X, Math.round((x1 - x0) / 1000 * size.width))), height: Math.max(16, Math.min(size.height - Y, Math.round((y1 - y0) / 1000 * size.height))) }); }
+      const max = this.maxWidth(); if (img.getSize().width > max) img = img.resize({ width: max, quality: 'best' });
       const out = img.getSize();
-      this.last = { shotW: out.width, shotH: out.height, physW, physH };
-      return { base64: img.toJPEG(80).toString('base64'), width: out.width, height: out.height, screenWidth: physW, screenHeight: physH };
-    } finally {
-      if (restore !== null && win && !win.isDestroyed()) win.setOpacity(restore);
-    }
+      return { base64: img.toJPEG(82).toString('base64'), width: out.width, height: out.height, screenWidth: physW, screenHeight: physH };
+    } finally { if (restore !== null && win && !win.isDestroyed()) win.setOpacity(restore); }
   }
-  toScreen(x, y) {
-    if (!this.last) { // no screenshot yet: assume physical coordinates
-      return { x: Math.round(x), y: Math.round(y) };
-    }
-    return { x: Math.round(x * this.last.physW / this.last.shotW), y: Math.round(y * this.last.physH / this.last.shotH) };
-  }
+  toScreen(x, y) { const { w, h } = this.size(); return { x: Math.round(Math.max(0, Math.min(1000, x)) / 1000 * (w - 1)), y: Math.round(Math.max(0, Math.min(1000, y)) / 1000 * (h - 1)) }; }
+  toRel(x, y) { const { w, h } = this.size(); return [Math.round(x / w * 1000), Math.round(y / h * 1000)]; }
 }
 module.exports = { ScreenService };

@@ -1,5 +1,5 @@
 'use strict';
-// Persistent settings + encrypted secrets (Windows: DPAPI via Electron safeStorage).
+// Persistent settings (JSON in the user's profile).
 const fs = require('fs');
 const path = require('path');
 
@@ -22,43 +22,41 @@ function deepMerge(base, patch) {
 }
 
 const DEFAULT_PERSONALITY =
-  'Du bist SOUL – extrem intelligent, analytisch und kreativ, professionell, ruhig und souverän. ' +
+  'Du bist klug, ruhig und souverän, dabei kreativ und professionell. ' +
   'Du klingst natürlich und menschlich, bist technisch äußerst versiert, selbstständig und lösungsorientiert. ' +
   'Trockener, feiner Humor ist erlaubt, wenn er zur Situation passt.';
 
 function defaultSettings(docsDir) {
   return {
     persona: { address: 'Master', personality: DEFAULT_PERSONALITY, language: 'de-DE', formal: true },
-    claude: {
-      defaultModel: 'claude-opus-5-5', activeModel: null, effort: 'high',
-      showThinking: true, useFallbacks: true, compactAtTokens: 180000,
-    },
+    // Local brain: base = which open model runs ('auto' = strongest installed), activeModel = own model of the user or null
+    brain: { base: 'auto', activeModel: null, contextTokens: 0, thinking: 'auto', temperature: 0.6, selfCheck: true, parallelAgents: 4, useGpu: true, threads: 0, modelsDir: '' },
+    access: 'standard',
+    background: { keepRunning: true },
     voice: {
-      ttsProvider: 'system', voiceName: '', rate: 1.0, pitch: 0.8, volume: 0.9, autoSpeak: true,
-      sttProvider: 'windows', sttLanguage: 'de-DE', wakeWord: false, wakeWordPhrase: 'soul',
-      silenceMs: 1300, openaiTtsVoice: 'onyx', openaiTtsModel: 'gpt-4o-mini-tts', openaiSttModel: 'whisper-1',
-      continuous: false,
+      ttsProvider: 'local', voiceId: 6, voiceName: '', rate: 1.05, pitch: 0.9, volume: 0.9, autoSpeak: true,
+      sttProvider: 'local', sttLanguage: 'de-DE', wakeWord: false, wakeWordPhrase: 'soul', silenceMs: 1100, continuous: false,
     },
-    permissions: {
-      files: 'auto', filesOutside: 'ask', terminal: 'ask', apps: 'auto', input: 'ask',
-      screen: 'ask', web: 'auto', system: 'auto', imageApi: 'auto', blender: 'ask',
-    },
+    permissions: { ...require('./permissions').ACCESS.standard },
     workspaceDir: path.join(docsDir, 'SOUL Projects'),
     allowedDirs: [],
-    ui: { reducedMotion: false, introEnabled: true, introSound: true, chatWidth: 640 },
-    images: { provider: 'openai', model: 'gpt-image-1' },
+    ui: { reducedMotion: false, introEnabled: true, introSound: true, quality: 'auto', setupDone: false },
   };
 }
 
 class Store {
-  constructor(dataDir, safeStorage, docsDir) {
+  constructor(dataDir, docsDir) {
     this.dir = dataDir;
-    this.safeStorage = safeStorage;
     this.file = path.join(dataDir, 'settings.json');
     this.secretsFile = path.join(dataDir, 'secrets.json');
     this.defaults = defaultSettings(docsDir);
-    this.settings = deepMerge(this.defaults, readJson(this.file, {}));
-    this.memorySecrets = {};
+    const saved = readJson(this.file, {});
+    if (saved.claude) { // settings from versions that used a cloud API: keep personal choices, drop everything about the API
+      delete saved.claude; delete saved.images; if (saved.permissions) delete saved.permissions.imageApi;
+      if (saved.voice) { delete saved.voice.ttsProvider; delete saved.voice.sttProvider; for (const k of Object.keys(saved.voice)) if (/^openai/.test(k)) delete saved.voice[k]; }
+      if (saved.ui) delete saved.ui.chatWidth;
+    }
+    this.settings = deepMerge(this.defaults, saved);
     this.listeners = new Set();
     fs.mkdirSync(dataDir, { recursive: true });
   }
@@ -70,36 +68,10 @@ class Store {
     return this.settings;
   }
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  activeModel() { return this.settings.claude.activeModel || this.settings.claude.defaultModel; }
 
-  // ---- secrets ----
-  encryptionAvailable() {
-    try { return !!(this.safeStorage && this.safeStorage.isEncryptionAvailable()); } catch { return false; }
-  }
-  setSecret(name, value) {
-    const all = readJson(this.secretsFile, {});
-    if (!value) { delete all[name]; delete this.memorySecrets[name]; writeJsonAtomic(this.secretsFile, all); return { stored: 'deleted' }; }
-    if (!this.encryptionAvailable()) {
-      // Never write a plain-text key to disk. Keep it for this session only.
-      this.memorySecrets[name] = value;
-      return { stored: 'session-only' };
-    }
-    all[name] = this.safeStorage.encryptString(value).toString('base64');
-    writeJsonAtomic(this.secretsFile, all);
-    this.memorySecrets[name] = value;
-    return { stored: 'encrypted' };
-  }
-  getSecret(name) {
-    if (this.memorySecrets[name]) return this.memorySecrets[name];
-    const all = readJson(this.secretsFile, {});
-    if (!all[name] || !this.encryptionAvailable()) return null;
-    try {
-      const v = this.safeStorage.decryptString(Buffer.from(all[name], 'base64'));
-      this.memorySecrets[name] = v;
-      return v;
-    } catch { return null; }
-  }
-  hasSecret(name) { return !!this.getSecret(name); }
+  /** API keys saved by earlier versions are no longer used. The user can delete the file from the settings. */
+  hasOldKeys() { return Object.keys(readJson(this.secretsFile, {})).length > 0; }
+  deleteOldKeys() { fs.rmSync(this.secretsFile, { force: true }); }
 }
 
 module.exports = { Store, readJson, writeJsonAtomic, deepMerge, defaultSettings };

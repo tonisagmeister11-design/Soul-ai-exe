@@ -17,17 +17,22 @@
     "dist:win:builder": "npm run build:renderer && electron-builder --win nsis --x64"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.14.0",
+    "sherpa-onnx-node": "2.0.4",
     "zod": "3.25.76"
   },
   "devDependencies": {
+    "@fontsource-variable/instrument-sans": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.2",
     "@fontsource/orbitron": "^5.2.8",
+    "@fontsource/unbounded": "^6.0.2",
     "electron": "45.5.0",
     "electron-builder": "26.0.12",
     "esbuild": "0.25.10",
     "pngjs": "7.0.0",
     "resedit": "2.0.3",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "three-bvh-csg": "0.0.19",
+    "three-mesh-bvh": "0.10.1"
   },
   "build": {
     "appId": "ai.soul.desktop",

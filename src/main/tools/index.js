@@ -1,8 +1,23 @@
 'use strict';
-// Tool registry: JSON-schema definitions for the API (deterministic order for prompt caching),
-// input validation (required with eager input streaming) and execution with permission errors as tool results.
+// Tool registry: function definitions for the local model, forgiving input validation and execution.
 const { z } = require('zod/v4');
 const { PermissionError } = require('../permissions');
+
+/** Small models sometimes send "5" for 5, "true" for true or a JSON string for a list. Repair exactly the fields that failed. */
+function repair(input, issues) {
+  const out = structuredClone(input); let changed = false;
+  for (const is of issues) {
+    let o = out; const pth = is.path; if (!pth.length) continue;
+    for (const k of pth.slice(0, -1)) o = o && o[k];
+    if (!o || typeof o !== 'object') continue;
+    const k = pth[pth.length - 1], v = o[k];
+    if (v === null || v === '') { delete o[k]; changed = true; }
+    else if (typeof v === 'string' && is.expected !== 'string') { try { o[k] = JSON.parse(v); changed = true; } catch { if (is.expected === 'array') { o[k] = v.split(/\s*,\s*/).filter(Boolean); changed = true; } } }
+    else if (is.expected === 'string' && typeof v !== 'string') { o[k] = typeof v === 'object' ? JSON.stringify(v) : String(v); changed = true; }
+    else if (is.expected === 'array' && !Array.isArray(v)) { o[k] = [v]; changed = true; }
+  }
+  return changed ? out : null;
+}
 
 class ToolRegistry {
   constructor(lists) {
@@ -11,26 +26,28 @@ class ToolRegistry {
     this._defs = null;
   }
   get(name) { return this.tools.get(name); }
+  count() { return this.tools.size; }
   kind(name) { const t = this.tools.get(name); return t ? t.kind : 'other'; }
   definitions() {
     if (this._defs) return this._defs;
     this._defs = [...this.tools.values()].map((t) => {
       const schema = z.toJSONSchema(t.schema, { io: 'input' });
-      delete schema.$schema;
-      return { name: t.name, description: t.description, input_schema: schema, eager_input_streaming: true };
+      delete schema.$schema; delete schema.additionalProperties;
+      return { type: 'function', function: { name: t.name, description: t.description, parameters: schema } };
     });
     return this._defs;
   }
-  async execute(block, ctx) {
-    const tool = this.tools.get(block.name);
-    if (!tool) return { content: `Unbekanntes Tool: ${block.name}`, isError: true };
-    const parsed = tool.schema.safeParse(block.input);
+  async execute(call, ctx) {
+    const tool = this.tools.get(call.name);
+    if (!tool) return { content: `Dieses Werkzeug gibt es nicht: ${call.name}`, isError: true };
+    let parsed = tool.schema.safeParse(call.input);
+    if (!parsed.success) { const fixed = repair(call.input, parsed.error.issues); if (fixed) parsed = tool.schema.safeParse(fixed); }
     if (!parsed.success) {
-      const issues = parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
-      return { content: JSON.stringify({ INVALID_INPUT: issues, received: JSON.stringify(block.input).slice(0, 2000) }), isError: true };
+      const issues = parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`).join('; ');
+      return { content: `Ungültige Eingabe für ${call.name}: ${issues}`, isError: true };
     }
     if (tool.mutating && ctx.conv && ctx.conv.planMode && !ctx.conv.planApproved) {
-      return { content: 'Planmodus aktiv: Erst mit present_plan einen Plan vorlegen und die Freigabe abwarten. Bis dahin nur lesen/suchen.', isError: true };
+      return { content: 'Planmodus: Lege zuerst mit present_plan einen Plan vor und warte auf die Freigabe. Bis dahin nur lesen und suchen.', isError: true };
     }
     try {
       const r = await tool.run(parsed.data, ctx);
@@ -43,15 +60,14 @@ class ToolRegistry {
   }
 }
 
+/** Tool result with an image the model can see. */
+function withImage(base64, text, mime = 'image/jpeg') { return [{ type: 'image_url', image_url: { url: `data:${mime};base64,${base64}` } }, { type: 'text', text }]; }
+
 function buildRegistry() {
   return new ToolRegistry([
-    require('./meta').tools(),
-    require('./files').tools(),
-    require('./code').tools(),
-    require('./build').tools(),
-    require('./creative').tools(),
-    require('./pc').tools(),
+    require('./meta').tools(), require('./files').tools(), require('./code').tools(), require('./build').tools(), require('./creative').tools(),
+    require('./pc').tools(), require('./web').tools(), require('./agents').tools(), require('./knowledge').tools(), require('./skills').tools(),
   ]);
 }
 
-module.exports = { ToolRegistry, buildRegistry };
+module.exports = { ToolRegistry, buildRegistry, withImage };

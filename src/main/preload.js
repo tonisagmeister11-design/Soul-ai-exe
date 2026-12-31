@@ -1,61 +1,22 @@
 'use strict';
-// Narrow, explicit bridge between the UI and the main process.
-const { contextBridge, ipcRenderer } = require('electron');
-
-async function call(ch, ...args) {
-  const r = await ipcRenderer.invoke(ch, ...args);
-  if (r && typeof r === 'object' && r.__error) throw new Error(r.__error);
-  return r;
-}
-
-contextBridge.exposeInMainWorld('soul', {
-  init: () => call('app:init'),
-  boot: () => call('app:boot'),
-  updateSettings: (patch) => call('settings:update', patch),
-  setSecret: (name, value) => call('secret:set', name, value),
-  secretStatus: () => call('secret:status'),
-  testClaude: () => call('claude:test'),
-  listModels: () => call('models:list'),
-  refreshModels: () => call('models:refresh'),
-  setModel: (id, opts) => call('models:set', id, opts),
-  resolveModel: (q) => call('models:resolve', q),
-  send: (text, attachments, opts) => call('chat:send', text, attachments, opts),
-  revertChanges: (turnId) => call('changes:revert', turnId),
-  cancel: () => call('chat:cancel'),
-  conversations: () => call('conv:list'),
-  newConversation: () => call('conv:new'),
-  loadConversation: (id) => call('conv:load', id),
-  deleteConversation: (id) => call('conv:delete', id),
-  memoryList: () => call('memory:list'),
-  memoryAdd: (m) => call('memory:add', m),
-  memoryUpdate: (id, p) => call('memory:update', id, p),
-  memoryDelete: (id) => call('memory:delete', id),
-  memoryClear: () => call('memory:clear'),
-  projects: () => call('projects:list'),
-  activateProject: (id) => call('projects:activate', id),
-  removeProject: (id) => call('projects:remove', id),
-  activity: () => call('activity:list'),
-  clearActivity: () => call('activity:clear'),
-  killSwitch: (on) => call('perm:kill', on),
-  resetGrants: () => call('perm:grantsReset'),
-  confirmReply: (id, answer) => ipcRenderer.send('confirm:reply', id, answer),
-  rendererReply: (reqId, payload) => ipcRenderer.send('renderer:reply', reqId, payload),
-  readFile: (p) => call('file:read', p),
-  saveAs: (src, name) => call('file:saveAs', src, name),
-  saveData: (data, name) => call('file:saveData', data, name),
-  reveal: (p) => call('file:reveal', p),
-  openFile: (p) => call('file:open', p),
-  pickFolder: () => call('dialog:folder'),
-  openLink: (url) => call('link:open', url),
-  servePreview: (root, rel) => call('preview:serve', root, rel),
-  sttStart: (c) => call('voice:sttStart', c),
-  sttStop: () => call('voice:sttStop'),
-  whisper: (buf, mime) => call('voice:whisper', buf, mime),
-  tts: (text) => call('voice:tts', text),
-  compact: (on) => call('window:compact', on),
-  on: (fn) => {
-    const l = (_e, msg) => fn(msg.channel, msg.payload);
-    ipcRenderer.on('soul:event', l);
-    return () => ipcRenderer.removeListener('soul:event', l);
-  },
-});
+// Narrow bridge between the window and the main process: only the listed calls exist.
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+async function call(ch, ...args) { const r = await ipcRenderer.invoke(ch, ...args); if (r && typeof r === 'object' && r.__error) throw Object.assign(new Error(r.__error), { code: r.code }); return r; }
+const api = {}; const map = {
+  init: 'app:init', boot: 'app:boot', updateSettings: 'settings:update', setAccess: 'access:set', deleteOldKeys: 'keys:deleteOld',
+  brain: 'brain:info', installBrain: 'brain:install', cancelBrain: 'brain:cancel', removeBrain: 'brain:remove', selectBrain: 'brain:select', brainFolder: 'brain:folder',
+  models: 'models:list', saveModel: 'models:save', removeModel: 'models:remove', activateModel: 'models:activate',
+  agents: 'agents:list', startAgent: 'agents:start', stopAgent: 'agents:stop', stopAgents: 'agents:stopAll', removeAgent: 'agents:remove', messageAgent: 'agents:message',
+  knowledge: 'knowledge:stats', addKnowledge: 'knowledge:add', cancelKnowledge: 'knowledge:cancel', removeKnowledge: 'knowledge:remove', skills: 'skills:list', readSkill: 'skills:read', removeSkill: 'skills:remove',
+  send: 'chat:send', cancel: 'chat:cancel', revertChanges: 'changes:revert', conversations: 'conv:list', newConversation: 'conv:new', loadConversation: 'conv:load', deleteConversation: 'conv:delete',
+  memoryList: 'memory:list', memoryAdd: 'memory:add', memoryUpdate: 'memory:update', memoryDelete: 'memory:delete', memoryClear: 'memory:clear', projects: 'projects:list', activateProject: 'projects:activate', removeProject: 'projects:remove',
+  activity: 'activity:list', clearActivity: 'activity:clear', killSwitch: 'perm:kill', resetGrants: 'perm:grantsReset',
+  readFile: 'file:read', saveAs: 'file:saveAs', saveData: 'file:saveData', reveal: 'file:reveal', openFile: 'file:open', pickFolder: 'dialog:folder', openLink: 'link:open', servePreview: 'preview:serve',
+  voiceStatus: 'voice:status', installVoice: 'voice:install', cancelVoice: 'voice:cancel', removeVoice: 'voice:remove', speak: 'voice:speak', listen: 'voice:listen', sttStart: 'voice:sttStart', sttStop: 'voice:sttStop', compact: 'window:compact',
+};
+for (const [k, ch] of Object.entries(map)) api[k] = (...a) => call(ch, ...a);
+api.extractFile = (file) => call('file:extract', webUtils.getPathForFile(file)); // only works with a real file object the user picked or dropped
+api.confirmReply = (id, answer) => ipcRenderer.send('confirm:reply', id, answer);
+api.rendererReply = (id, payload) => ipcRenderer.send('renderer:reply', id, payload);
+api.on = (fn) => { const l = (_e, m) => fn(m.channel, m.payload); ipcRenderer.on('soul:event', l); return () => ipcRenderer.removeListener('soul:event', l); };
+contextBridge.exposeInMainWorld('soul', api);

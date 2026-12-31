@@ -12,12 +12,28 @@ const CATEGORIES = {
   terminal: 'Terminal / PowerShell-Befehle',
   apps: 'Programme, Ordner und URLs öffnen',
   input: 'Maus und Tastatur steuern',
-  screen: 'Bildschirm erfassen (Screenshots)',
-  web: 'Internetrecherche',
+  screen: 'Bildschirm sehen (Screenshots)',
+  web: 'Internet und Soul-Browser',
   system: 'Systeminformationen lesen',
-  imageApi: 'Externe Bildgenerierung',
   blender: 'Blender-Skripte ausführen',
 };
+
+// Access levels the user picks once. "full" is only ever set through an explicit confirmation in the interface.
+const ACCESS = {
+  careful: { files: 'auto', filesOutside: 'ask', terminal: 'ask', apps: 'ask', input: 'ask', screen: 'ask', web: 'ask', system: 'auto', blender: 'ask' },
+  standard: { files: 'auto', filesOutside: 'ask', terminal: 'auto', apps: 'auto', input: 'auto', screen: 'auto', web: 'auto', system: 'auto', blender: 'auto' },
+  full: { files: 'auto', filesOutside: 'auto', terminal: 'auto', apps: 'auto', input: 'auto', screen: 'auto', web: 'auto', system: 'auto', blender: 'auto' },
+};
+
+// Asked every time, even with full access: cannot be undone or weakens the PC's protection.
+const CATASTROPHIC_CMD = [
+  /\bformat(\.com)?\s+[a-z]:/i, /\b(format-volume|clear-disk|initialize-disk|remove-partition|diskpart)\b/i, /\bbcdedit\b/i, /\bcipher\s+\/w/i, /\bvssadmin\b.*delete/i, /\bwbadmin\b.*delete/i,
+  /\bsystemreset\b/i, /\b(shutdown|restart-computer|stop-computer)\b/i, /\bnet\s+user\b.*\/(add|delete)/i, /(remove|disable|new)-localuser/i, /set-mppreference|add-mppreference/i, /netsh\s+(advfirewall|firewall)/i, /set-netfirewallprofile/i,
+  /\b(rm|rmdir|rd|del|erase|remove-item)\b[^|;]*\s["']?([a-z]:[\\/]?|~|\$home|\$env:(userprofile|systemroot|programfiles)|%(userprofile|systemroot|programfiles)%|\/|\/\*|[a-z]:[\\/](windows|users|program files)[^\\/]*[\\/]?(\*)?)["']?(\s|$)/i,
+  /reg(\.exe)?\s+delete\s+hk(lm|cr)/i, /\bgit\s+push\b/i, /\bmkfs|\bdd\s+if=/i, /set-executionpolicy/i, /\b(npm|yarn|pnpm)\s+publish\b/i,
+];
+// Reading stored credentials is never allowed, whatever the access level.
+const SECRET_CMD = /(mimikatz|lsass|vaultcmd|cmdkey\s+\/list|get-storedcredential|\\sam\b.*save|reg\s+save\s+hklm\\s(am|ecurity)|login data|\\cookies\b|key4\.db|logins\.json|\.ssh[\\/]id_|\bdpapi\b|unprotectdata|netsh\s+wlan\s+show\s+profile.*key=clear)/i;
 
 // Commands that change the system, install software or destroy data -> always confirm.
 const CRITICAL_CMD = [
@@ -31,21 +47,29 @@ const CRITICAL_CMD = [
 ];
 
 function isCriticalCommand(cmd) { return CRITICAL_CMD.some((re) => re.test(String(cmd))); }
+function isCatastrophicCommand(cmd) { return CATASTROPHIC_CMD.some((re) => re.test(String(cmd))); }
+function isSecretCommand(cmd) { return SECRET_CMD.test(String(cmd)); }
 
+/** secret: credential stores, never touched. system: Windows and program folders, read freely, write only after confirmation. */
 function protectedPaths() {
   const home = os.homedir();
-  const list = [
+  const secret = [
     path.join(home, '.ssh'), path.join(home, '.aws'), path.join(home, '.gnupg'), path.join(home, '.azure'),
     path.join(home, 'AppData', 'Roaming', 'Microsoft', 'Credentials'), path.join(home, 'AppData', 'Local', 'Microsoft', 'Credentials'),
     path.join(home, 'AppData', 'Roaming', 'Microsoft', 'Protect'), path.join(home, 'AppData', 'Local', 'Google', 'Chrome', 'User Data'),
     path.join(home, 'AppData', 'Local', 'Microsoft', 'Edge', 'User Data'), path.join(home, 'AppData', 'Roaming', 'Mozilla', 'Firefox', 'Profiles'),
   ];
+  const system = [];
   if (process.platform === 'win32') {
-    list.push(process.env.SystemRoot || 'C:\\Windows', process.env.ProgramFiles || 'C:\\Program Files', process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'C:\\ProgramData\\Microsoft');
+    const root = process.env.SystemRoot || 'C:\\Windows';
+    secret.push(path.join(root, 'System32', 'config'));
+    system.push(root, process.env.ProgramFiles || 'C:\\Program Files', process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'C:\\ProgramData\\Microsoft');
   } else {
-    list.push('/etc', '/usr', '/bin', '/sbin', '/boot', '/sys', '/proc');
+    secret.push('/etc/shadow', '/etc/gshadow', '/proc');
+    system.push('/etc', '/usr', '/bin', '/sbin', '/boot', '/sys');
   }
-  return list.map((p) => path.resolve(p).toLowerCase());
+  const norm = (l) => l.map((p) => path.resolve(p).toLowerCase());
+  return { secret: norm(secret), system: norm(system) };
 }
 const SECRET_FILE = /(^|[\\/])(\.env(\..*)?|id_rsa.*|id_ed25519.*|.*\.pem|.*\.pfx|.*\.p12|.*\.kdbx|credentials(\.json)?|secrets\.json|login data|cookies)$/i;
 
@@ -64,7 +88,10 @@ class Permissions {
     this.sessionGrants = new Set();
     this.protected = protectedPaths();
   }
+  access() { return this.store.get().access || 'standard'; }
   mode(cat) { return (this.store.get().permissions || {})[cat] || 'ask'; }
+  /** Same manager, but confirmations name the background agent that is asking. */
+  forActor(name) { const p = Object.create(this); p.actorName = name; return p; }
   workspace() { return path.resolve(this.store.get().workspaceDir); }
   allowedDirs() { return [this.workspace(), ...(this.store.get().allowedDirs || []).map((d) => path.resolve(d))]; }
 
@@ -86,16 +113,18 @@ class Permissions {
 
   async confirm(req) {
     this.assertRunning();
-    const ok = await this.confirmFn({ id: crypto.randomUUID(), ...req });
+    const ok = await this.confirmFn({ id: crypto.randomUUID(), actor: this.actorName || null, ...req });
     this.log({ type: 'confirm', title: req.title, detail: String(req.detail || '').slice(0, 400), approved: ok, critical: !!req.critical });
     return ok;
   }
 
-  /** Gate for a capability. Throws PermissionError when denied. */
-  async require(cat, { title, detail, critical = false, grantKey = null } = {}) {
+  /** Gate for a capability. Throws PermissionError when denied. catastrophic = asked even with full access. */
+  async require(cat, { title, detail, critical = false, catastrophic = false, grantKey = null } = {}) {
     this.assertRunning();
     const mode = this.mode(cat);
     if (mode === 'off') throw new PermissionError(`Berechtigung „${CATEGORIES[cat] || cat}“ ist deaktiviert. Der Nutzer kann sie unter Einstellungen → Berechtigungen aktivieren.`);
+    if (this.access() === 'full' && !catastrophic) return true;
+    critical = critical || catastrophic;
     if (!critical && mode === 'auto') return true;
     if (!critical && grantKey && this.sessionGrants.has(grantKey)) return true;
     const ok = await this.confirm({ category: cat, categoryLabel: CATEGORIES[cat] || cat, title, detail, critical, allowRemember: !critical && !!grantKey });
@@ -104,22 +133,31 @@ class Permissions {
     return true;
   }
 
+  /** Terminal commands: credential access is refused, destructive ones are confirmed. */
+  async requireCommand(command, { title = 'Befehl ausführen', detail, grantKey } = {}) {
+    this.assertRunning();
+    if (isSecretCommand(command)) throw new PermissionError('Dieser Befehl liest gespeicherte Zugangsdaten. Das macht Soul grundsätzlich nicht.');
+    const catastrophic = isCatastrophicCommand(command), critical = catastrophic || isCriticalCommand(command);
+    await this.require('terminal', { title: catastrophic ? 'Nicht umkehrbarer Befehl' : critical ? 'Kritischer Befehl' : title, detail: detail || command, critical, catastrophic, grantKey });
+    return critical;
+  }
+
   /** Resolve and check a file path. kind: 'read' | 'write' | 'delete' */
   async checkPath(p, kind, baseDir) {
     this.assertRunning();
     const abs = path.resolve(baseDir || this.workspace(), p);
-    const low = abs.toLowerCase();
-    if (this.protected.some((pp) => low === pp || low.startsWith(pp + path.sep))) {
-      throw new PermissionError('Geschützter Systempfad – Zugriff verweigert: ' + abs);
-    }
-    if (SECRET_FILE.test(abs)) throw new PermissionError('Datei mit möglichen Zugangsdaten – SOUL greift darauf nicht zu: ' + path.basename(abs));
+    const low = abs.toLowerCase(), under = (list) => list.some((pp) => low === pp || low.startsWith(pp + path.sep));
+    if (under(this.protected.secret) || SECRET_FILE.test(abs)) throw new PermissionError('Geschützt: Hier liegen Zugangsdaten, darauf greift Soul nicht zu: ' + path.basename(abs));
     const inside = this.allowedDirs().some((d) => isInside(abs, d));
-    if (inside) {
+    if (!inside && under(this.protected.system) && kind !== 'read') {
+      await this.require('filesOutside', { title: `Systemordner ${kind === 'write' ? 'verändern' : 'löschen'}`, detail: abs, critical: true, catastrophic: true });
+    } else if (inside) {
       await this.require('files', { title: `Datei ${kind === 'read' ? 'lesen' : kind === 'write' ? 'schreiben' : 'löschen'}`, detail: abs, critical: kind === 'delete' });
     } else {
+      const root = path.parse(abs).root.toLowerCase(), home = os.homedir().toLowerCase();
       await this.require('filesOutside', {
-        title: `Zugriff außerhalb des Arbeitsordners (${kind})`, detail: abs,
-        critical: kind !== 'read', grantKey: kind === 'read' ? 'read:' + path.dirname(abs) : null,
+        title: `Zugriff außerhalb des Arbeitsordners (${{ read: 'lesen', write: 'schreiben', delete: 'löschen' }[kind]})`, detail: abs,
+        critical: kind !== 'read', catastrophic: kind === 'delete' && (low === root || low === home || path.dirname(low) === root), grantKey: kind === 'read' ? 'read:' + path.dirname(abs) : null,
       });
     }
     return abs;
@@ -131,4 +169,4 @@ class Permissions {
 
 class PermissionError extends Error { constructor(m) { super(m); this.name = 'PermissionError'; } }
 
-module.exports = { Permissions, PermissionError, CATEGORIES, isCriticalCommand, isInside, SECRET_FILE };
+module.exports = { Permissions, PermissionError, CATEGORIES, ACCESS, isCriticalCommand, isCatastrophicCommand, isSecretCommand, isInside, SECRET_FILE };

@@ -39,7 +39,7 @@ function addToPath(dir) {
 }
 function globDirs(base, re) { try { return fs.readdirSync(base).filter((d) => re.test(d)).sort().reverse().map((d) => path.join(base, d)); } catch { return []; } }
 
-/** Windows: pick up PATH changes from installers (registry) and common SDK folders without restarting SOUL. */
+/** Windows: pick up PATH changes from installers (registry) and common SDK folders without restarting Soul. */
 async function refreshPath() {
   if (!WIN) return;
   const q = (key) => new Promise((res) => execFile('reg', ['query', key, '/v', 'Path'], { windowsHide: true }, (e, out) => res(e ? '' : ((/Path\s+REG_(?:EXPAND_)?SZ\s+(.*)/i.exec(out) || [])[1] || ''))));
@@ -56,6 +56,8 @@ async function refreshPath() {
     'C:\\msys64\\ucrt64\\bin', 'C:\\msys64\\mingw64\\bin', 'C:\\mingw64\\bin',
     path.join(os.homedir(), '.cargo', 'bin'), 'C:\\Program Files\\Go\\bin', path.join(os.homedir(), 'go', 'bin'),
     ...pf.map((p) => path.join(p, 'NSIS')), ...pf.map((p) => path.join(p, 'Inno Setup 6')), ...pf.map((p) => path.join(p, 'dotnet')), ...pf.map((p) => path.join(p, 'nodejs')),
+    path.join(local, 'Microsoft', 'WinGet', 'Links'), ...globDirs(path.join(local, 'Microsoft', 'WinGet', 'Packages'), /^(UPX\.|zig\.|nim\.|DEVCOM\.Lua|Oven-sh|DenoLand|GodotEngine)/i).flatMap((d) => [d, ...globDirs(d, /./).filter((x) => { try { return fs.statSync(x).isDirectory(); } catch { return false; } }).flatMap((x) => [x, path.join(x, 'bin')])]),
+    ...pf.flatMap((p) => globDirs(path.join(p, 'Blender Foundation'), /blender/i)), ...pf.map((p) => path.join(p, 'CMake', 'bin')),
     ...globDirs(path.join(local, 'Programs', 'Python'), /^Python3/i).flatMap((d) => [d, path.join(d, 'Scripts')]),
   ];
   for (const d of extra) addToPath(d);
@@ -119,6 +121,20 @@ const PROBES = [
   { id: 'msvc', label: 'Visual C++ (MSVC)', special: 'msvc' },
   { id: 'rust', label: 'Rust (cargo)', cmds: [['cargo', ['--version']]] },
   { id: 'go', label: 'Go', cmds: [['go', ['version']]] },
+  { id: 'zig', label: 'Zig', cmds: [['zig', ['version']]] },
+  { id: 'nim', label: 'Nim', cmds: [['nim', ['--version']]] },
+  { id: 'kotlin', label: 'Kotlin', cmds: [['kotlinc', ['-version']]] },
+  { id: 'dart', label: 'Dart', cmds: [['dart', ['--version']]] },
+  { id: 'swift', label: 'Swift', cmds: [['swiftc', ['--version']]] },
+  { id: 'pascal', label: 'Free Pascal', cmds: [['fpc', ['-iV']]] },
+  { id: 'haskell', label: 'Haskell (GHC)', cmds: [['ghc', ['--version']]] },
+  { id: 'lua', label: 'Lua', cmds: [['lua', ['-v']], ['lua54', ['-v']], ['luajit', ['-v']]] },
+  { id: 'php', label: 'PHP', cmds: [['php', ['-v']]] },
+  { id: 'ruby', label: 'Ruby', cmds: [['ruby', ['-v']]] },
+  { id: 'cmake', label: 'CMake', cmds: [['cmake', ['--version']]] },
+  { id: 'godot', label: 'Godot', cmds: [['godot', ['--version']], ['godot_console', ['--version']]] },
+  { id: 'blender', label: 'Blender', cmds: [['blender', ['--version']]] },
+  { id: 'upx', label: 'UPX (EXE komprimieren)', cmds: [['upx', ['--version']]] },
   { id: 'nsis', label: 'NSIS (Installer)', cmds: [['makensis', [WIN ? '/VERSION' : '-VERSION']]] },
   { id: 'innosetup', label: 'Inno Setup', cmds: [['iscc', ['/?']]] },
   { id: 'git', label: 'Git', cmds: [['git', ['--version']]] },
@@ -167,10 +183,10 @@ async function detectToolchains() {
 // winget package IDs for one-click installation (each install needs the user's confirmation)
 const INSTALLABLE = {
   jdk: { winget: 'EclipseAdoptium.Temurin.21.JDK', label: 'Java JDK 21 (Eclipse Temurin) – javac, jar, jpackage' },
-  python: { winget: 'Python.Python.3.12', label: 'Python 3.12' },
+  python: { winget: 'Python.Python.3.13', label: 'Python 3.13' },
   pyinstaller: { pip: 'pyinstaller', label: 'PyInstaller (Python → EXE)' },
   node: { winget: 'OpenJS.NodeJS.LTS', label: 'Node.js LTS' },
-  dotnet: { winget: 'Microsoft.DotNet.SDK.8', label: '.NET 8 SDK (C#)' },
+  dotnet: { winget: 'Microsoft.DotNet.SDK.10', label: '.NET 10 SDK (C#)' },
   mingw: { winget: 'BrechtSanders.WinLibs.POSIX.UCRT', label: 'MinGW-w64 GCC (C/C++)' },
   msvc: { winget: 'Microsoft.VisualStudio.2022.BuildTools', label: 'Visual Studio Build Tools (C++, groß ~3 GB)', extra: ['--override', '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'] },
   rust: { winget: 'Rustlang.Rustup', label: 'Rust (rustup)' },
@@ -178,6 +194,17 @@ const INSTALLABLE = {
   git: { winget: 'Git.Git', label: 'Git' },
   nsis: { winget: 'NSIS.NSIS', label: 'NSIS (Windows-Installer)' },
   innosetup: { winget: 'JRSoftware.InnoSetup', label: 'Inno Setup (Windows-Installer)' },
+  upx: { winget: 'UPX.UPX', label: 'UPX (EXE komprimieren)' },
+  zig: { winget: 'zig.zig', label: 'Zig' },
+  nim: { winget: 'nim.nim', label: 'Nim' },
+  swift: { winget: 'Swift.Toolchain', label: 'Swift' },
+  lua: { winget: 'DEVCOM.Lua', label: 'Lua' },
+  ruby: { winget: 'RubyInstallerTeam.RubyWithDevKit.3.4', label: 'Ruby' },
+  bun: { winget: 'Oven-sh.Bun', label: 'Bun (JavaScript/TypeScript)' },
+  deno: { winget: 'DenoLand.Deno', label: 'Deno (JavaScript/TypeScript)' },
+  cmake: { winget: 'Kitware.CMake', label: 'CMake' },
+  godot: { winget: 'GodotEngine.GodotEngine', label: 'Godot (Spiele-Engine)' },
+  blender: { winget: 'BlenderFoundation.Blender', label: 'Blender (3D)' },
 };
 
 // ------------------------------------------------------------------ artifact verification
@@ -231,11 +258,13 @@ async function detectLanguage(dir) {
   if (has('Cargo.toml')) return 'rust';
   if (has('go.mod')) return 'go';
   if (has('package.json')) { try { const p = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); if ((p.devDependencies && p.devDependencies.electron) || (p.dependencies && p.dependencies.electron)) return 'electron'; } catch {} return 'node'; }
+  for (const [lang, ext] of [['kotlin', '.kt'], ['zig', '.zig'], ['nim', '.nim'], ['dart', '.dart'], ['swift', '.swift'], ['pascal', '.pas'], ['haskell', '.hs']]) if ((await walkFiles(dir, [ext], 1)).length) return lang;
   if ((await walkFiles(dir, ['.java'], 1)).length) return 'java';
   if ((await walkFiles(dir, ['.py'], 1)).length) return 'python';
   if ((await walkFiles(dir, ['.cpp', '.cc', '.cxx'], 1)).length) return 'cpp';
   if ((await walkFiles(dir, ['.c'], 1)).length) return 'c';
   if ((await walkFiles(dir, ['.go'], 1)).length) return 'go';
+  if ((await walkFiles(dir, ['.cs'], 1)).length) return 'csharp';
   return null;
 }
 function findJavaMain(files) {
@@ -278,6 +307,15 @@ async function jpackageImage(ctx, { dir, name, jarPath, mainClass, gui, icon, ty
   return { primary: exe, folder: appDir, extra: [] };
 }
 
+/** Compilers that turn one main file into one program. */
+async function simple(ctx, o, r) {
+  if (!resolveCmd(r.cmd)) throw new Error(`${r.cmd} fehlt.${r.tool ? ` Mit install_toolchain("${r.tool}") installieren.` : ' Mit install_toolchain(search) suchen und installieren.'}`);
+  const files = await walkFiles(o.dir, [r.ext]); if (!files.length) throw new Error(`Keine ${r.ext}-Dateien gefunden.`);
+  const entry = o.entry ? path.resolve(o.dir, o.entry) : r.all ? files : files.find((f) => r.main.test(path.basename(f))) || files[0];
+  const release = path.join(o.dir, 'release'); await fsp.mkdir(release, { recursive: true }); const out = path.join(release, o.name + (WIN || o.target === 'windows' ? '.exe' : ''));
+  await runStep(ctx, { label: `Kompilieren (${r.cmd})`, cmd: r.cmd, args: [...r.args(entry, out), ...(o.extra_args || [])], cwd: o.dir }); return { primary: out };
+}
+
 const RECIPES = {
   async java(ctx, o) {
     for (const t of ['javac', 'jar']) if (!resolveCmd(t)) throw new Error(`${t} fehlt – das Java JDK ist nicht installiert. Mit install_toolchain("jdk") installieren.`);
@@ -296,7 +334,7 @@ const RECIPES = {
     for (const res of ['src/main/resources', 'resources', 'assets']) { const r = path.join(o.dir, res); if (fs.existsSync(r)) await fsp.cp(r, path.join(classes, res === 'assets' ? 'assets' : ''), { recursive: true }); }
     const release = path.join(o.dir, 'release'); await fsp.mkdir(release, { recursive: true });
     const jarPath = path.join(release, o.name + '.jar');
-    let mf = `Manifest-Version: 1.0\nMain-Class: ${mainClass}\nCreated-By: SOUL AI\n`;
+    let mf = `Manifest-Version: 1.0\nMain-Class: ${mainClass}\nCreated-By: Soul 1.1\n`;
     if (libs.length) { await fsp.mkdir(path.join(release, 'lib'), { recursive: true }); for (const l of libs) await fsp.copyFile(l, path.join(release, 'lib', path.basename(l))); mf += `Class-Path: ${libs.map((l) => 'lib/' + path.basename(l)).join(' ')}\n`; }
     await fsp.writeFile(path.join(work, 'MANIFEST.MF'), mf);
     await runStep(ctx, { label: 'JAR packen', cmd: 'jar', args: ['--create', '--file', jarPath, '--manifest', path.join(work, 'MANIFEST.MF'), '-C', classes, '.'], cwd: o.dir });
@@ -355,7 +393,12 @@ const RECIPES = {
   },
   async csharp(ctx, o) {
     if (!resolveCmd('dotnet')) throw new Error('.NET SDK fehlt – mit install_toolchain("dotnet") installieren.');
-    const proj = (await fsp.readdir(o.dir)).find((f) => /\.(cs|fs)proj$/.test(f));
+    let proj = (await fsp.readdir(o.dir)).find((f) => /\.(cs|fs|vb)proj$/.test(f));
+    if (!proj) { // loose .cs files: the compiler needs a project file
+      const v = await probe('dotnet', ['--version']); const major = (/(\d+)\./.exec((v && v.version) || '') || [])[1] || '8'; proj = o.name + '.csproj';
+      const src = (await walkFiles(o.dir, ['.cs'])).map((f) => fs.readFileSync(f, 'utf8')).join('\n'); const forms = /System\.Windows\.Forms/.test(src), wpf = /System\.Windows\.(Controls|Media)|PresentationFramework/.test(src);
+      await fsp.writeFile(path.join(o.dir, proj), `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <OutputType>${o.gui || forms || wpf ? 'WinExe' : 'Exe'}</OutputType>\n    <TargetFramework>net${major}.0${forms || wpf ? '-windows' : ''}</TargetFramework>\n${forms ? '    <UseWindowsForms>true</UseWindowsForms>\n' : ''}${wpf ? '    <UseWPF>true</UseWPF>\n' : ''}    <ImplicitUsings>enable</ImplicitUsings>\n    <Nullable>disable</Nullable>\n    <EnableWindowsTargeting>true</EnableWindowsTargeting>\n  </PropertyGroup>\n</Project>\n`);
+    }
     const out = path.join(o.dir, '.soul', 'build', 'dotnet');
     await runStep(ctx, { label: '.NET publish (Einzeldatei, self-contained)', cmd: 'dotnet', args: ['publish', ...(proj ? [proj] : []), '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-o', out, ...(o.extra_args || [])], cwd: o.dir });
     const exe = pickNewest(listDir(out, /\.exe$/i));
@@ -430,6 +473,26 @@ const RECIPES = {
     await runStep(ctx, { label: 'Programm einbetten (postject)', cmd: 'npx', args: ['--yes', 'postject@1.0.0-alpha.6', out, 'NODE_SEA_BLOB', path.join(work, 'sea-prep.blob'), '--sentinel-fuse', 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2'], cwd: o.dir });
     return { primary: out };
   },
+  async kotlin(ctx, o) {
+    if (!resolveCmd('kotlinc')) throw new Error('kotlinc fehlt. Am einfachsten: das Projekt als Gradle-Projekt mit Kotlin-Plugin anlegen (language "gradle") oder den Kotlin-Compiler installieren.');
+    const src = await walkFiles(o.dir, ['.kt']); const release = path.join(o.dir, 'release'); await fsp.mkdir(release, { recursive: true }); const jar = path.join(release, o.name + '.jar');
+    await runStep(ctx, { label: `Kotlin kompilieren (${src.length} Dateien)`, cmd: 'kotlinc', args: [...src, '-include-runtime', '-d', jar, ...(o.extra_args || [])], cwd: o.dir });
+    return RECIPES._javaArtifact(ctx, o, [jar]);
+  },
+  zig: (ctx, o) => simple(ctx, o, { cmd: 'zig', tool: 'zig', ext: '.zig', main: /^main\.zig$/i, args: (e, out) => ['build-exe', e, '-O', 'ReleaseSmall', '-femit-bin=' + out, ...(o.target === 'windows' && !WIN ? ['-target', 'x86_64-windows'] : []), ...(o.gui ? ['--subsystem', 'windows'] : [])] }),
+  nim: (ctx, o) => simple(ctx, o, { cmd: 'nim', tool: 'nim', ext: '.nim', main: /^main\.nim$/i, args: (e, out) => ['c', '-d:release', '--opt:size', ...(o.gui ? ['--app:gui'] : []), '--out:' + out, e] }),
+  dart: (ctx, o) => simple(ctx, o, { cmd: 'dart', ext: '.dart', main: /^main\.dart$/i, args: (e, out) => ['compile', 'exe', e, '-o', out] }),
+  swift: (ctx, o) => simple(ctx, o, { cmd: 'swiftc', tool: 'swift', ext: '.swift', all: true, args: (e, out) => ['-O', ...[].concat(e), '-o', out] }),
+  pascal: (ctx, o) => simple(ctx, o, { cmd: 'fpc', ext: '.pas', main: /^(main|program)\.pas$/i, args: (e, out) => ['-O2', '-XX', '-Xs', ...(o.gui && WIN ? ['-WG'] : []), '-o' + out, e] }),
+  haskell: (ctx, o) => simple(ctx, o, { cmd: 'ghc', ext: '.hs', main: /^main\.hs$/i, args: (e, out) => ['-O2', '-outputdir', path.join(o.dir, '.soul', 'build', 'ghc'), '-o', out, e] }),
+  /** Any other compiler: Soul gives the command itself and names the file it produces. */
+  async custom(ctx, o) {
+    if (!o.command || !o.artifact) throw new Error('Für language "custom" brauche ich command (Compiler-Aufruf) und artifact (erzeugte Datei).');
+    await ctx.perms.requireCommand(o.command, { title: 'Eigener Build-Befehl', detail: o.command + '\nOrdner: ' + o.dir });
+    const sh = WIN ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', o.command]] : ['bash', ['-c', o.command]];
+    await runStep(ctx, { label: 'Eigener Build-Befehl', cmd: sh[0], args: sh[1], cwd: o.dir });
+    return { primary: await ctx.perms.checkPath(o.artifact, 'read', o.dir) };
+  },
   async electron(ctx, o) {
     if (!fs.existsSync(path.join(o.dir, 'node_modules'))) await runStep(ctx, { label: 'npm install', cmd: 'npm', args: ['install'], cwd: o.dir });
     await runStep(ctx, { label: 'electron-builder', cmd: 'npx', args: ['--yes', 'electron-builder', '--win', o.output_type === 'installer' ? 'nsis' : 'portable', '--x64'], cwd: o.dir });
@@ -439,11 +502,27 @@ const RECIPES = {
   },
 };
 
+/** Real EXE compression with UPX. The original is kept, the packed file is tested before it replaces anything. */
+async function upxPack(ctx, file, { best = false, output = null } = {}) {
+  await refreshPath(); if (!resolveCmd('upx')) throw new Error('UPX fehlt. Mit install_toolchain("upx") installieren.');
+  const before = fs.statSync(file).size, tmp = file.replace(/(\.\w+)?$/, (x) => '.upx-tmp' + x);
+  await fsp.rm(tmp, { force: true });
+  const r = await runStep(ctx, { label: 'EXE komprimieren (UPX)', cmd: 'upx', args: [best ? '--ultra-brute' : '--best', '--lzma', '-o', tmp, file], cwd: path.dirname(file), allowFail: true, timeoutSec: 1800 });
+  if (r.code !== 0 || !exists(tmp)) { await fsp.rm(tmp, { force: true }); const why = /(\w+Exception: .*)/.exec(r.output); throw new Error(/AlreadyPacked/.test(r.output) ? 'Die Datei ist bereits mit UPX komprimiert.' : /NotCompressible/.test(r.output) ? 'Die Datei lässt sich nicht weiter verkleinern (Inhalt ist schon komprimiert).' : /CantPack/.test(r.output) ? 'UPX kann dieses Programm nicht packen: ' + ((why && why[1]) || '') : 'UPX-Fehler: ' + trimOutput(r.output, 600)); }
+  await runStep(ctx, { label: 'Komprimierte Datei prüfen', cmd: 'upx', args: ['-t', tmp], cwd: path.dirname(file) });
+  const info = inspectArtifact(tmp); if (!info.verified) { await fsp.rm(tmp, { force: true }); throw new Error('Die komprimierte Datei wäre beschädigt, das Original bleibt unverändert.'); }
+  const after = info.size, dst = output || file; let original = null;
+  if (dst === file) { original = file.replace(/(\.\w+)?$/, (x) => '.original' + x); await fsp.rename(file, original); }
+  await fsp.rm(dst, { force: true }); await fsp.rename(tmp, dst);
+  return { path: dst, before, after, original, note: `${(before / 1024).toFixed(0)} KB → ${(after / 1024).toFixed(0)} KB (${Math.round((1 - after / before) * 100)} % kleiner)${original ? ', Original: ' + path.basename(original) : ''}` };
+}
+
 function tools() {
   return [
     {
-      name: 'detect_toolchains', kind: 'build', permission: 'system',
-      description: 'Prüft, welche Compiler und Build-Werkzeuge auf dem PC installiert sind (Java JDK/jpackage, Maven, Gradle, Python/PyInstaller, Node.js, .NET, GCC/MinGW, Clang, MSVC, Rust, Go, NSIS, Inno Setup, Git, winget) inkl. Version. Vor dem ersten Build aufrufen.',
+      name: 'detect_toolchains', kind: 'build',
+      acts: false,
+      description: 'Prüft, welche Compiler und Werkzeuge installiert sind (Java, Python, Node, .NET, C/C++, Rust, Go, Zig, Nim, Godot, Blender, UPX …).',
       schema: z.object({}),
       async run(inp, ctx) {
         await ctx.perms.require('system', { title: 'Installierte Entwicklungswerkzeuge prüfen' });
@@ -455,8 +534,8 @@ function tools() {
       },
     },
     {
-      name: 'install_toolchain', kind: 'build', permission: 'terminal', mutating: true,
-      description: `Installiert ein Entwicklungswerkzeug über winget (bzw. pip für PyInstaller). Erfordert IMMER die Bestätigung des Nutzers; Windows kann zusätzlich eine eigene Admin-Abfrage zeigen. toolchain: ${Object.entries(INSTALLABLE).map(([k, v]) => `${k} = ${v.label}`).join('; ')}. Für andere Pakete zuerst search (winget search), dann winget_id mit der exakten ID.`,
+      name: 'install_toolchain', kind: 'build', mutating: true,
+      description: `Installiert ein Werkzeug über winget: ${Object.keys(INSTALLABLE).join(', ')}. Für anderes zuerst search, dann winget_id.`,
       schema: z.object({ toolchain: z.enum(Object.keys(INSTALLABLE)).optional(), winget_id: z.string().regex(/^[\w.+-]+$/).optional(), search: z.string().optional() }),
       async run(inp, ctx) {
         if (!WIN) throw new Error('Automatische Installation ist nur unter Windows (winget) verfügbar. Bitte den Paketmanager des Systems nutzen.');
@@ -486,10 +565,10 @@ function tools() {
       },
     },
     {
-      name: 'build_executable', kind: 'build', permission: 'terminal', mutating: true,
-      description: 'Kompiliert und paketiert das aktive Projekt zu einem fertigen Programm und prüft das Ergebnis (PE-Header der EXE, Inhalt/Main-Class der JAR). language: auto (erkennt pom.xml, build.gradle, *.csproj, Cargo.toml, go.mod, package.json, *.java, *.py, *.c/*.cpp), java, maven, gradle, python, csharp, c, cpp, rust, go, node, electron. output_type: exe (Standard; Java: EXE mit eingebetteter Java-Laufzeit via jpackage), jar (Java-Programme, Minecraft-Plugins/Mods), installer (Setup.exe), app-image. Ergebnisse landen in <Projekt>/release. Fehlt ein Compiler, sagt das Tool, was mit install_toolchain zu installieren ist.',
+      name: 'build_executable', kind: 'build', mutating: true,
+      description: 'Baut das Projekt zu einem fertigen Programm in <Projekt>/release und prüft das Ergebnis. language auto erkennt die Sprache; output_type: exe, jar, installer. Mit test_run wird es kurz gestartet. Für jede andere Sprache: language custom mit command und artifact.',
       schema: z.object({
-        language: z.enum(['auto', 'java', 'maven', 'gradle', 'python', 'csharp', 'c', 'cpp', 'rust', 'go', 'node', 'electron']).optional(),
+        language: z.enum(['auto', 'java', 'kotlin', 'maven', 'gradle', 'python', 'csharp', 'c', 'cpp', 'rust', 'go', 'zig', 'nim', 'dart', 'swift', 'pascal', 'haskell', 'node', 'electron', 'custom']).optional(),
         output_type: z.enum(['exe', 'jar', 'installer', 'app-image']).optional(),
         name: z.string().optional().describe('Programmname (ohne Endung)'),
         entry: z.string().optional().describe('Einstiegsdatei (z. B. main.py, src/main.cpp, index.js)'),
@@ -497,7 +576,8 @@ function tools() {
         gui: z.boolean().optional().describe('true = Fensteranwendung ohne Konsolenfenster'),
         icon: z.string().optional().describe('.ico-Datei für das Programm (relativ zum Projekt)'),
         target: z.enum(['windows', 'native']).optional().describe('C/C++/Go: Zielsystem (Standard: windows auf Windows)'),
-        skip_tests: z.boolean().optional(), zip: z.boolean().optional().describe('Ergebnis zusätzlich als ZIP komprimieren'),
+        skip_tests: z.boolean().optional(), zip: z.boolean().optional().describe('zusätzlich als ZIP'), compress: z.boolean().optional().describe('EXE danach mit UPX verkleinern'),
+        command: z.string().optional().describe('nur custom: Compiler-Aufruf'), artifact: z.string().optional().describe('nur custom: erzeugte Datei'),
         extra_args: z.array(z.string()).optional().describe('zusätzliche Compiler-/Build-Argumente, z. B. ["-lws2_32"]'),
         test_run: z.boolean().optional().describe('Programm nach dem Build kurz starten und Ausgabe prüfen'), test_args: z.array(z.string()).optional(),
       }),
@@ -514,6 +594,7 @@ function tools() {
         ctx.progress({ phase: 'meta', language: lang, output_type, name });
         const t0 = Date.now();
         const res = await RECIPES[lang](ctx, { ...inp, dir, name, output_type, icon });
+        let packed = null; if (inp.compress && res.primary && /\.exe$|^[^.]+$/i.test(path.basename(res.primary))) { try { packed = await upxPack(ctx, res.primary, {}); } catch (e) { packed = { note: 'nicht komprimiert: ' + e.message }; } }
         // verify
         ctx.progress({ phase: 'step', label: 'Ergebnis prüfen', state: 'on' });
         const files = [];
@@ -544,15 +625,26 @@ function tools() {
         const p = ctx.projects.active(); if (p && ok) ctx.projects.addArtifact(p.id, { kind: 'build', name: path.basename(files[0].path), path: files[0].path });
         const fmt = (f) => `- ${f.path} (${(f.size / 1024).toFixed(1)} KB) ${f.verified ? '✓' : '✗ ' + (f.problem || '')}${f.kind === 'exe' ? ` [${f.format} ${f.arch}, ${f.subsystem}]` : ''}${f.kind === 'jar' ? ` [${f.classes} Klassen${f.mainClass ? ', Main-Class ' + f.mainClass : ''}${f.plugin ? ', ' + f.plugin : ''}]` : ''}${f.note ? ' – ' + f.note : ''}`;
         return {
-          text: `Build ${ok ? 'erfolgreich' : 'mit Problemen'} (${lang} → ${output_type}, ${((Date.now() - t0) / 1000).toFixed(1)} s):\n${files.map(fmt).join('\n')}${test ? `\nTestlauf: ${test.skipped || `Exit ${test.code}${test.timedOut ? ' (lief bis zum Zeitlimit – bei GUI/Server normal)' : ''}\n${test.output}`}` : ''}`,
+          text: `Build ${ok ? 'erfolgreich' : 'mit Problemen'} (${lang} → ${output_type}, ${((Date.now() - t0) / 1000).toFixed(1)} s):\n${files.map(fmt).join('\n')}${packed ? `\nKomprimierung: ${packed.note}` : ''}${test ? `\nTestlauf: ${test.skipped || `Exit ${test.code}${test.timedOut ? ' (lief bis zum Zeitlimit – bei GUI/Server normal)' : ''}\n${test.output}`}` : ''}`,
           isError: !ok,
           display: { type: 'build', language: lang, output_type, name, files, test, ms: Date.now() - t0 },
         };
       },
     },
     {
-      name: 'create_archive', kind: 'build', permission: 'files', mutating: true,
-      description: 'Komprimiert Dateien/Ordner zu einem ZIP-Archiv (z. B. zum Weitergeben eines Programms). Pfade relativ zum aktiven Projekt.',
+      name: 'compress_exe', kind: 'build', mutating: true,
+      description: 'Verkleinert eine EXE oder DLL wirklich (UPX). Sie läuft danach normal weiter, das Original bleibt als .original erhalten. best = maximal, dauert länger.',
+      schema: z.object({ path: z.string(), best: z.boolean().optional(), output: z.string().optional().describe('andere Zieldatei statt ersetzen') }),
+      async run(inp, ctx) {
+        const dir = projectDir(ctx), file = await ctx.perms.checkPath(inp.path, inp.output ? 'read' : 'write', dir), out = inp.output ? await ctx.perms.checkPath(inp.output, 'write', dir) : null;
+        if (!exists(file)) throw new Error('Datei nicht gefunden: ' + file); const src = inspectArtifact(file); if (!['exe', 'dll', 'elf'].includes(src.kind)) throw new Error('Das ist keine Programmdatei. Für normale Dateien create_archive verwenden.');
+        const r = await upxPack(ctx, file, { best: inp.best, output: out }); ctx.perms.log({ type: 'compress-exe', path: r.path, before: r.before, after: r.after });
+        return { text: `Komprimiert: ${r.path}\n${r.note}\nHinweis: Manche Virenscanner melden gepackte Programme vorsorglich.`, display: { type: 'build', name: path.basename(r.path), files: [{ ...inspectArtifact(r.path), note: r.note }] } };
+      },
+    },
+    {
+      name: 'create_archive', kind: 'build', mutating: true,
+      description: 'Komprimiert Dateien oder Ordner zu einem ZIP-Archiv.',
       schema: z.object({ sources: z.array(z.string()).min(1), output: z.string().describe('Zieldatei, z. B. release/MeinSpiel.zip') }),
       async run(inp, ctx) {
         const dir = projectDir(ctx);
@@ -567,8 +659,8 @@ function tools() {
       },
     },
     {
-      name: 'extract_archive', kind: 'build', permission: 'files', mutating: true,
-      description: 'Entpackt ein Archiv (.zip, .jar; sowie .tar, .tar.gz, .7z über das Windows-tar) in einen Zielordner – mit Schutz gegen Pfade außerhalb des Ziels.',
+      name: 'extract_archive', kind: 'build', mutating: true,
+      description: 'Entpackt ein Archiv (zip, jar, tar, tar.gz, 7z) in einen Ordner.',
       schema: z.object({ archive: z.string(), destination: z.string() }),
       async run(inp, ctx) {
         const dir = projectDir(ctx);
@@ -586,4 +678,4 @@ function tools() {
   ];
 }
 
-module.exports = { tools, inspectArtifact, detectLanguage, findJavaMain, resolveCmd, detectToolchains, INSTALLABLE, RECIPES };
+module.exports = { tools, upxPack, inspectArtifact, detectLanguage, findJavaMain, resolveCmd, detectToolchains, INSTALLABLE, RECIPES };

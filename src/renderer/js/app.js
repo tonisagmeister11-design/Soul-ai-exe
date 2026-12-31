@@ -1,433 +1,160 @@
-// SOUL AI – renderer entry: intro, central chat, workspaces, voice, model switching, panels.
-import { Brain } from './brain.js';
-import { markdown, esc } from './markdown.js';
+// Soul's window: connects the being, the conversation, the side sheets and the voice with the main process.
+import { $, h, esc, num, bytes, base, icon, ask, toast, oops } from './ui.js';
+import { Being } from './being.js';
+import { Chat } from './chat.js';
+import { Sheet, SHEETS, brainCard, accessPicker, voiceBox, progressText } from './sheets.js';
 import { Voice } from './voice.js';
 import { sfx, setSfx } from './sfx.js';
-import { CodeCard, ModelCard, DesignCard, BlueprintCard, PcCard, ResearchCard, BuildCard, TodoCard, PlanCard, SubAgentCard, changesChip, chipFor, setCardApi, h } from './cards.js';
-import { openPanel, openModelMenu, openConfirm } from './panels.js';
+import { sentence, plain, formOf, agentAction } from './steps.js';
+import { planReview } from './pieces.js';
 
-const $ = (s) => document.querySelector(s);
-const S = { settings: null, models: [], active: null, busy: false, conv: null, halted: false, mic: 'off', attachments: [], secrets: {} };
-window.__soulState = S;
+const S = window.soul, body = document.body;
+const WORD = { standby: 'Bereit', thinking: 'Denkt nach', reading: 'Liest', speaking: 'Spricht', working: 'Arbeitet', listening: 'Hört zu', checking: 'Prüft', sleeping: 'Schläft', error: 'Stockt', loading: 'Wacht auf', halted: 'Angehalten', waiting: 'Fragt dich' };
+const IDEAS = ['Öffne Paint und male einen Sonnenuntergang', 'Modelliere ein Raumschiff in 3D', 'Erstelle 5 Agenten für mein Projekt', 'Programmiere ein Spiel und bau eine EXE daraus']; // only filled into the input field
 
-// ------------------------------------------------------------------ helpers
-export function toast(text, kind = '') { const t = h(`<div class="toast ${kind}">${esc(text)}</div>`); $('#toasts').appendChild(t); setTimeout(() => t.remove(), kind === 'err' ? 6000 : 3500); }
-function lightbox(src) { const b = h(`<div class="lightbox"><img></div>`); b.querySelector('img').src = src; b.onclick = () => b.remove(); document.body.appendChild(b); }
-const openLink = (url) => window.soul.openLink(url);
-setCardApi({ toast, lightbox, openLink });
-const modelName = (id) => (S.models.find((m) => m.id === id) || {}).name || id;
-
-// ------------------------------------------------------------------ brain + state
-let brain;
-const STATE_TXT = { standby: ['STANDBY', 'ALLE SYSTEME BEREIT'], listening: ['LISTENING', 'ICH HÖRE ZU'], thinking: ['THINKING', 'CLAUDE VERARBEITET'], speaking: ['SPEAKING', 'ANTWORT'], working: ['WORKING', 'AUFGABE WIRD AUSGEFÜHRT'], error: ['ERROR', 'STÖRUNG ERKANNT'] };
-let uiState = 'standby', errorTimer = null;
-function setState(st) {
-  if (S.halted && st !== 'error') st = 'error';
-  uiState = st;
-  brain && brain.setState(st);
-  const [a, b] = STATE_TXT[st] || STATE_TXT.standby;
-  $('#hudState').textContent = a; $('#hudSub').textContent = S.halted ? 'NOT-AUS AKTIV' : b;
-  $('#hudState').classList.toggle('err', st === 'error');
-  $('#stateText').textContent = a;
-  $('#stateDot').className = 'dot ' + (st === 'error' ? 'err' : st === 'standby' ? 'ok' : 'busy');
-}
-function baseState() { if (S.halted) return 'error'; if (voice && voice.speaking) return 'speaking'; if (S.busy) return 'thinking'; if (S.mic !== 'off') return 'listening'; return 'standby'; }
-function flashError(ms = 3500) { setState('error'); clearTimeout(errorTimer); errorTimer = setTimeout(() => setState(baseState()), ms); }
-
-function updateHud() {
-  const u = (S.conv && S.conv.usage) || {};
-  const prj = S.activeProject;
-  $('#hudLines').innerHTML = [
-    `MODELL&nbsp;&nbsp;<span>${esc(modelName(S.active))}</span>`,
-    `PROJEKT&nbsp;<span>${esc(prj ? prj.name : '–')}</span>`,
-    `TOKENS&nbsp;&nbsp;<span>${((u.input || 0) + (u.cacheRead || 0) + (u.cacheWrite || 0)).toLocaleString('de-DE')} ein · ${(u.output || 0).toLocaleString('de-DE')} aus</span>`,
-    `KOSTEN&nbsp;&nbsp;<span>≈ $${(u.costUsd || 0).toFixed(3)} (Sitzung)</span>`,
-  ].join('<br>');
-  $('#modelName').textContent = modelName(S.active);
-  $('#metaRight').textContent = `${modelName(S.active)} · ≈ $${(u.costUsd || 0).toFixed(3)}`;
-}
-
-// ------------------------------------------------------------------ voice
-let voice;
-function initVoice() {
-  voice = new Voice({
-    getSettings: () => S.settings,
-    onLevel: (v) => { brain && brain.setLevel(v); $('#micMeter').style.width = Math.round(v * 100) + '%'; },
-    onSpeakLevel: (v) => brain && brain.setSpeak(v),
-    onSpeakingChange: (on) => { setState(on ? 'speaking' : baseState()); $('#metaLeft').innerHTML = on ? '<span id="ttsStop">■ Sprachausgabe stoppen</span>' : micLabel(); const b = $('#ttsStop'); if (b) b.onclick = () => voice.stopSpeaking(); },
-    onTranscript: (text) => handleSpoken(text),
-    onPartial: (t) => { if (t) { $('#input').placeholder = '🎙 ' + t.trim(); } },
-    onMicState: (m) => { S.mic = m; renderMic(); if (!S.busy && !voice.speaking) setState(m === 'off' ? 'standby' : 'listening'); },
-    onError: (msg) => { toast(msg, 'err'); },
-  });
-  voice.onWake = () => { sfx.wake(); brain.pulse(0.8); };
-}
-function micLabel() { return S.mic === 'active' ? '<span class="mic-live">Mikrofon aktiv – ich höre zu</span>' : S.mic === 'wake' ? `<span class="mic-live">Wake-Word aktiv („${esc(S.settings.voice.wakeWordPhrase)}“)</span>` : `Not-Aus: ${esc(S.killShortcut || 'Strg+Alt+Q')}`; }
-function renderMic() {
-  const b = $('#micBtn'); b.classList.toggle('on', S.mic === 'active'); b.classList.toggle('wake', S.mic === 'wake');
-  b.title = S.mic === 'off' ? 'Mikrofon einschalten (Strg+Leertaste)' : 'Mikrofon ausschalten';
-  if (!voice.speaking) $('#metaLeft').innerHTML = micLabel();
-  if (S.mic === 'off') $('#input').placeholder = 'Sprich mit SOUL … (Enter senden · Shift+Enter neue Zeile)';
-}
-async function toggleMic() {
-  if (S.halted) return toast('Not-Aus ist aktiv.', 'warn');
-  if (S.mic !== 'off') { sfx.micOff(); await voice.stopMic(); return; }
-  sfx.micOn(); voice.stopSpeaking();
-  await voice.startMic(S.settings.voice.wakeWord ? 'wake' : 'active').catch((e) => toast(e.message, 'err'));
-}
-function handleSpoken(text) {
-  const t = text.trim(); if (!t) return;
-  if (/^(stopp?|halt|abbrechen|ruhe|sei still|beende (diese|die) aufgabe)[.!]?$/i.test(t)) { voice.stopSpeaking(); if (S.busy) window.soul.cancel(); toast('Abgebrochen'); return; }
-  $('#input').value = ''; send(t, true);
-}
-
-// ------------------------------------------------------------------ chat rendering
-const msgsEl = () => $('#messages');
-let turn = null; // { el, body, cards: {}, tools: Map, texts: Map }
-function scrollDown(force) { const m = msgsEl(); if (force || m.scrollHeight - m.scrollTop - m.clientHeight < 240) m.scrollTop = m.scrollHeight; }
-function linkify(root) { root.querySelectorAll('a[data-href]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); openLink(a.dataset.href); }; }); root.querySelectorAll('pre .copy').forEach((b) => { b.onclick = () => { navigator.clipboard.writeText(b.parentElement.querySelector('code').innerText); b.textContent = 'Kopiert ✓'; }; }); }
-
-function addUser(text, atts) {
-  const el = h(`<div class="msg user"><div><div class="bubble"></div>${atts && atts.length ? `<div class="att">📎 ${atts.map((a) => esc(a.name)).join(', ')}</div>` : ''}</div></div>`);
-  el.querySelector('.bubble').textContent = text; msgsEl().appendChild(el); scrollDown(true);
-}
-function addSystem(text, error) { const el = h(`<div class="msg system ${error ? 'error' : ''}"><span class="sys"></span></div>`); el.querySelector('.sys').textContent = text; msgsEl().appendChild(el); scrollDown(); }
-function newAssistant(model) {
-  const el = h(`<div class="msg assistant"><div class="who"><span class="orb"></span>SOUL<span class="mdl"></span></div><div class="body"></div></div>`);
-  el.querySelector('.mdl').textContent = '· ' + modelName(model);
-  msgsEl().appendChild(el);
-  return { el, body: el.querySelector('.body'), cards: {}, tools: new Map(), curText: null, texts: [], thinking: null, model };
-}
-function ensureTurn(model) { if (!turn) turn = newAssistant(model || S.active); else if (model && model !== turn.model) { turn.model = model; turn.el.querySelector('.mdl').textContent = '· ' + modelName(model); } return turn; }
-function append(t, node) { const typing = t.body.querySelector('.typing'); if (typing) typing.remove(); t.body.appendChild(node); t.curText = null; t.thinking = null; scrollDown(); }
-
-const GROUPED = { code: CodeCard, pc: PcCard, todo: TodoCard, build: BuildCard };
-const SINGLE = { '3d': ModelCard, design: DesignCard, blueprint: BlueprintCard, plan: PlanCard, agent: SubAgentCard };
-function cardFor(t, toolId, kind) {
-  if (t.tools.has(toolId)) return t.tools.get(toolId);
-  let card = null;
-  if (GROUPED[kind]) { card = t.cards[kind]; if (!card) { card = new GROUPED[kind](); t.cards[kind] = card; append(t, card.el); } }
-  else if (SINGLE[kind]) { card = new SINGLE[kind](); append(t, card.el); }
-  if (card) t.tools.set(toolId, card);
-  return card;
-}
-
-let renderQueued = new Set();
-function scheduleRender(seg) { renderQueued.add(seg); if (renderQueued.size === 1) requestAnimationFrame(() => { for (const s of renderQueued) { s.el.innerHTML = markdown(s.text); s.el.classList.toggle('caret', !s.done); linkify(s.el); } renderQueued.clear(); scrollDown(); }); }
-
-function onAgent(ev) {
-  switch (ev.type) {
-    case 'turn_start': S.busy = true; setBusyUi(); turn = null; ensureTurn(S.active); turn.body.appendChild(h('<div class="typing"><i></i><i></i><i></i></div>')); setState('thinking'); brain.pulse(0.6); break;
-    case 'assistant_start': ensureTurn(ev.model); turn.iter = ev.msgId; break;
-    case 'assistant_discard': if (turn) { turn.body.querySelectorAll(`[data-msg="${ev.msgId}"]`).forEach((e) => e.remove()); turn.curText = null; } break;
-    case 'state': if (!(voice.speaking && ev.state === 'thinking')) setState(ev.state === 'speaking' && !S.settings.voice.autoSpeak ? 'thinking' : ev.state); if (ev.state === 'working') brain.pulse(0.3); break;
-    case 'thinking': {
-      const t = ensureTurn(); if (!S.settings.claude.showThinking) break;
-      if (!t.thinking) { const d = h(`<details class="thinking" data-msg="${ev.msgId}"><summary>Gedankengang</summary><div class="tbody"></div></details>`); append(t, d); t.thinking = d.querySelector('.tbody'); }
-      t.thinking.textContent += ev.delta; break;
-    }
-    case 'text': {
-      const t = ensureTurn();
-      if (!t.curText) { const el = h(`<div class="text" data-msg="${ev.msgId}"></div>`); append(t, el); t.curText = { el, text: '' }; t.texts.push(t.curText); }
-      t.curText.text += ev.delta; scheduleRender(t.curText);
-      voice.feed(ev.delta);
-      break;
-    }
-    case 'tool_pending': { const t = ensureTurn(); const c = cardFor(t, ev.toolId, ev.kind); if (c && c.pending) c.pending(ev.toolId, ev.name); $('#hudTask').textContent = '▸ ' + ev.name; break; }
-    case 'tool_input': { const c = turn && turn.tools.get(ev.toolId); if (c && c.input) c.input(ev.toolId, ev.preview); break; }
-    case 'tool_start': { const t = ensureTurn(); const c = cardFor(t, ev.toolId, ev.kind); if (c && c.start) c.start(ev.toolId, ev.name, ev.input || {}); $('#hudTask').textContent = '▸ ' + ev.name; break; }
-    case 'tool_progress': { const c = turn && turn.tools.get(ev.toolId); if (c && c.progress) c.progress(ev.toolId, ev); if (ev.message) $('#hudTask').textContent = '▸ ' + ev.message; break; }
-    case 'tool_end': {
-      const t = ensureTurn(); const c = t.tools.get(ev.toolId);
-      if (c) c.end(ev.toolId, ev.name, ev.ok, ev.text, ev.display);
-      else append(t, chipFor(ev.name, ev.ok, ev.text, ev.display));
-      if (!ev.ok) brain.pulse(0.2);
-      $('#hudTask').textContent = '';
-      break;
-    }
-    case 'server_tool': { const t = ensureTurn(); if (!t.cards.research) { t.cards.research = new ResearchCard(); append(t, t.cards.research.el); } t.cards.research.query(ev.id, ev.name, ev.input || {}); linkify(t.cards.research.el); break; }
-    case 'server_result': { if (turn && turn.cards.research) { turn.cards.research.results(ev.id, ev.results); turn.cards.research.el.querySelectorAll('a[data-href]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); openLink(a.dataset.href); }; }); } break; }
-    case 'assistant_end': if (turn) turn.texts.forEach((s) => { s.done = true; s.el.classList.remove('caret'); }); if (ev.stopReason === 'refusal') append(turn, h(`<div class="notice">Claude hat diese Anfrage abgelehnt.${ev.explanation ? ' ' + esc(ev.explanation) : ''}</div>`)); break;
-    case 'changes': { const t = ensureTurn(); append(t, changesChip(ev, (id) => window.soul.revertChanges(id))); break; }
-    case 'usage': if (S.conv) { S.conv.usage = ev.usage; updateHud(); } break;
-    case 'notice': toast(ev.text, ev.level === 'warn' ? 'warn' : ''); break;
-    case 'turn_end': {
-      S.busy = false; setBusyUi();
-      if (turn) { turn.body.querySelector('.typing')?.remove(); turn.texts.forEach((s) => { s.done = true; s.el.classList.remove('caret'); }); if (!turn.body.children.length) turn.el.remove(); }
-      turn = null;
-      voice.flush();
-      if (!ev.ok) { addSystem(ev.error || 'Fehler', !ev.cancelled); if (!ev.cancelled) { flashError(); sfx.error(); if (S.settings.voice.autoSpeak) voice.say(ev.error); } }
-      else { sfx.done(); if (!S.apiOk) { S.apiOk = true; checkSetup(); } }
-      setState(baseState());
-      $('#hudTask').textContent = '';
-      refreshConvTitle();
-      break;
-    }
+class App {
+  async boot() {
+    this.init = await S.init(); this.settings = this.init.settings; this.brain = this.init.brain; this.voiceInfo = this.init.voice; this.conv = this.init.conversation; this.agents = new Map(this.init.agents.map((a) => [a.id, a])); this.atts = []; this.plan = false; this.busy = false; this.forms = []; this.dl = null;
+    this.reduced(); setSfx(this.settings.ui.introSound); await Promise.all([document.fonts.load('800 40px Unbounded'), document.fonts.load('400 15px "Instrument Sans"')]);
+    try { this.being = new Being($('#stage'), { reduced: this.settings.ui.reducedMotion, quality: this.settings.ui.quality, onSatellites: (l) => this.labels(l) }); } catch (e) { console.warn('3D nicht verfügbar', e); this.being = new Proxy({}, { get: (_t, k) => (k === 'playIntro' ? () => ({ done: Promise.resolve(), skip() {} }) : () => {}), set: () => true }); body.classList.add('no3d'); }
+    this.chat = new Chat($('#log'), this); this.sheets = new Sheet(this); this.makeVoice(); this.wire(); S.on((ch, p) => { try { this.event(ch, p); } catch (e) { console.error(ch, e); } });
+    this.show(this.conv); this.refreshBrain(); this.sats(); if (this.init.halted) this.halted(true); await this.intro(); if (!this.settings.ui.setupDone || !this.brain.base) this.setup();
   }
-}
-function setBusyUi() { const b = $('#sendBtn'); b.classList.toggle('stop', S.busy); b.title = S.busy ? 'Aufgabe abbrechen' : 'Senden'; b.innerHTML = S.busy ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20l18-8L3 4l3 8-3 8zm3-8h8"/></svg>'; }
-async function refreshConvTitle() { try { const list = await window.soul.conversations(); const c = list.find((x) => S.conv && x.id === S.conv.id); if (c) { S.conv.title = c.title; $('#convTitle').textContent = c.title; } } catch {} }
+  reduced() { body.classList.toggle('reduced', !!this.settings.ui.reducedMotion); if (this.being) this.being.reduced = this.settings.ui.reducedMotion; }
 
-// render stored transcript
-function renderConversation(conv) {
-  msgsEl().innerHTML = ''; turn = null;
-  S.conv = conv; $('#convTitle').textContent = conv.title;
-  if (!conv.ui.length) return welcome();
-  for (const m of conv.ui) {
-    if (m.role === 'user') addUser(m.text, m.attachments);
-    else if (m.role === 'system') addSystem(m.text, m.error);
-    else if (m.role === 'changes') { const last = msgsEl().lastElementChild; const host = last && last.classList.contains('assistant') ? last.querySelector('.body') : msgsEl(); host.appendChild(changesChip(m, (id) => window.soul.revertChanges(id))); }
-    else if (m.role === 'assistant') {
-      let t = msgsEl().lastElementChild && msgsEl().lastElementChild.__turn;
-      if (!t) { t = newAssistant(m.model); t.el.__turn = t; }
-      t.model = m.model; t.el.querySelector('.mdl').textContent = '· ' + modelName(m.model);
-      for (const seg of m.segments) {
-        if (seg.type === 'text') { const el = h('<div class="text"></div>'); el.innerHTML = markdown(seg.text); linkify(el); append(t, el); }
-        else if (seg.type === 'thinking' && S.settings.claude.showThinking) { const d = h(`<details class="thinking"><summary>Gedankengang</summary><div class="tbody"></div></details>`); d.querySelector('.tbody').textContent = seg.text; append(t, d); }
-        else if (seg.type === 'notice') append(t, h(`<div class="notice">${esc(seg.text)}</div>`));
-        else if (seg.type === 'research') { if (!t.cards.research) { t.cards.research = new ResearchCard(); append(t, t.cards.research.el); } t.cards.research.restore(seg); }
-        else if (seg.type === 'tool') {
-          const kind = seg.kind;
-          if (GROUPED[kind]) { if (!t.cards[kind]) { t.cards[kind] = new GROUPED[kind](); append(t, t.cards[kind].el); } t.cards[kind].restore(seg); }
-          else if (SINGLE[kind]) { const c = new SINGLE[kind](); append(t, c.el); c.restore(seg); }
-          else append(t, chipFor(seg.name, seg.ok, seg.text, seg.display));
-        }
-      }
-    }
-    // user messages break assistant grouping
-    if (m.role !== 'assistant' && m.role !== 'changes' && msgsEl().lastElementChild) msgsEl().lastElementChild.__turn = null;
-  }
-  msgsEl().querySelectorAll('.card.active').forEach((c) => c.classList.remove('active'));
-  linkify(msgsEl());
-  scrollDown(true);
-  updateHud();
-}
-function welcome() {
-  const addr = S.settings.persona.address;
-  const hour = new Date().getHours();
-  const greet = hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Guten Tag' : 'Guten Abend';
-  const el = h(`<div class="welcome"><h3>${esc(greet)}${addr ? ', ' + esc(addr) : ''}.</h3><div>SOUL ist einsatzbereit. Sagen oder schreiben Sie einfach, was Sie benötigen.</div><div class="sugg"></div></div>`);
-  const ex = ['Erstelle ein detailliertes 3D-Modell eines futuristischen Gaming-PCs', 'Programmiere ein vollständiges Browsergame im Neon-Stil', 'Plane mir ein komplettes Minecraft-Plugin-Projekt', 'Recherchiere die neuesten Entwicklungen bei KI-Agenten', 'Entwirf ein Logo für SOUL Industries', 'Welche Claude-Modelle kann ich nutzen?'];
-  for (const x of ex) { const b = h(`<button>${esc(x)}</button>`); b.onclick = () => { $('#input').value = x; send(x); }; el.querySelector('.sugg').appendChild(b); }
-  msgsEl().appendChild(el);
-}
-
-// ------------------------------------------------------------------ sending
-async function send(text, spoken = false) {
-  text = (text ?? $('#input').value).trim();
-  if (!text && !S.attachments.length) return;
-  if (S.busy) return toast('SOUL arbeitet noch – zum Abbrechen ■ drücken.', 'warn');
-  if (!S.secrets.anthropic) { toast('Bitte zuerst den Claude-API-Key eintragen.', 'warn'); openPanel('settings', ctx(), 'claude'); return; }
-  // local commands
-  const mm = /^\/(model|modell)\s+(.+)$/i.exec(text);
-  if (mm) { $('#input').value = ''; return switchModelLocal(mm[2]); }
-  if (/^\/(neu|new)$/i.test(text)) { $('#input').value = ''; return newConversation(); }
-  if (/^\/plan$/i.test(text)) { $('#input').value = ''; togglePlan(); return; }
-  if (/^\/init$/i.test(text)) text = 'Analysiere das aktive Projekt gründlich (Struktur, Build-/Test-/Start-Befehle, Architektur, Konventionen, Abhängigkeiten) und lege eine SOUL.md im Projektordner an bzw. aktualisiere sie, damit du künftig sofort produktiv daran arbeiten kannst.';
-  msgsEl().querySelector('.welcome')?.remove();
-  const atts = S.attachments; S.attachments = []; renderAtts();
-  addUser(text, atts);
-  $('#input').value = ''; autosize();
-  voice.stopSpeaking();
-  sfx.send(); brain.pulse(0.5);
-  try { await window.soul.send(text, atts, { planMode: S.planMode }); }
-  catch (e) { addSystem(e.message, true); flashError(); }
-  void spoken;
-}
-async function switchModelLocal(q) {
-  const r = await window.soul.resolveModel(q).catch(() => ({}));
-  const id = r.id;
-  if (!id) return toast(`Modell „${q}“ nicht erkannt.`, 'warn');
-  await setModel(id);
-}
-async function setModel(id, makeDefault = false) {
-  try {
-    toast('Prüfe Verfügbarkeit von ' + modelName(id) + ' …');
-    const r = await window.soul.setModel(id, { makeDefault });
-    S.active = r.id; updateHud(); brain.pulse(1);
-    addSystem(`Modell aktiv: ${r.name}${r.price ? ` · $${r.price.input}/$${r.price.output} pro 1M Tokens` : ''}`);
-    if (makeDefault) S.settings.claude.defaultModel = id;
-  } catch (e) { toast(e.message, 'err'); }
-}
-async function newConversation() {
-  try { const c = await window.soul.newConversation(); renderConversation(c); updateHud(); } catch (e) { toast(e.message, 'err'); }
-}
-
-function togglePlan() {
-  S.planMode = !S.planMode;
-  $('#planBtn').classList.toggle('on', S.planMode);
-  toast(S.planMode ? 'Planmodus an: SOUL legt erst einen Plan zur Freigabe vor.' : 'Planmodus aus.');
-}
-
-// ------------------------------------------------------------------ attachments
-function renderAtts() { const box = $('#atts'); box.innerHTML = ''; S.attachments.forEach((a, i) => { const e = h(`<span class="a" title="Entfernen">📎 ${esc(a.name)} ✕</span>`); e.onclick = () => { S.attachments.splice(i, 1); renderAtts(); }; box.appendChild(e); }); }
-async function addFiles(files) {
-  for (const f of files) {
-    if (f.size > 20 * 1024 * 1024) { toast(f.name + ' ist zu groß (max. 20 MB)', 'warn'); continue; }
-    const b64 = async () => { const buf = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); };
-    if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) S.attachments.push({ kind: 'image', name: f.name, mediaType: f.type, data: await b64() });
-    else if (f.type === 'application/pdf') S.attachments.push({ kind: 'pdf', name: f.name, data: await b64() });
-    else S.attachments.push({ kind: 'text', name: f.name, text: (await f.text()).slice(0, 400000) });
-  }
-  renderAtts();
-}
-
-// ------------------------------------------------------------------ renderer requests from main (3D build)
-async function onRendererRequest({ reqId, method, data }) {
-  try {
-    if (method === 'model3d:build') {
-      let t = ensureTurn();
-      let card = t.tools.get(data.toolId);
-      if (!card) { card = cardFor(t, data.toolId, '3d'); }
-      setState('working');
-      const res = await card.build(data);
-      window.soul.rendererReply(reqId, res);
-    } else if (method === 'plan:review') {
-      const t = ensureTurn();
-      const card = t.tools.get(data.toolId) || cardFor(t, data.toolId, 'plan');
-      setState('standby');
-      if (S.settings.voice.autoSpeak) voice.say('Der Plan ist bereit. Bitte prüfen und freigeben.');
-      const res = await card.review(data);
-      setState('working');
-      window.soul.rendererReply(reqId, res);
-    } else if (method === 'model3d:files') {
-      const card = turn && turn.tools.get(data.toolId);
-      if (card && card.setFiles) card.setFiles(data.files);
-      window.soul.rendererReply(reqId, { ok: true });
-    } else window.soul.rendererReply(reqId, { error: 'unbekannt: ' + method });
-  } catch (e) { console.error(e); window.soul.rendererReply(reqId, { error: e.message }); }
-}
-
-// ------------------------------------------------------------------ kill switch / compact
-async function kill() {
-  const on = !S.halted;
-  const r = await window.soul.killSwitch(on);
-  applyHalt(r.halted);
-}
-function applyHalt(halted, quiet) {
-  const changed = S.halted !== halted;
-  S.halted = halted; document.body.classList.toggle('halted', halted);
-  $('#killText').textContent = halted ? 'FREIGEBEN' : 'NOT-AUS';
-  $('#killBtn').title = halted ? 'Not-Aus aufheben' : 'NOT-AUS: stoppt sofort alle Aktionen (Strg+Alt+Q)';
-  if (halted) { voice.stopSpeaking(); voice.stopMic(); if (changed && !quiet) { sfx.alert(); toast('NOT-AUS: Alle Aktionen gestoppt. Mikrofon aus, Prozesse beendet.', 'err'); } }
-  else if (changed && !quiet) toast('SOUL ist wieder freigegeben.');
-  setState(baseState());
-}
-
-// ------------------------------------------------------------------ intro
-async function runIntro(init) {
-  const introOn = init.settings.ui.introEnabled;
-  const t0 = performance.now();
-  const bootEl = $('#boot');
-  const timer = setInterval(() => { $('#bootTimer').textContent = `LADEZEIT ${((performance.now() - t0) / 1000).toFixed(2)} s`; }, 50);
-  const rows = [];
-  const unsub = window.soul.on((ch, p) => { if (ch === 'boot-step') { rows.push(p); bootEl.appendChild(h(`<div class="row ${p.ok ? '' : 'fail'}"><span class="st">${p.ok ? '[ OK ]' : '[ !! ]'}</span><span class="lb">${esc(p.label)}</span><span class="dt">${esc(p.detail || '')}</span><span class="ms">${p.ms} ms</span></div>`)); } });
-  const bootP = window.soul.boot().catch((e) => [{ label: 'Start', ok: false, detail: e.message }]);
-  let ctl = null;
-  if (introOn) {
-    if (init.settings.ui.introSound) sfx.boot();
-    ctl = brain.playIntro({ onTitle: () => { $('#introTitle').classList.add('show'); $('#introTag').classList.add('show'); if (init.settings.ui.introSound) sfx.title(); } });
-    const skip = () => ctl.skip();
-    $('#skipHint').onclick = skip;
-    addEventListener('keydown', function k(e) { if (e.key === 'Escape' || e.key === ' ') { skip(); removeEventListener('keydown', k); } });
-    $('#intro').addEventListener('dblclick', skip);
-  } else { const c = brain.playIntro({}); c.skip(); ctl = c; $('#introTitle').classList.add('show'); }
-  const steps = await bootP;
-  await ctl.done;
-  clearInterval(timer); unsub();
-  $('#bootTimer').textContent = `SYSTEMSTART ${((performance.now() - t0) / 1000).toFixed(2)} s`;
-  await new Promise((r) => setTimeout(r, introOn ? 650 : 50));
-  $('#intro').classList.add('fade');
-  setTimeout(() => $('#intro').remove(), 1000);
-  document.body.classList.add('ready');
-  applyChatWidth();
-  return steps;
-}
-
-function applyChatWidth() {
-  const w = Math.max(420, Math.min(innerWidth - 420, S.settings.ui.chatWidth || 640));
-  document.documentElement.style.setProperty('--chat-w', w + 'px');
-  if (brain) brain.setFocusOffset(document.body.classList.contains('compact') ? 0 : (w + 14) / 2);
-}
-
-// ------------------------------------------------------------------ panel context
-function ctx() {
-  return {
-    S, toast, voice, brain, setModel, applyChatWidth, renderConversation, updateHud, setSfx, newConversation,
-    reloadSettings: async () => { const init = await window.soul.init(); Object.assign(S, { settings: init.settings, models: init.models, active: init.activeModel, secrets: init.secrets }); updateHud(); checkSetup(); document.body.classList.toggle('reduced', !!S.settings.ui.reducedMotion); setSfx(S.settings.ui.introSound); },
-  };
-}
-function checkSetup() { $('#setupBanner').classList.toggle('hidden', !!S.secrets.anthropic); $('#apiDot').className = 'dot ' + (S.secrets.anthropic ? (S.apiOk ? 'ok' : 'warn') : 'err'); $('#apiText').textContent = S.secrets.anthropic ? (S.apiOk ? 'CLAUDE ONLINE' : 'CLAUDE ?') : 'KEIN KEY'; }
-
-// ------------------------------------------------------------------ boot
-function autosize() { const i = $('#input'); i.style.height = 'auto'; i.style.height = Math.min(200, i.scrollHeight) + 'px'; }
-
-async function main() {
-  const init = await window.soul.init();
-  Object.assign(S, { settings: init.settings, models: init.models, active: init.activeModel, secrets: init.secrets, conv: init.conversation, halted: init.halted, activeProject: init.activeProject, killShortcut: init.killShortcut });
-  document.body.classList.toggle('reduced', !!S.settings.ui.reducedMotion);
-  setSfx(S.settings.ui.introSound);
-  try { brain = new Brain($('#stage'), { reduced: !!S.settings.ui.reducedMotion }); }
-  catch (e) {
-    console.error('WebGL nicht verfügbar', e);
-    $('#stage').innerHTML = '<div style="position:absolute;inset:0;background:radial-gradient(circle at 35% 50%,rgba(79,243,255,.25),transparent 35%),#02040a"></div>';
-    const noop = () => {}; let introDone;
-    brain = { setState: noop, setLevel: noop, setSpeak: noop, pulse: noop, setFocusOffset: noop, playIntro: ({ onTitle } = {}) => { setTimeout(() => onTitle && onTitle(), 300); introDone = new Promise((r) => setTimeout(r, 1200)); return { skip: noop, done: introDone }; } };
-    setTimeout(() => toast('3D-Grafik (WebGL) ist nicht verfügbar – Grafiktreiber prüfen. Alle anderen Funktionen arbeiten normal.', 'warn'), 4000);
-  }
-  initVoice();
-  window.soul.on((ch, p) => {
-    if (ch === 'agent') onAgent(p);
-    else if (ch === 'rreq') onRendererRequest(p);
-    else if (ch === 'confirm') { sfx.alert(); if (S.settings.voice.autoSpeak && p.critical) voice.say(`${S.settings.persona.address || ''}, ich benötige Ihre Bestätigung: ${p.title}.`); openConfirm(p, (ans) => window.soul.confirmReply(p.id, ans)); }
-    else if (ch === 'stt') voice.handleStt(p);
-    else if (ch === 'model') { S.active = p.id; updateHud(); brain.pulse(1.1); }
-    else if (ch === 'project') { S.activeProject = p; updateHud(); }
-    else if (ch === 'killswitch') applyHalt(p.halted);
-    else if (ch === 'compact') { document.body.classList.toggle('compact', p); applyChatWidth(); setTimeout(() => dispatchEvent(new Event('resize')), 60); }
-  });
-
-  const steps = await runIntro(init);
-  const api = steps.find((s) => s.label === 'Claude-Verbindung');
-  S.apiOk = !!(api && api.ok);
-  if (S.apiOk) { const r = await window.soul.listModels().catch(() => null); if (r) { S.models = r.models; S.active = r.active; } }
-  checkSetup(); applyHalt(S.halted, true); setState(S.halted ? 'error' : 'standby');
-  renderConversation(S.conv); updateHud();
-  renderMic();
-  if (!S.secrets.anthropic) setTimeout(() => openPanel('settings', ctx(), 'claude'), 600);
-  else if (!S.apiOk && api) { toast('Claude-Verbindung: ' + api.detail, 'warn'); flashError(2500); }
-  else if (!S.conv.ui.length && S.settings.voice.autoSpeak && S.settings.ui.introEnabled) {
-    const hour = new Date().getHours(); const g = hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Guten Tag' : 'Guten Abend';
-    voice.say(`${g}${S.settings.persona.address ? ', ' + S.settings.persona.address : ''}. SOUL ist einsatzbereit.`);
+  async intro() {
+    const list = $('#boot'), el = $('#intro'); this.bootLine = (r) => { const li = h(`<li class="${r.ok ? '' : 'bad'}"><b>${esc(r.label)}</b><span>${esc(r.detail)}</span><i>${r.ms > 0 ? num(r.ms) + ' ms' : ''}</i></li>`); list.append(li); };
+    const boot = S.boot().catch(oops); const end = () => { el.classList.add('gone'); body.classList.remove('booting'); setTimeout(() => el.remove(), 800); this.layout(); };
+    if (!this.settings.ui.introEnabled || this.settings.ui.reducedMotion) { this.being.morph('brain', 1.2); await boot; return end(); }
+    sfx.boot(); const run = this.being.playIntro({ onWord: () => sfx.title(), onImplode: () => { list.style.transition = 'opacity .3s'; list.style.opacity = 0; }, onBrain: () => { sfx.success(); end(); } }); const skip = (e) => { if (e.type === 'click' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); run.skip(); } }; $('#skip').onclick = skip; addEventListener('keydown', skip); await run.done; removeEventListener('keydown', skip); await boot;
   }
 
-  // events
-  $('#input').addEventListener('input', autosize);
-  $('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-  $('#sendBtn').onclick = () => (S.busy ? window.soul.cancel() : send());
-  $('#micBtn').onclick = toggleMic;
-  $('#planBtn').onclick = togglePlan;
-  $('#attachBtn').onclick = () => $('#fileInput').click();
-  $('#fileInput').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
-  $('#chat').addEventListener('dragover', (e) => e.preventDefault());
-  $('#chat').addEventListener('drop', (e) => { e.preventDefault(); addFiles([...e.dataTransfer.files]); });
-  $('#input').addEventListener('paste', (e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); addFiles(f); } });
-  $('#killBtn').onclick = kill;
-  $('#newChat').onclick = newConversation;
-  $('#setupBtn').onclick = () => openPanel('settings', ctx(), 'claude');
-  $('#modelChip').onclick = (e) => openModelMenu(e.currentTarget, ctx());
-  $('#compactExit').onclick = () => window.soul.compact(false);
-  document.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => openPanel(b.dataset.open, ctx()); });
-  addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); toggleMic(); }
-    if (e.key === 'Escape') { if (voice.speaking) voice.stopSpeaking(); document.querySelector('.card.expanded .acts button')?.click(); }
-  });
-  // chat resizer
-  let drag = null;
-  $('#resizer').addEventListener('pointerdown', (e) => { drag = { x: e.clientX, w: S.settings.ui.chatWidth || 640 }; e.target.setPointerCapture(e.pointerId); });
-  $('#resizer').addEventListener('pointermove', (e) => { if (!drag) return; S.settings.ui.chatWidth = Math.round(drag.w + (drag.x - e.clientX)); applyChatWidth(); });
-  $('#resizer').addEventListener('pointerup', () => { if (drag) { drag = null; window.soul.updateSettings({ ui: { chatWidth: S.settings.ui.chatWidth } }); } });
-  addEventListener('resize', applyChatWidth);
-}
+  // ---- layout and state
+  layout() {
+    const chatting = !this.chat.empty() || this.busy; body.classList.toggle('chatting', chatting); const w = innerWidth, k = innerHeight; if (body.classList.contains('compact')) return this.being.place(0.5, 0.24, 0.62);
+    if (!chatting) { const room = Math.max(150, k - 361); return this.being.place(0.5 + 32 / w, (46 + room / 2) / k, Math.min(1.1, room / 500, w / k * 0.6)); } const stage = (w > 1080 ? 0.42 : 0.34) * w; this.being.place((64 + stage / 2) / w, 0.42, Math.min(1.12, stage / k * 1.12));
+  }
+  state(s, line) {
+    if (this.haltedNow && s !== 'halted') return; if (this.voice.speaking && s === 'standby') s = 'speaking'; if (this.voice.mic === 'active' && s === 'standby') s = 'listening'; const w = WORD[s] || s; if (this.word !== w) { this.word = w; $('#stateWord').innerHTML = `<span>${esc(w)}</span>`; } if (line !== undefined || s !== this.cur) $('#stateLine').textContent = line || ''; this.cur = s;
+    this.being.setMood({ reading: 'thinking', checking: 'thinking', loading: 'thinking', halted: 'error', waiting: 'listening' }[s] || s); if (s === 'listening' || s === 'waiting') this.form('ring'); else if (s === 'error' || s === 'halted') this.form('broken'); else if (s !== 'working') this.form('brain');
+  }
+  form(f, hold = 0) { // a form stays long enough to be recognised
+    const now = performance.now(); clearTimeout(this.formT); const wait = Math.max(0, (this.formUntil || 0) - now); const go = () => { this.being.morph(f, 1.3); this.formUntil = performance.now() + (hold || (f === 'brain' ? 0 : 2400)); }; if (wait && f !== 'broken') this.formT = setTimeout(go, wait); else if (f === 'brain') this.formT = setTimeout(go, 500); else go();
+  }
+  rest() { if (this.haltedNow) return; if (this.busy) return; const n = [...this.agents.values()].filter((a) => a.status === 'running').length; if (this.dl) return this.state('standby', this.dl); this.state(this.asleep ? 'sleeping' : 'standby', n ? `${n} ${n === 1 ? 'Agent arbeitet' : 'Agenten arbeiten'} im Hintergrund` : ''); }
+  bar(v) { const b = $('#stateBar'); b.classList.toggle('on', v != null); if (v != null) b.firstChild.style.transform = `scaleX(${v})`; }
 
-main().catch((e) => { console.error(e); document.body.innerHTML = `<pre style="color:#ff8ea1;padding:30px">SOUL konnte nicht starten:\n${esc(e.stack || e.message)}</pre>`; });
+  refreshBrain() { S.brain().then((i) => { this.brainInfo = i; this.brain = i.status; this.led(); if (this.chat.empty()) this.hello(); }).catch(() => {}); }
+  led() { $('#brainName').textContent = this.brain.base ? this.brain.name : 'Kein Gehirn geladen'; const l = $('#brainBtn .led'); l.className = 'led ' + (this.loading ? 'load' : this.brain.base ? 'ok' : 'err'); }
+
+  hello() {
+    this.chat.reset(); const p = this.settings.persona, t = new Date().getHours(), g = t < 5 ? 'Gute Nacht' : t < 11 ? 'Guten Morgen' : t < 18 ? 'Guten Tag' : 'Guten Abend'; const el = h(`<div class="hello"><h1>${esc(g)}${p.address ? ', ' + esc(p.address) : ''}.</h1><div class="ideas"></div></div>`); const box = el.lastChild;
+    if (!this.brain.base) { box.className = ''; box.style.maxWidth = '460px'; box.style.margin = '0 auto'; const d = this.dlP; box.append(h(`<div><div class="bar"><i style="transform:scaleX(${d && d.total ? d.done / d.total : 0})"></i></div><div>${d ? esc(progressText(d)) : 'Soul braucht noch ein Gehirn, das auf diesem PC läuft.'}</div></div>`)); if (!d) { const b = h('<button class="btn go" style="margin-top:14px">Gehirn auswählen</button>'); b.onclick = () => this.setup(); box.append(b); } }
+    else for (const i of IDEAS) { const b = h(`<button>${esc(i)}</button>`); b.onclick = () => { const x = $('#input'); x.value = i; this.grow(); x.focus(); }; box.append(b); }
+    this.chat.add(el); this.layout();
+  }
+  show(c) { this.conv = c; this.voice && this.voice.hush(); this.ctxTokens = c.contextTokens; if (c.ui && c.ui.length) { this.chat.load(c.ui); this.layout(); } else this.hello(); this.stats(); this.rest(); }
+  async newChat() { try { this.show(await S.newConversation()); this.sheet(null); $('#input').focus(); } catch (e) { oops(e); } }
+  sheet(id, focus) { this.sheets.open(id, focus); if (id) this.being.place(id && innerWidth > 1500 ? 0.3 : 0.21, 0.42, 0.7); else this.layout(); }
+  async set(patch) { this.settings = await S.updateSettings(patch); this.reduced(); setSfx(this.settings.ui.introSound); return this.settings; }
+  stats() { const e = this.usage || {}, max = this.ctxMax; $('#hint').textContent = [this.plan ? 'Planmodus: erst der Plan, dann die Arbeit' : '', e.speed ? `${num(e.speed, e.speed < 10 ? 1 : 0)} Tokens/s` : '', max && this.ctxTokens ? `Gespräch zu ${num(Math.min(100, this.ctxTokens / max * 100))} % voll` : ''].filter(Boolean).join('   '); }
+
+  // ---- agents around the being
+  sats() { const l = [...this.agents.values()].filter((a) => ['running', 'waiting', 'scheduled'].includes(a.status)).slice(0, 12); this.being.setSatellites(l.map((a) => ({ id: a.id, name: a.name, color: a.color, busy: a.status === 'running' }))); const n = l.filter((a) => a.status === 'running').length, b = $('#rail [data-id="agents"]'); if (b) { const o = b.querySelector('.n'); if (o) o.remove(); if (n) b.append(h(`<span class="n">${n}</span>`)); } }
+  labels(l) { const box = $('#satlabels'); this.lab = this.lab || new Map(); const seen = new Set(); for (const s of l) { const a = this.agents.get(s.id); if (!a) continue; seen.add(s.id); let e = this.lab.get(s.id); if (!e) { e = h('<div><span></span><small></small></div>'); box.append(e); this.lab.set(s.id, e); } const t = a.name, d = a.status === 'running' ? agentAction(a.action) || 'arbeitet' : ''; if (e.t !== t + d) { e.t = t + d; e.firstChild.textContent = t; e.lastChild.textContent = d; e.style.color = a.color; } e.style.transform = `translate(${Math.min(innerWidth - 200, s.x + 13).toFixed(1)}px,${(s.y - 9).toFixed(1)}px)`; e.style.opacity = s.k * (s.front ? 1 : 0.42); } for (const [id, e] of this.lab) if (!seen.has(id)) { e.remove(); this.lab.delete(id); } }
+
+  // ---- everything the main process reports
+  event(ch, p) {
+    this.sheets.event(ch, p); const c = this.chat;
+    if (ch === 'agent') return this.agent(p);
+    if (ch === 'boot-step') return this.bootLine && this.bootLine(p);
+    if (ch === 'agents') { if (p.removed) this.agents.delete(p.removed); else { const o = this.agents.get(p.agent.id); this.agents.set(p.agent.id, p.agent); if (o && o.action !== p.agent.action) this.being.spark(p.agent.id); if (o && o.status === 'running' && p.agent.status === 'done') { sfx.done(); toast(`${p.agent.name} ist fertig.`); } document.querySelectorAll(`.mate[data-agent="${p.agent.id}"]`).forEach((m) => { m.classList.toggle('busy', p.agent.status === 'running'); m.lastElementChild.textContent = p.agent.status === 'running' ? agentAction(p.agent.action) || 'arbeitet' : p.agent.status === 'done' ? 'fertig' : p.agent.role; }); } this.sats(); if (!this.busy) this.rest(); return; }
+    if (ch === 'agent-display') { if (['preview', 'model3d', 'design'].includes(p.display.type)) { const t = c.turn; if (!t) c.begin(); c.result(p.display, { by: p.name }); if (!t) c.finish(); this.layout(); } return; }
+    if (ch === 'brain-state') return this.brainState(p);
+    if (ch === 'brain-download') { if (p.phase === 'installed') { this.dl = this.dlP = null; toast('Das Gehirn ist da und bleibt auf diesem PC.'); sfx.success(); this.refreshBrain(); } else if (p.phase === 'paused' || p.phase === 'error') { this.dl = this.dlP = null; if (p.phase === 'error') toast('Download: ' + p.error, 'err'); this.refreshBrain(); } else { this.dlP = p; this.dl = `Gehirn lädt: ${progressText(p)}`; if (!this.busy) { $('#stateLine').textContent = this.dl; this.bar(p.total ? p.done / p.total : 0); } const b = $('.hello .bar'); if (b) { b.firstChild.style.transform = `scaleX(${p.total ? p.done / p.total : 0})`; b.nextElementSibling.textContent = progressText(p); } } if (!this.dl) this.bar(null); if (this.setupProgress) this.setupProgress(p); return; }
+    if (ch === 'voice-download') { this.voiceInfo.progress = p; if (p.phase === 'installed') { S.voiceStatus().then((v) => { this.voiceInfo = v; toast('Die Stimme ist bereit.'); if (this.onVoiceDone) this.onVoiceDone(); }); } else if (this.onVoiceProgress) this.onVoiceProgress(p); return; }
+    if (ch === 'confirm') return this.confirm(p);
+    if (ch === 'rreq') { if (p.method === 'plan:review') { this.state('waiting', 'Der Plan wartet auf deine Freigabe'); sfx.alert(); const el = planReview(p.data, (r) => { S.rendererReply(p.reqId, r); this.state('thinking'); }); (c.turn || c.begin()).el.append(el); c.down(true); this.planEl = el; } else S.rendererReply(p.reqId, null); return; }
+    if (ch === 'killswitch') return this.halted(p.halted);
+    if (ch === 'compact') { body.classList.toggle('compact', p); this.layout(); return; }
+    if (ch === 'stt') return this.voice.windowsEvent(p);
+  }
+  brainState(p) {
+    if (p.state === 'loading' || p.state === 'retry') { this.loading = true; this.asleep = false; if (!this.busy) this.state('loading', `${p.name} wird in den Speicher geladen`); else $('#stateLine').textContent = `${p.name} wird in den Speicher geladen`; }
+    else { const was = this.loading; this.loading = false; if (p.state === 'ready') { this.ctxMax = p.ctx; } if (p.state === 'sleeping') this.asleep = true; if (p.state === 'warm') this.asleep = false; if (p.state === 'error') toast(p.error, 'err'); if (p.state === 'crashed') toast('Das Gehirn wurde neu gestartet.', 'warn'); if (p.state === 'selected') this.brain = { ...this.brain, ...p }; if (was || ['sleeping', 'stopped', 'selected'].includes(p.state)) this.rest(); if (p.state !== 'warm') S.brain().then((i) => { this.brainInfo = i; this.brain = i.status; this.led(); }).catch(() => {}); }
+    this.led();
+  }
+  agent(e) {
+    const c = this.chat; switch (e.type) {
+      case 'turn_start': this.setBusy(true); if (e.auto) { c.finish(); } this.layout(); this.state('thinking'); break;
+      case 'assistant_start': if (!c.turn) c.begin(e.modelName); if (!c.turn.work && !c.turn.text) c.dots(true); this.being.pulse(); break;
+      case 'prompt_progress': { const l = Math.max(0, e.total - (e.cached || 0)), d = Math.max(0, e.done - (e.cached || 0)); if (l > 400) { this.state('reading', `${num(d)} von ${num(l)} Tokens`); this.bar(l ? d / l : 0); } break; }
+      case 'thinking': this.bar(null); if (this.cur !== 'thinking') this.state('thinking'); c.thinking(e.delta); if (Math.random() < 0.05) this.being.pulse(); break;
+      case 'text': this.bar(null); if (this.cur !== 'speaking') this.state('speaking'); c.text(e.delta); this.voice.feed(e.delta); if (Math.random() < 0.06) this.being.pulse(); break;
+      case 'tool_pending': this.bar(null); this.voice.flush(); c.pending(e.toolId, e.name); this.work(e.name, {}); break;
+      case 'tool_input': { const o = c.input(e.toolId, e.name, e.preview); if (o.buf) $('#stateLine').textContent = `${plain(sentence(e.name, o.input))}, ${num(o.buf.split('\n').length)} Zeilen`; if (Math.random() < 0.04) this.being.pulse(); break; }
+      case 'tool_start': { const o = c.start(e.toolId, e.name, e.input); this.work(e.name, o.input); this.being.pulse([0, 0, 0]); break; }
+      case 'tool_progress': c.progress(e.toolId, e); if (e.message) $('#stateLine').textContent = e.message; break;
+      case 'tool_end': c.end(e.toolId, e); this.being.pulse(); if (e.ok && ['model3d', 'design'].includes(e.display && e.display.type)) sfx.done(); if (e.ok && e.display && e.display.type === 'build') { sfx.success(); this.being.burst(); } if (e.display && e.display.type === 'project') this.init.activeProject = e.display.project; break;
+      case 'assistant_end': c.endText(); this.voice.flush(); if (e.stopReason === 'tool_calls') c.dots(true); break;
+      case 'assistant_discard': c.discard(); this.voice.hush(); break;
+      case 'state': if (e.state === 'checking') this.state('checking', 'Schaut nach, ob wirklich alles erledigt ist'); else if (e.state === 'thinking') { if (this.cur !== 'reading') this.state('thinking'); } break;
+      case 'notice': if (e.level === 'warn' || e.level === 'error') toast(e.text, e.level === 'error' ? 'err' : 'warn'); else $('#stateLine').textContent = e.text; break;
+      case 'usage': this.usage = e; if (e.contextTokens) this.ctxTokens = e.contextTokens; if (e.ctx) this.ctxMax = e.ctx; this.stats(); break;
+      case 'changes': this.late = e; break;
+      case 'turn_end': this.bar(null); this.voice.flush(); c.finish(); if (this.late) { c.changes(this.late); this.late = null; } if (this.planEl) { this.planEl.remove(); this.planEl = null; } this.setBusy(false); if (!e.ok) { this.voice.hush(); c.sys(e.error, !e.cancelled); if (!e.cancelled) { sfx.error(); this.state('error', e.error); setTimeout(() => this.rest(), 4200); } else this.rest(); if (e.code === 'NO_BRAIN') this.setup(); } else { sfx.done(); this.rest(); } break;
+    }
+  }
+  work(name, input) { this.state('working', plain(sentence(name, input))); const f = formOf(name); if (f) this.form(f); else this.form('brain'); }
+  setBusy(b) { this.busy = b; body.classList.toggle('busy', b); $('#sendBtn').title = b ? 'Abbrechen (Esc)' : 'Senden'; }
+  halted(on) { this.haltedNow = on; body.classList.toggle('halted', on); $('#killText').textContent = on ? 'Wieder freigeben' : 'Not-Aus'; if (on) { $('#ask').replaceChildren(); this.voice.hush(); this.voice.stop(); this.state('halted', 'Alles ist gestoppt. Soul tut nichts, bis du es freigibst.'); } else { this.cur = null; this.rest(); } }
+
+  async confirm(r) {
+    const before = [this.cur, $('#stateLine').textContent]; this.state('waiting', r.title); sfx.alert(); let keep = null; if (r.allowRemember) { keep = h('<label class="row" style="border:0;padding:4px 0"><span>In dieser Sitzung nicht mehr fragen</span></label>'); const i = h('<input type="checkbox" class="switch">'); keep.append(i); }
+    const v = await ask({ title: r.title, text: [r.actor ? `Der Agent „${r.actor}“ fragt.` : '', r.critical ? 'Das ist ein größerer Eingriff, bitte kurz prüfen.' : ''].filter(Boolean).join(' '), detail: r.detail, extra: keep, critical: r.critical, buttons: [{ label: 'Nicht erlauben', value: false }, { label: 'Erlauben', cls: 'go', value: () => (keep && keep.querySelector('input').checked ? 'remember' : true) }] }); S.confirmReply(r.id, v || false); if (this.busy) this.state(before[0] || 'thinking', before[1]); else this.rest();
+  }
+
+  // ---- voice
+  makeVoice() {
+    this.voice = new Voice({
+      settings: () => this.settings, hasLocal: () => !!this.voiceInfo.installed, onError: (t) => toast(t, 'err'), onSpeaking: (on) => { if (!this.busy) on ? this.state('speaking', '') : this.rest(); }, onSpeakLevel: (l) => { this.being.speak = l; },
+      onLevel: (l) => { this.being.level = l; $('#meter').style.transform = `scaleX(${l})`; }, onPartial: (t) => { $('#input').placeholder = t || 'Sag oder schreib, was du brauchst'; }, onWake: () => { sfx.wake(); this.being.burst(); }, onText: (t) => this.send(t),
+      onMic: (m) => { $('#micBtn').classList.toggle('on', m !== 'off'); $('#micBtn').title = m === 'off' ? 'Mikrofon (Strg+Leertaste)' : m === 'wake' ? `Wartet auf „${this.settings.voice.wakeWordPhrase}“. Klicken zum Ausschalten` : 'Hört zu. Klicken zum Ausschalten'; body.classList.toggle('listening', m === 'active'); m === 'off' ? sfx.micOff() : sfx.micOn(); this.rest(); },
+    });
+  }
+  mic() { if (this.voice.mic !== 'off') return this.voice.stop(); this.voice.hush(); if (this.haltedNow) return toast('Not-Aus ist aktiv.', 'warn'); this.voice.start(this.settings.voice.wakeWord ? 'wake' : 'active').catch(oops); }
+  async install(id) { this.dlP = { done: 0, total: 1 }; this.dl = 'Gehirn lädt'; try { await S.installBrain(id); } catch (e) { if (!/abort|angehalten|abgebrochen/i.test(e.message)) oops(e); } this.refreshBrain(); }
+  async installVoice() { this.voiceInfo = { ...this.voiceInfo, downloading: true }; try { this.voiceInfo = await S.installVoice(); } catch (e) { this.voiceInfo = await S.voiceStatus(); if (!/abort/i.test(e.message)) oops(e); } if (this.onVoiceDone) this.onVoiceDone(); }
+
+  // ---- first start
+  async setup() {
+    if (this.setupOpen) return; this.setupOpen = true; const info = await S.brain(true); this.brainInfo = info; const hw = info.hw, g = hw.gpus && (hw.gpus.find((x) => !x.integrated) || hw.gpus[0]);
+    const el = h(`<div class="dialog" style="width:min(720px,calc(100vw - 40px))"><h2>Soul läuft ganz auf deinem PC</h2><p>Kein Konto, kein API-Key, keine Kosten. Dafür lädt Soul einmal sein Gehirn herunter. Gefunden: ${num(hw.ramGB)} GB Arbeitsspeicher${g ? ', ' + esc(g.name) : ''}.</p><div class="brains"></div><h3 style="margin:24px 0 10px">Was darf Soul auf diesem PC?</h3><div class="acc"></div><h3 style="margin:24px 0 10px">Stimme</h3><div class="voi"></div><h3 style="margin:24px 0 10px">Wie soll Soul dich nennen?</h3><div style="display:grid;grid-template-columns:1fr 130px;gap:10px"><input type="text" class="nam"><select class="frm"><option value="1">Sie</option><option value="">du</option></select></div><div class="a"><button class="btn go">Fertig</button></div></div>`);
+    const box = $('.brains', el); let all = false; const draw = (i) => { box.innerHTML = ''; const list = i.bases.filter((b) => all || b.id === i.recommended || b.installed || (i.download && i.download.id === b.id)); this.cards = {}; for (const b of list) { const c = brainCard(b, i, { act: async (f) => { await f(); redraw(); }, pick: (x) => { this.install(x.id); setTimeout(redraw, 300); } }); this.cards[b.id] = c; box.append(c); } if (!all) { const m = h('<button class="btn sm">Andere Größen zeigen</button>'); m.onclick = () => { all = true; draw(i); }; box.append(m); } }; const redraw = async () => { if (el.isConnected) draw(await S.brain()); };
+    this.setupProgress = (p) => { if (!el.isConnected) return; const c = this.cards[p.id]; if (['installed', 'paused', 'error'].includes(p.phase)) redraw(); else if (c && c.prog) c.prog.set(p); }; draw(info); $('.acc', el).append(accessPicker(this)); $('.voi', el).append(voiceBox(this)); $('.nam', el).value = this.settings.persona.address; $('.frm', el).value = this.settings.persona.formal ? '1' : '';
+    const wrap = h('<div></div>'); wrap.append(el); $('#ask').append(wrap); $('.a:last-child .btn.go', el).onclick = async () => { await this.set({ persona: { address: $('.nam', el).value.trim(), formal: !!$('.frm', el).value }, ui: { setupDone: true } }); wrap.remove(); this.setupOpen = false; this.setupProgress = null; if (this.chat.empty()) this.hello(); };
+  }
+
+  // ---- input
+  grow() { const i = $('#input'); i.style.height = 'auto'; i.style.height = Math.min(210, i.scrollHeight) + 'px'; }
+  async attach(files) {
+    for (const f of files) try {
+      if (/^image\/(png|jpe?g|webp|gif|bmp)$/.test(f.type)) { const b = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); const d = c.toDataURL('image/jpeg', 0.9); this.atts.push({ kind: 'image', name: f.name || 'Bild', mediaType: 'image/jpeg', data: d.split(',')[1], url: d }); }
+      else { const r = await S.extractFile(f); if (!r.text.trim()) throw new Error(`${f.name}: kein lesbarer Text gefunden.`); if (r.text.length > 240000) toast(`${f.name} ist sehr lang. Ich nehme den Anfang mit. Für ganze Bücher ist „Wissen“ besser.`, 'warn'); this.atts.push({ kind: 'text', name: r.name, text: r.text.slice(0, 240000) }); }
+    } catch (e) { oops(e); } this.drawAtts();
+  }
+  drawAtts() { const b = $('#atts'); b.innerHTML = ''; this.atts.forEach((a, i) => { const e = h(`<button class="att" title="Entfernen">${a.url ? `<img src="${a.url}" alt="">` : icon('file')}<span>${esc(a.name)}</span></button>`); e.onclick = () => { this.atts.splice(i, 1); this.drawAtts(); }; b.append(e); }); }
+  setPlan(on) { this.plan = on; $('#planBtn').classList.toggle('on', on); this.stats(); }
+  async send(text) {
+    text = (text ?? $('#input').value).trim(); if (!text && !this.atts.length) return; if (this.busy) { toast('Soul arbeitet noch. Mit Esc abbrechen.'); return; } if (this.haltedNow) return toast('Not-Aus ist aktiv. Erst oben rechts wieder freigeben.', 'warn');
+    if (/^\/(neu|new)$/i.test(text)) { $('#input').value = ''; this.grow(); return this.newChat(); } let plan = this.plan; const m = /^\/plan\s+([\s\S]+)/i.exec(text); if (m) { plan = true; text = m[1]; } if (/^\/init$/i.test(text)) text = 'Sieh dir das offene Projekt gründlich an und schreibe eine SOUL.md mit Aufbau, Befehlen und wichtigen Regeln, damit du später sofort weiterarbeiten kannst.';
+    const atts = this.atts; this.atts = []; this.drawAtts(); $('#input').value = ''; this.grow(); this.voice.hush(); if ($('.hello')) this.chat.reset(); this.chat.finish(); this.chat.user(text, atts); this.setBusy(true); this.layout(); this.state('thinking'); this.chat.begin(this.brain.name); this.chat.dots(true); sfx.send(); this.being.burst(); if (this.sheets.cur && innerWidth < 1180) this.sheet(null);
+    try { await S.send(text, atts.map(({ url, ...a }) => a), { planMode: plan }); if (plan) this.setPlan(false); } catch (e) { this.chat.finish(); this.setBusy(false); this.chat.sys(e.message, true); this.rest(); }
+  }
+  wire() {
+    const i = $('#input'); i.oninput = () => this.grow(); i.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); this.send(); } }; $('#sendBtn').onclick = () => (this.busy ? S.cancel() : this.send()); $('#micBtn').onclick = () => this.mic(); $('#planBtn').onclick = () => this.setPlan(!this.plan); $('#attachBtn').onclick = () => $('#fileInput').click(); $('#fileInput').onchange = (e) => { this.attach([...e.target.files]); e.target.value = ''; }; $('#brainBtn').onclick = () => this.sheet(this.sheets.cur === 'brain' ? null : 'brain'); $('#killBtn').onclick = () => S.killSwitch(!this.haltedNow).catch(oops);
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#ask').children.length) return; if (this.voice.speaking) this.voice.hush(); if (this.busy) S.cancel(); else if (this.sheets.cur) this.sheet(null); } if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); this.mic(); } if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); this.newChat(); } if (e.ctrlKey && /^[1-9]$/.test(e.key)) { const s = SHEETS[+e.key - 1]; if (s) this.sheet(this.sheets.cur === s[0] ? null : s[0]); } });
+    addEventListener('resize', () => (this.sheets.cur ? this.sheet(this.sheets.cur) : this.layout())); addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) this.attach([...e.dataTransfer.files]); }); addEventListener('paste', (e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); this.attach(f); } });
+  }
+}
+const app = window.app = new App(); app.boot().catch((e) => { console.error(e); body.classList.remove('booting'); $('#intro').remove(); oops(e); });

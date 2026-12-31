@@ -6,7 +6,8 @@ const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
 const { z } = require('zod/v4');
-const { isCriticalCommand, isInside } = require('../permissions');
+const vm = require('vm');
+const { isInside } = require('../permissions');
 const { unifiedDiff, diffText } = require('../diff');
 
 const MAX_READ = 200 * 1024;
@@ -36,12 +37,38 @@ async function snapshot(ctx, abs) {
   } catch { return null; }
 }
 
-/** Record a file's state before SOUL changes it (backup for "undo this task"). */
+/** Record a file's state before Soul changes it (backup for "undo this task"). */
 async function trackBefore(ctx, abs) {
   let existed = false, backup = null;
   try { const st = await fsp.stat(abs); existed = true; if (st.isFile()) backup = await snapshot(ctx, abs); else existed = 'dir'; } catch {}
   if (ctx.recordChange) ctx.recordChange({ path: abs, existed, backup });
   return { existed, backup };
+}
+
+/** Immediate feedback for the model: does the file at least parse? Returns a short error text or ''. */
+function syntaxProblem(file, text) {
+  const ext = path.extname(file).toLowerCase();
+  const js = (code, name) => { try { new vm.Script(code, { filename: name }); return ''; } catch (e) { if (/import|export|await is only|Cannot use/.test(e.message)) return ''; const line = (/:(\d+)\n/.exec(e.stack || '') || [])[1]; return `${e.message}${line ? ' in Zeile ' + line : ''}`; } };
+  if (ext === '.json') { try { JSON.parse(text); return ''; } catch (e) { return e.message; } }
+  if (ext === '.js' && !/^\s*(import|export)\s/m.test(text)) return js(text, path.basename(file));
+  if (ext === '.html' || ext === '.htm') {
+    const re = /<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/gi; let m;
+    while ((m = re.exec(text))) { if (/type\s*=\s*["']?(module|application|importmap|text\/(?!javascript))/i.test(m[1]) || /^\s*(import|export)\s/m.test(m[2])) continue; const before = text.slice(0, m.index + m[0].indexOf('>') + 1).split('\n').length - 1; const e = js('\n'.repeat(before) + m[2], path.basename(file)); if (e) return e; }
+    if (/<script/i.test(text) && (text.match(/<script/gi) || []).length !== (text.match(/<\/script>/gi) || []).length) return 'ein <script> ist nicht geschlossen, die Datei ist vermutlich unvollständig';
+  }
+  return '';
+}
+const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return e ? `\nAchtung, Syntaxfehler: ${e}. Bitte gleich beheben.` : ''; };
+
+/** Find old_text even when only indentation or line endings differ. Returns [start, end] or null. */
+function looseFind(src, old) {
+  const norm = (l) => l.trim().replace(/\s+/g, ' '); const want = old.replace(/\r/g, '').split('\n').map(norm);
+  while (want.length && !want[0]) want.shift(); while (want.length && !want[want.length - 1]) want.pop();
+  if (!want.length || want.join('').length < 8) return null;
+  const lines = src.split('\n'); const hits = [];
+  for (let i = 0; i + want.length <= lines.length; i++) { let ok = true; for (let k = 0; k < want.length && ok; k++) ok = norm(lines[i + k]) === want[k]; if (ok) hits.push(i); }
+  if (hits.length !== 1) return null;
+  const start = lines.slice(0, hits[0]).join('\n').length + (hits[0] ? 1 : 0); return [start, start + lines.slice(hits[0], hits[0] + want.length).join('\n').length];
 }
 
 function trimOutput(s, max = 30000) {
@@ -93,11 +120,11 @@ function stopAllProcesses() { for (const [n, p] of processes) { killTree(p.child
 function tools() {
   return [
     {
-      name: 'project_open', kind: 'code', permission: 'files',
-      description: 'Öffnet oder erstellt ein Projekt im SOUL-Arbeitsordner (oder einen bestehenden Ordner) und macht es zum aktiven Projekt. Alle relativen Pfade anderer Tools beziehen sich auf das aktive Projekt. Immer zuerst aufrufen, bevor ein neues Softwareprojekt, Spiel, Website oder Minecraft-Projekt angelegt wird.',
+      name: 'project_open', kind: 'code',
+      description: 'Erstellt oder öffnet ein Projekt im Arbeitsordner (oder einen bestehenden Ordner mit existing_path). Danach gelten relative Pfade für dieses Projekt. Zuerst aufrufen, bevor du ein Programm, Spiel oder eine Website anlegst.',
       schema: z.object({
         name: z.string().describe('Projektname, z. B. "Neon Racer"'),
-        type: z.enum(['website', 'browsergame', 'desktop-app', 'python', 'java', 'minecraft', 'node', '3d', 'design', 'research', 'general']).optional(),
+        type: z.string().optional().describe('kurz, z. B. spiel, website, python, godot'),
         existing_path: z.string().optional().describe('Absoluter Pfad eines bestehenden Projektordners (optional)'),
         notes: z.string().optional().describe('Kurzbeschreibung / Ziel des Projekts'),
       }),
@@ -117,22 +144,22 @@ function tools() {
         const listing = await listTree(dir, 2, 80);
         let instr = ''; try { instr = (await fsp.readFile(path.join(dir, 'SOUL.md'), 'utf8')).slice(0, 8000); } catch {}
         let git = ''; if (fs.existsSync(path.join(dir, '.git'))) git = '\nGit-Repository: ja';
-        return { text: `Aktives Projekt: ${p.name}\nPfad: ${dir}\nTyp: ${p.type}${git}\nInhalt:\n${listing.text || '(leer)'}${instr ? '\n\nProjektanweisungen (SOUL.md):\n' + instr : '\n\n(Keine SOUL.md – bei größeren Projekten kannst du eine mit Befehlen, Architektur und Konventionen anlegen.)'}`, display: { type: 'project', project: p, tree: listing.items } };
+        return { text: `Aktives Projekt: ${p.name}\nPfad: ${dir}\nTyp: ${p.type}${git}\nInhalt:\n${listing.text || '(leer)'}${instr ? '\n\nProjektanweisungen (SOUL.md):\n' + instr : ''}`, display: { type: 'project', project: p, tree: listing.items } };
       },
     },
     {
-      name: 'list_files', kind: 'code', permission: 'files',
-      description: 'Listet Dateien und Ordner (rekursiv, ignoriert node_modules/.git usw.). Pfad relativ zum aktiven Projekt oder absolut.',
+      name: 'list_files', kind: 'code',
+      description: 'Listet Dateien und Ordner. Pfad relativ zum Projekt oder absolut (jeder Ordner des PCs).',
       schema: z.object({ path: z.string().optional(), depth: z.number().int().min(1).max(6).optional() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path || '.', 'read', projectDir(ctx));
-        const r = await listTree(abs, inp.depth || 3, 400);
+        const r = await listTree(abs, inp.depth || (isInside(abs, projectDir(ctx)) ? 3 : 1), 300);
         return { text: `${abs}\n${r.text || '(leer)'}`, display: { type: 'tree', root: abs, items: r.items } };
       },
     },
     {
-      name: 'read_file', kind: 'code', permission: 'files',
-      description: 'Liest eine Datei mit Zeilennummern (optional Zeilenbereich). Bilder (png/jpg/gif/webp) werden als Bild zurückgegeben. Vor jeder Bearbeitung die betroffene Stelle lesen. Pfad relativ zum aktiven Projekt oder absolut.',
+      name: 'read_file', kind: 'code',
+      description: 'Liest eine Textdatei mit Zeilennummern (auch PDF und Word), Bilder siehst du als Bild. Für lange Dateien start_line und end_line nutzen.',
       schema: z.object({ path: z.string(), start_line: z.number().int().min(1).optional(), end_line: z.number().int().min(1).optional() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'read', projectDir(ctx));
@@ -140,11 +167,14 @@ function tools() {
         if (st.size > 20 * 1024 * 1024) throw new Error('Datei zu groß (' + st.size + ' Bytes)');
         const imgType = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }[path.extname(abs).toLowerCase()];
         if (imgType) {
-          if (st.size > 5 * 1024 * 1024) throw new Error('Bild zu groß für die Analyse (max. 5 MB)');
-          const b64 = (await fsp.readFile(abs)).toString('base64');
-          return { content: [{ type: 'image', source: { type: 'base64', media_type: imgType, data: b64 } }, { type: 'text', text: `Bild ${abs} (${st.size} B)` }], text: 'Bild gelesen: ' + abs, display: { type: 'file-read', path: abs, lines: 0 } };
+          const { withImage } = require('./index'); let buf = await fsp.readFile(abs), mime = imgType;
+          try { const { nativeImage } = require('electron'); let img = nativeImage.createFromBuffer(buf); if (!img.isEmpty()) { const { width, height } = img.getSize(); if (Math.max(width, height) > 1280) img = img.resize(width >= height ? { width: 1280 } : { height: 1280 }); buf = img.toJPEG(85); mime = 'image/jpeg'; } } catch {}
+          if (buf.length > 5 * 1024 * 1024) throw new Error('Bild zu groß für die Analyse (max. 5 MB)');
+          const b64 = buf.toString('base64');
+          return { content: withImage(b64, `Bild ${abs}`, mime), text: 'Bild gelesen: ' + abs, display: { type: 'image', title: path.basename(abs), path: abs, dataUrl: `data:${mime};base64,${b64}` } };
         }
-        let text = await fsp.readFile(abs, 'utf8');
+        const doc = await require('../documents').extractText(abs);
+        let text = doc !== null ? doc : await fsp.readFile(abs, 'utf8');
         const lines = text.split('\n');
         const s = (inp.start_line || 1) - 1, e = inp.end_line || lines.length;
         text = lines.slice(s, e).map((l, i) => String(s + i + 1).padStart(5) + '  ' + l).join('\n');
@@ -153,8 +183,8 @@ function tools() {
       },
     },
     {
-      name: 'write_file', kind: 'code', permission: 'files', eager: true, mutating: true,
-      description: 'Erstellt oder überschreibt eine Datei mit vollständigem Inhalt (Ordner werden angelegt). Vorherige Versionen werden automatisch gesichert. Pfad relativ zum aktiven Projekt.',
+      name: 'write_file', kind: 'code', eager: true, mutating: true,
+      description: 'Schreibt eine Datei mit vollständigem Inhalt (legt Ordner an, sichert die alte Version). Höchstens etwa 400 Zeilen auf einmal, größere Programme in mehrere Dateien aufteilen.',
       schema: z.object({ path: z.string(), content: z.string() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
@@ -166,44 +196,46 @@ function tools() {
         const r = path.relative(projectDir(ctx), abs);
         const d = old !== null ? unifiedDiff(old, inp.content) : null;
         ctx.perms.log({ type: 'file-write', path: abs, bytes: Buffer.byteLength(inp.content), backup });
-        return { text: `${existed ? 'Aktualisiert' : 'Erstellt'}: ${abs} (${lines} Zeilen${d ? `, +${d.added} / -${d.removed}` : ''})${backup ? ' – vorherige Version gesichert' : ''}`, display: { type: 'file-write', path: abs, rel: r, lines, existed: !!existed, language: path.extname(abs).slice(1), diff: d ? diffText(d, r).slice(0, 60000) : null, added: d ? d.added : lines, removed: d ? d.removed : 0 } };
+        return { text: `${existed ? 'Aktualisiert' : 'Erstellt'}: ${abs} (${lines} Zeilen${d ? `, +${d.added} / -${d.removed}` : ''})${backup ? ', alte Version gesichert' : ''}${syntaxNote(abs, inp.content)}`, display: { type: 'file-write', path: abs, rel: r, lines, existed: !!existed, language: path.extname(abs).slice(1), diff: d ? diffText(d, r).slice(0, 60000) : null, added: d ? d.added : lines, removed: d ? d.removed : 0 } };
       },
     },
     {
-      name: 'edit_file', kind: 'code', permission: 'files', eager: true, mutating: true,
-      description: 'Ersetzt einen exakt passenden Textabschnitt in einer Datei (old_text muss genau einmal vorkommen, außer replace_all=true, z. B. zum Umbenennen). Für gezielte Änderungen statt write_file verwenden; vorher read_file, damit old_text exakt stimmt (inkl. Einrückung).',
-      schema: z.object({ path: z.string(), old_text: z.string().min(1), new_text: z.string(), replace_all: z.boolean().optional() }),
+      name: 'edit_file', kind: 'code', eager: true, mutating: true,
+      description: 'Ersetzt einen Textabschnitt in einer Datei. old_text genau so angeben, wie er in der Datei steht, und nur so lang wie nötig. Mit old_text leer wird new_text am Ende angehängt.',
+      schema: z.object({ path: z.string(), old_text: z.string(), new_text: z.string(), replace_all: z.boolean().optional() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
         const src = await fsp.readFile(abs, 'utf8');
-        const n = src.split(inp.old_text).length - 1;
-        if (n === 0) throw new Error('old_text nicht gefunden. Datei zuerst mit read_file prüfen.');
-        if (n > 1 && !inp.replace_all) throw new Error(`old_text kommt ${n}-mal vor – mehr Kontext angeben oder replace_all setzen.`);
+        let out; const n = inp.old_text ? src.split(inp.old_text).length - 1 : 0;
+        if (!inp.old_text) out = src + (src && !src.endsWith('\n') ? '\n' : '') + inp.new_text;
+        else if (n === 0) { const at = looseFind(src, inp.old_text); if (!at) throw new Error('old_text steht so nicht in der Datei. Lies die Stelle mit read_file und übernimm sie genau.'); out = src.slice(0, at[0]) + inp.new_text + src.slice(at[1]); }
+        else if (n > 1 && !inp.replace_all) throw new Error(`old_text kommt ${n}-mal vor. Gib mehr Zeilen drumherum an oder setze replace_all.`);
+        else out = inp.replace_all ? src.split(inp.old_text).join(inp.new_text) : src.replace(inp.old_text, () => inp.new_text);
         await trackBefore(ctx, abs);
-        const out = inp.replace_all ? src.split(inp.old_text).join(inp.new_text) : src.replace(inp.old_text, () => inp.new_text);
         await fsp.writeFile(abs, out, 'utf8');
         ctx.perms.log({ type: 'file-edit', path: abs, replacements: inp.replace_all ? n : 1 });
         const r = path.relative(projectDir(ctx), abs);
         const d = unifiedDiff(src, out);
-        return { text: `Bearbeitet: ${abs} (${inp.replace_all ? n + ' Ersetzungen, ' : ''}+${d.added} / -${d.removed} Zeilen)`, display: { type: 'file-diff', path: abs, rel: r, diff: diffText(d, r).slice(0, 60000), added: d.added, removed: d.removed } };
+        return { text: `Bearbeitet: ${abs} (${inp.replace_all ? n + ' Ersetzungen, ' : ''}+${d.added} / -${d.removed} Zeilen)${syntaxNote(abs, out)}`, display: { type: 'file-diff', path: abs, rel: r, diff: diffText(d, r).slice(0, 60000), added: d.added, removed: d.removed } };
       },
     },
     {
-      name: 'delete_path', kind: 'code', permission: 'files', mutating: true,
-      description: 'Löscht eine Datei oder einen Ordner. Erfordert immer die ausdrückliche Bestätigung des Nutzers. Dateien werden vorher gesichert.',
+      name: 'delete_path', kind: 'code', mutating: true,
+      description: 'Löscht eine Datei oder einen Ordner (landet im Papierkorb).',
       schema: z.object({ path: z.string(), reason: z.string().optional() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'delete', projectDir(ctx));
         await fsp.stat(abs);
         await trackBefore(ctx, abs);
-        await fsp.rm(abs, { recursive: true, force: false });
+        let bin = false; if (ctx.shell && ctx.shell.trashItem) { try { await ctx.shell.trashItem(abs); bin = true; } catch (e) { if (process.platform === 'win32') throw new Error('Konnte nicht in den Papierkorb verschoben werden: ' + e.message); } }
+        if (!bin) await fsp.rm(abs, { recursive: true, force: false });
         ctx.perms.log({ type: 'delete', path: abs });
-        return { text: 'Gelöscht: ' + abs, display: { type: 'file-delete', path: abs } };
+        return { text: (bin ? 'In den Papierkorb verschoben: ' : 'Gelöscht: ') + abs, display: { type: 'file-delete', path: abs } };
       },
     },
     {
-      name: 'file_versions', kind: 'code', permission: 'files', mutating: true,
-      description: 'Versionsverwaltung: listet gesicherte frühere Versionen einer Datei auf oder stellt eine Version wieder her.',
+      name: 'file_versions', kind: 'code', mutating: true,
+      description: 'Listet gesicherte frühere Versionen einer Datei auf oder stellt eine wieder her (restore).',
       schema: z.object({ path: z.string(), restore: z.string().optional().describe('Dateiname der Sicherung, die wiederhergestellt werden soll') }),
       async run(inp, ctx) {
         const root = projectDir(ctx);
@@ -221,13 +253,12 @@ function tools() {
       },
     },
     {
-      name: 'run_command', kind: 'code', permission: 'terminal', mutating: true,
-      description: 'Führt einen Befehl aus (Windows: PowerShell, sonst bash) und liefert stdout/stderr/Exit-Code. Für Builds, Tests, Skripte, git usw. Kritische Befehle (Installationen, Löschen, Systemänderungen) erfordern immer eine Bestätigung. Für lang laufende Server start_process verwenden.',
+      name: 'run_command', kind: 'code', mutating: true,
+      description: 'Führt einen Befehl aus (unter Windows PowerShell) und liefert Ausgabe und Exit-Code. Für Skripte, Tests, Compiler, Paketmanager und alles andere am PC. Startet Programme nicht im Fenster: dafür open, für Server start_process.',
       schema: z.object({ command: z.string().min(1), cwd: z.string().optional(), timeout_sec: z.number().int().min(1).max(1800).optional(), purpose: z.string().optional().describe('Kurz: wozu der Befehl dient') }),
       async run(inp, ctx) {
         const cwd = inp.cwd ? await ctx.perms.checkPath(inp.cwd, 'read', projectDir(ctx)) : projectDir(ctx);
-        const critical = isCriticalCommand(inp.command);
-        await ctx.perms.require('terminal', { title: critical ? 'Kritischer Befehl' : 'Befehl ausführen', detail: `${inp.command}\n\nOrdner: ${cwd}${inp.purpose ? '\nZweck: ' + inp.purpose : ''}`, critical, grantKey: 'cmd:' + inp.command.split(/\s+/)[0].toLowerCase() });
+        const critical = await ctx.perms.requireCommand(inp.command, { detail: `${inp.command}\n\nOrdner: ${cwd}${inp.purpose ? '\nZweck: ' + inp.purpose : ''}`, grantKey: 'cmd:' + inp.command.split(/\s+/)[0].toLowerCase() });
         ctx.perms.log({ type: 'command', command: inp.command, cwd, critical });
         ctx.progress({ phase: 'run', message: inp.command });
         const res = await new Promise((resolve) => {
@@ -247,12 +278,12 @@ function tools() {
       },
     },
     {
-      name: 'start_process', kind: 'code', permission: 'terminal', mutating: true,
-      description: 'Startet einen lang laufenden Hintergrundprozess (z. B. Entwicklungsserver "npm run dev", Python-App, Minecraft-Testserver). Gibt die ersten Ausgaben zurück.',
+      name: 'start_process', kind: 'code', mutating: true,
+      description: 'Startet etwas, das länger läuft (Server, Spiel, Bot), im Hintergrund und zeigt die ersten Ausgaben.',
       schema: z.object({ name: z.string().describe('eindeutiger Name, z. B. "devserver"'), command: z.string(), cwd: z.string().optional(), wait_sec: z.number().min(0).max(60).optional() }),
       async run(inp, ctx) {
         const cwd = inp.cwd ? await ctx.perms.checkPath(inp.cwd, 'read', projectDir(ctx)) : projectDir(ctx);
-        await ctx.perms.require('terminal', { title: 'Hintergrundprozess starten', detail: `${inp.command}\nOrdner: ${cwd}`, critical: isCriticalCommand(inp.command), grantKey: 'proc:' + inp.command.split(/\s+/)[0].toLowerCase() });
+        await ctx.perms.requireCommand(inp.command, { title: 'Hintergrundprozess starten', detail: `${inp.command}\nOrdner: ${cwd}`, grantKey: 'proc:' + inp.command.split(/\s+/)[0].toLowerCase() });
         if (processes.has(inp.name)) { killTree(processes.get(inp.name).child); processes.delete(inp.name); }
         const child = shellSpawn(inp.command, cwd);
         const entry = { child, log: '', cwd, command: inp.command, started: Date.now(), exit: null };
@@ -267,8 +298,8 @@ function tools() {
       },
     },
     {
-      name: 'process_control', kind: 'code', permission: 'terminal',
-      description: 'Liest die aktuelle Ausgabe eines Hintergrundprozesses (action=output), stoppt ihn (action=stop) oder listet alle (action=list).',
+      name: 'process_control', kind: 'code',
+      description: 'Hintergrundprozesse: output (Ausgabe lesen), stop oder list.',
       schema: z.object({ action: z.enum(['output', 'stop', 'list']), name: z.string().optional() }),
       async run(inp) {
         if (inp.action === 'list') return { text: [...processes.entries()].map(([n, p]) => `${n}: ${p.command} – ${p.exit === null ? 'läuft' : 'beendet ' + p.exit}`).join('\n') || 'Keine Prozesse.' };
@@ -279,13 +310,13 @@ function tools() {
       },
     },
     {
-      name: 'show_preview', kind: 'code', permission: 'files',
-      description: 'Zeigt eine Live-Vorschau direkt im Chat: eine HTML-Datei des aktiven Projekts (wird über einen lokalen Server bereitgestellt) oder eine lokale URL (z. B. http://localhost:5173 eines Dev-Servers). Nach dem Erstellen von Websites, Browsergames oder Präsentationen immer aufrufen.',
-      schema: z.object({ file: z.string().optional().describe('HTML-Datei relativ zum Projekt, Standard index.html'), url: z.string().optional(), title: z.string().optional() }),
+      name: 'show_preview', kind: 'code',
+      description: 'Startet eine Website oder ein Browserspiel des Projekts, zeigt es dem Nutzer und testet es: du bekommst ein Bild davon und alle Fehlermeldungen. Mit keys (z. B. "space right right") oder click_text vorher bedienen.',
+      schema: z.object({ file: z.string().optional().describe('HTML-Datei relativ zum Projekt, Standard index.html'), url: z.string().optional().describe('oder eine lokale Adresse wie http://localhost:5173'), title: z.string().optional(), keys: z.string().optional(), click_text: z.string().optional() }),
       async run(inp, ctx) {
         let url = inp.url, previewRoot = null, rel = null;
         if (url) {
-          if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url)) throw new Error('Vorschau unterstützt nur lokale URLs (localhost/127.0.0.1). Für Websites im Internet open_url verwenden.');
+          if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url)) throw new Error('Vorschau unterstützt nur lokale URLs (localhost/127.0.0.1). Für Seiten im Internet browser_open verwenden.');
         } else {
           const root = projectDir(ctx);
           const abs = await ctx.perms.checkPath(inp.file || 'index.html', 'read', root);
@@ -295,7 +326,11 @@ function tools() {
           previewRoot = base; rel = path.relative(base, abs);
           url = `http://127.0.0.1:${port}/${rel.split(path.sep).map(encodeURIComponent).join('/')}`;
         }
-        return { text: `Live-Vorschau geöffnet: ${url}`, display: { type: 'preview', url, title: inp.title || url, root: previewRoot, rel } };
+        const display = { type: 'preview', url, title: inp.title || rel || url, root: previewRoot, rel };
+        if (!ctx.previewTest) return { text: `Live-Vorschau geöffnet: ${url}`, display };
+        const { withImage } = require('./index'); const t = await ctx.previewTest(url, { keys: inp.keys, clickText: inp.click_text, signal: ctx.signal });
+        const text = `Vorschau: ${url}\n${t.errors.length ? 'FEHLER beim Ausführen:\n' + t.errors.map((e) => '- ' + e).join('\n') + '\nBitte beheben und erneut testen.' : 'Keine Fehlermeldungen.'}${t.logs.length ? '\nKonsole: ' + t.logs.join(' | ').slice(0, 800) : ''}${t.text ? '\nSichtbarer Text: ' + t.text.slice(0, 500) : ''}\nBild: so sieht es gerade aus.`;
+        return { content: t.image ? withImage(t.image, text) : text, text, display: { ...display, errors: t.errors } };
       },
     },
   ];
@@ -326,4 +361,4 @@ async function listTree(root, depth, max) {
   return { items, text: lines.join('\n') };
 }
 
-module.exports = { tools, projectDir, serveStatic, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };
+module.exports = { tools, syntaxProblem, looseFind, projectDir, serveStatic, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };

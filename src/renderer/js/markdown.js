@@ -8,11 +8,11 @@ export function highlight(code, lang = '') {
   if (/^(json)$/i.test(lang)) return s.replace(/(&quot;[^&]*?&quot;)(\s*:)?/g, (m, a, b) => b ? `<span class="hl-k">${a}</span>${b}` : `<span class="hl-s">${a}</span>`).replace(/\b(-?\d+\.?\d*)\b/g, '<span class="hl-n">$1</span>');
   if (/^(html|xml|svg|vue)$/i.test(lang)) return s.replace(/(&lt;\/?)([a-zA-Z][\w:-]*)/g, '$1<span class="hl-t">$2</span>').replace(/([\w-]+)=(&quot;.*?&quot;)/g, '<span class="hl-k">$1</span>=<span class="hl-s">$2</span>');
   const tokens = [];
-  const keep = (cls) => (m) => { tokens.push(`<span class="${cls}">${m}</span>`); return `\u0000${tokens.length - 1}\u0000`; };
+  const keep = (cls) => (m) => { tokens.push(`<span class="${cls}">${m}</span>`); return String.fromCharCode(0xe000 + tokens.length - 1); }; // private-use characters: the later rules cannot touch them
   s = s.replace(/(\/\*[\s\S]*?\*\/|\/\/[^\n]*|(^|\s)#[^\n!{]*$)/gm, keep('hl-c'));
   s = s.replace(/(&quot;(?:[^&\\]|\\.|&(?!quot;))*?&quot;|&#39;(?:[^&\\]|\\.|&(?!#39;))*?&#39;|`[^`]*`)/g, keep('hl-s'));
   s = s.replace(KW, '<span class="hl-k">$1</span>').replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-n">$1</span>');
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => tokens[+i]);
+  return s.replace(/[\ue000-\uf8ff]/g, (c) => tokens[c.charCodeAt(0) - 0xe000] ?? c);
 }
 
 function inline(s) {

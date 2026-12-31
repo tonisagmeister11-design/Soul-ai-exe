@@ -1,0 +1,32 @@
+{
+ "entries": [
+  {
+   "id": "soft_square",
+   "basis": "taste",
+   "sources": [],
+   "entry": {
+    "use": "a soft square lead",
+    "patch": {
+     "oscillators": [
+      {
+       "wave": "square",
+       "level": 0.7
+      }
+     ],
+     "filter": {
+      "type": "lowpass",
+      "slope": 12,
+      "cutoff_hz": 2200,
+      "resonance": 0.1
+     },
+     "amp": {
+      "attack": 0.01,
+      "decay": 0.2,
+      "sustain": 0.7,
+      "release": 0.25
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,73 @@
+'use strict';
+// Background agents and the user's own models.
+const { z } = require('zod/v4');
+const catalog = require('../brain/catalog');
+const { ORDER } = require('../agent/toolpacks');
+const packs = z.array(z.enum(ORDER.filter((p) => p !== 'core')));
+
+function tools() {
+  return [
+    {
+      name: 'agents_start', kind: 'agent',
+      description: 'Startet einen oder mehrere Agenten, die parallel im Hintergrund arbeiten. Jeder bekommt Namen, Rolle und eine vollständige, eigenständige Aufgabe (er kennt dieses Gespräch nicht). Ihre Berichte kommen automatisch zu dir zurück, du musst nicht warten.',
+      schema: z.object({ agents: z.array(z.object({
+        name: z.string(), role: z.string().describe('Wofür er zuständig ist, Fachgebiet, Stil'), task: z.string().describe('Genaue Aufgabe mit allen nötigen Angaben und dem gewünschten Ergebnis'),
+        model: z.string().optional().describe('Name eines eigenen Modells, sonst weglassen'), every_minutes: z.number().optional().describe('Nur für wiederkehrende Aufgaben, mindestens 5'),
+      })).min(1).max(12) }),
+      async run(inp, ctx) {
+        const p = ctx.projects.active();
+        const made = inp.agents.map((a) => ctx.manager.start({ name: a.name, role: a.role, task: a.task, model: a.model, every: a.every_minutes, convId: ctx.conv.id, projectId: p ? p.id : null }));
+        return { text: `${made.length} Agent${made.length > 1 ? 'en' : ''} gestartet: ${made.map((a) => `${a.name} (${a.id}, Modell ${a.modelName}${a.every ? ', alle ' + a.every + ' Minuten' : ''})`).join('; ')}. Sage dem Nutzer kurz, wer was macht. Die Berichte kommen von selbst.`, display: { type: 'agents', agents: made.map((a) => ({ id: a.id, name: a.name, role: a.role, color: a.color, modelName: a.modelName, every: a.every })) } };
+      },
+    },
+    {
+      name: 'agents_status', kind: 'agent', acts: false, description: 'Zeigt, was die Agenten gerade tun, und ihre Ergebnisse.', schema: z.object({ name: z.string().optional() }),
+      async run(inp, ctx) {
+        const list = inp.name ? [ctx.manager.find(inp.name)].filter(Boolean).map((a) => ctx.manager.view(a)) : ctx.manager.list().slice(0, 15);
+        return { text: list.map((a) => `${a.name} [${a.status}] Schritt ${a.step}${a.action ? ', ' + a.action : ''}${a.result ? '\n  Ergebnis: ' + a.result.slice(0, inp.name ? 6000 : 300) : ''}${inp.name ? '\n  Verlauf: ' + a.log.slice(-12).map((l) => l.text.slice(0, 120)).join(' | ') : ''}`).join('\n') || 'Es gibt noch keine Agenten.' };
+      },
+    },
+    { name: 'agent_message', kind: 'agent', description: 'Schickt einem laufenden Agenten eine Anweisung oder Information.', schema: z.object({ name: z.string(), message: z.string() }), async run(inp, ctx) { const a = ctx.manager.message(inp.name, inp.message); return { text: 'Nachricht an ' + a.name + ' übergeben.' }; } },
+    { name: 'agent_stop', kind: 'agent', description: 'Hält einen Agenten an (name) oder alle (name = "alle"). Beendet auch wiederkehrende Aufgaben.', schema: z.object({ name: z.string() }), async run(inp, ctx) { if (/^(alle|all)$/i.test(inp.name)) { for (const a of ctx.manager.list()) if (['running', 'waiting', 'scheduled'].includes(a.status)) ctx.manager.stop(a.id); return { text: 'Alle Agenten angehalten.' }; } const a = ctx.manager.stop(inp.name); return { text: a.name + ' angehalten.' }; } },
+    {
+      name: 'model_create', kind: 'model',
+      description: 'Erstellt oder ändert ein eigenes Modell des Nutzers: eine Spezialisierung mit eigener Rolle, eigenem Wissen, Skills und Werkzeugen, die im Chat oder von Agenten benutzt werden kann.',
+      schema: z.object({
+        name: z.string(), instructions: z.string().describe('Ausführlich: Fachgebiet, Arbeitsweise, Stil, Regeln, Qualitätsmaßstab'),
+        base: z.enum(['auto', ...catalog.BASES.map((b) => b.id)]).optional().describe('Basis-Gehirn, normal auto'), temperature: z.number().min(0).max(1.5).optional().describe('0.2 genau bis 1.0 kreativ'),
+        thinking: z.enum(['auto', 'off', 'short', 'normal', 'deep']).optional(), tool_packs: packs.optional(), skills: z.array(z.string()).optional().describe('Skill-IDs aus skill_search'), knowledge_folders: z.array(z.string()).optional().describe('Ordner oder Dateien, die es kennen soll'),
+      }),
+      async run(inp, ctx) {
+        const skills = (inp.skills || []).filter((s) => ctx.skills.get(s)); const folders = [];
+        for (const f of inp.knowledge_folders || []) { const abs = await ctx.perms.checkPath(f, 'read', ctx.projectDir()); await ctx.knowledge.addPath(abs, { signal: ctx.signal, progress: ctx.progress }); folders.push(abs); }
+        const m = ctx.profiles.upsert({ name: inp.name, instructions: inp.instructions, base: inp.base, temperature: inp.temperature, thinking: inp.thinking, packs: inp.tool_packs, skills, knowledge: folders });
+        ctx.emit('models', { action: 'saved', model: m });
+        return { text: `Eigenes Modell „${m.name}“ gespeichert (Basis ${m.base}, ${skills.length} Skills, ${folders.length} Wissensquellen). Es kann jetzt mit switch_model im Chat oder über agents_start im Hintergrund arbeiten.`, display: { type: 'own-model', model: m } };
+      },
+    },
+    { name: 'model_list', kind: 'model', acts: false, description: 'Listet eigene Modelle und die Basis-Gehirne dieses PCs.', schema: z.object({}), async run(_i, ctx) {
+      const hw = await ctx.engine.hardware(), st = ctx.brains.status();
+      return { text: `Aktiv: ${st.name}\nEigene Modelle:\n${ctx.profiles.list().map((m) => `- ${m.name} (Basis ${m.base}): ${m.instructions.slice(0, 120)}`).join('\n') || '- noch keine'}\nBasis-Gehirne:\n${catalog.BASES.map((b) => `- ${b.name} = ${b.engine}${ctx.engine.installed(b.id) ? ' [installiert]' : ` [${(catalog.totalBytes(b) / 1e9).toFixed(1)} GB Download]`}${catalog.fits(b, hw) ? '' : ' [zu groß für diesen PC]'}`).join('\n')}` };
+    } },
+    { name: 'model_delete', kind: 'model', description: 'Löscht ein eigenes Modell des Nutzers.', schema: z.object({ name: z.string() }), async run(inp, ctx) {
+      const m = ctx.profiles.find(inp.name); if (!m) throw new Error('Dieses Modell gibt es nicht.');
+      if (!(await ctx.perms.confirm({ title: 'Eigenes Modell löschen', detail: m.name, critical: true }))) throw new Error('Vom Nutzer abgelehnt.');
+      ctx.profiles.remove(m.id); if (ctx.store.get().brain.activeModel === m.id) ctx.store.update({ brain: { activeModel: null } }); ctx.emit('models', { action: 'removed', id: m.id }); return { text: m.name + ' gelöscht.' };
+    } },
+    {
+      name: 'switch_model', kind: 'model',
+      description: 'Wechselt, wer im Chat antwortet: ein eigenes Modell, "soul" für das normale Soul, oder ein anderes Basis-Gehirn wie "Soul Plus" oder "das stärkste".',
+      schema: z.object({ model: z.string() }),
+      async run(inp, ctx) {
+        const q = inp.model.trim(), own = ctx.profiles.find(q);
+        if (own) { ctx.store.update({ brain: { activeModel: own.id } }); ctx.emit('brain-state', { state: 'selected', ...ctx.brains.status() }); return { text: `Ab der nächsten Nachricht antwortet „${own.name}“.`, display: { type: 'model-switch', name: own.name } }; }
+        if (/^(soul|standard|normal)$/i.test(q)) { ctx.store.update({ brain: { activeModel: null } }); ctx.emit('brain-state', { state: 'selected', ...ctx.brains.status() }); return { text: 'Ab der nächsten Nachricht antwortet wieder das normale Soul.', display: { type: 'model-switch', name: 'Soul' } }; }
+        const id = catalog.resolve(q, await ctx.engine.hardware()); if (!id) throw new Error('Das kenne ich nicht. Mit model_list siehst du alle Modelle.');
+        const b = catalog.get(id); if (!ctx.engine.installed(id)) throw new Error(`${b.name} ist noch nicht auf diesem PC (${(catalog.totalBytes(b) / 1e9).toFixed(1)} GB). Der Nutzer kann es unter „Gehirn“ herunterladen.`);
+        ctx.store.update({ brain: { base: id } }); ctx.emit('brain-state', { state: 'selected', ...ctx.brains.status() });
+        return { text: `Gehirn gewechselt zu ${b.name} (${b.engine}). Es wird mit der nächsten Nachricht geladen.`, display: { type: 'model-switch', name: b.name } };
+      },
+    },
+  ];
+}
+module.exports = { tools };

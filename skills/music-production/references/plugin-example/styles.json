@@ -1,0 +1,53 @@
+{
+ "families": [
+  {
+   "id": "example",
+   "basis": "taste",
+   "sources": [
+    {
+     "cite": "the author's own practice"
+    }
+   ],
+   "entry": {
+    "map": "guides/example.md",
+    "checks": {
+     "stiffness": {
+      "ask": false,
+      "origin": "ours"
+     }
+    },
+    "treatments": {
+     "harmony": [
+      {
+       "kind": "colour",
+       "tools": [
+        "example-pack:soft_tape",
+        "mix.eq"
+       ],
+       "how": "often",
+       "context": "the author's habit for chords in this style",
+       "source": 1
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "entries": [
+  {
+   "id": "example/demo",
+   "basis": "taste",
+   "sources": [],
+   "entry": {
+    "map": "guides/example.md#demo",
+    "tempo_bpm": {
+     "range": [
+      80,
+      110
+     ],
+     "source": "the author's choice"
+    }
+   }
+  }
+ ]
+}

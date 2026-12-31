@@ -1,4 +1,4 @@
-# SOUL AI – offline speech recognition via Windows System.Speech. Runs only while the user has the
+# Soul: offline speech recognition via Windows System.Speech. Runs only while the user has the
 # microphone switched on in SOUL; writes JSON lines (ready / level / partial / final / error).
 param([string]$Culture = 'de-DE')
 $ErrorActionPreference = 'Stop'
@@ -7,7 +7,7 @@ function Out-Json($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)
 try {
   Add-Type -AssemblyName System.Speech
   $all = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
-  if ($all.Count -eq 0) { Out-Json @{ type = 'error'; message = 'Keine Windows-Spracherkennung installiert. Einstellungen > Zeit und Sprache > Sprache > Sprachpaket mit Spracherkennung installieren – oder in SOUL Whisper (OpenAI) als Spracherkennung wählen.' }; exit 2 }
+  if ($all.Count -eq 0) { Out-Json @{ type = 'error'; message = 'Keine Windows-Spracherkennung installiert. Einstellungen > Zeit und Sprache > Sprache > Sprachpaket mit Spracherkennung installieren – oder in Soul unter Einstellungen > Stimme die lokale Stimme laden.' }; exit 2 }
   $info = $all | Where-Object { $_.Culture.Name -eq $Culture } | Select-Object -First 1
   if (-not $info) { $info = $all | Where-Object { $_.Culture.TwoLetterISOLanguageName -eq $Culture.Substring(0,2) } | Select-Object -First 1 }
   if (-not $info) { $info = $all[0] }

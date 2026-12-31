@@ -1,0 +1,36 @@
+'use strict';
+// Local models work best with a short tool list. Soul starts with the core tools, adds packs that fit the
+// request, and can load any other pack itself with load_tools.
+const PACKS = {
+  core: { label: 'Grundlagen', tools: ['load_tools', 'open', 'project_open', 'list_files', 'read_file', 'write_file', 'edit_file', 'run_command', 'web_search', 'web_read', 'todo_write', 'memory_save'] },
+  code: { label: 'Programmieren: suchen, mehrfach bearbeiten, Git, Server starten, Vorschau testen', tools: ['glob_files', 'grep_search', 'multi_edit', 'show_preview', 'start_process', 'process_control', 'git', 'delete_path', 'file_versions'] },
+  build: { label: 'Programme bauen: Compiler installieren, EXE/JAR erstellen, EXE komprimieren, ZIP', tools: ['detect_toolchains', 'install_toolchain', 'build_executable', 'compress_exe', 'create_archive', 'extract_archive'] },
+  pc: { label: 'PC bedienen: Bildschirm sehen, Maus, Tastatur, zeichnen, Fenster', tools: ['screen_look', 'mouse', 'keyboard', 'draw', 'window', 'system_info'] },
+  browser: { label: 'Webseiten wie ein Mensch bedienen: öffnen, lesen, klicken, tippen, scrollen', tools: ['browser_open', 'browser_look', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back'] },
+  design3d: { label: '3D-Modelle per Code bauen, Blender', tools: ['model3d_code', 'model3d_get', 'blender_run_script'] },
+  design: { label: 'Vektorgrafik, Logos, Projektpläne', tools: ['create_svg_design', 'create_blueprint', 'update_blueprint'] },
+  agents: { label: 'Agenten im Hintergrund, eigene Modelle anlegen, Gehirn wechseln', tools: ['agents_start', 'agents_status', 'agent_message', 'agent_stop', 'model_create', 'model_list', 'model_delete', 'switch_model'] },
+  knowledge: { label: 'Eigenes Wissen: Ordner und Dokumente durchsuchbar machen, Erinnerungen', tools: ['knowledge_add', 'knowledge_search', 'memory_search', 'memory_forget', 'list_projects'] },
+  skills: { label: 'Skills: Fachanleitungen für Spiele, 3D, Engines suchen, lesen, installieren', tools: ['skill_search', 'skill_read', 'skill_install'] },
+  plan: { label: 'Plan zur Freigabe vorlegen', hidden: true, tools: ['present_plan'] }, // only offered when the user switched on plan mode
+};
+const ORDER = Object.keys(PACKS);
+
+const HINTS = [
+  ['code', /\b(programmier|code|coden|skript|script|website|webseite|homepage|spiel(e|s)?\b|game|app\b|software|bug|fehler im|html|css|java|python|typescript|javascript|c\+\+|c#|rust|golang|kotlin|lua|php|ruby|swift|sql|react|unity|unreal|godot|roblox|minecraft|mod\b|plugin|datapack|server|git\b|repo|projekt|refactor|debug|teste? )/i],
+  ['build', /(\bexe\b|\.exe|exe-?datei|installer|kompilier|compil|\bjar\b|\bmsi\b|\bapk\b|verpack|komprimier|packen|entpack|\bzip\b|\bbau(e|en)\b.*(programm|app))/i],
+  ['pc', /(\böffne|\bstarte?\b|paint|zeichne|\bmale?\b|\bmalen\b|desktop|bildschirm|screenshot|klick|maus|tastatur|tipp|fenster|word\b|excel|notepad|editor|explorer|einstellungen|programm (öffnen|starten)|mein(em|en)? (pc|computer)|spotify|discord|steam)/i],
+  ['browser', /(youtube|browser|webseite öffnen|website öffnen|\.com|\.de\b|\.tv\b|kanal|google|amazon|twitch|instagram|tiktok|reddit|wikipedia|im internet|online|log ?in|video)/i],
+  ['design3d', /(\b3-?d\b|3d-|modellier|blender|\bglb\b|\bstl\b|\bobj\b|mesh|three\.?js|3d-?druck)/i],
+  ['design', /(logo|icon|svg|grafik|poster|illustration|banner|bauplan|entwurf|design)/i],
+  ['agents', /(agent|team|im hintergrund|parallel|gleichzeitig|eigenes? modell|modelle? erstell|neues modell|gehirn|modell wechsel|wechsle? auf|alle \d+ minuten|regelmäßig|jede stunde)/i],
+  ['knowledge', /(erinner|weißt du noch|merk dir|gemerkt|wissen|durchsuch|dokumente|unterlagen|\bpdf|notizen|vergiss)/i],
+  ['skills', /(skill|unity|unreal|godot|roblox|minecraft|blender|three\.?js|shader|gameplay|spiel(e|s)?\b|\b3-?d\b)/i],
+];
+
+function guessPacks(text) { const t = String(text || ''); return HINTS.filter(([, re]) => re.test(t)).map(([p]) => p); }
+function toolNames(packs) { const set = new Set(); for (const p of ORDER) if (p === 'core' || packs.has(p)) for (const t of PACKS[p].tools) set.add(t); return set; }
+function packOf(tool) { return ORDER.find((p) => PACKS[p].tools.includes(tool)) || null; }
+function packList(loaded) { return ORDER.filter((p) => p !== 'core' && !PACKS[p].hidden && !(loaded && loaded.has(p))).map((p) => `${p} (${PACKS[p].label})`).join('; '); }
+
+module.exports = { PACKS, ORDER, guessPacks, toolNames, packOf, packList };

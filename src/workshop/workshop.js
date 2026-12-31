@@ -1,0 +1,114 @@
+// Runs in an invisible, isolated window without network, files or access to Soul: executes the model's own 3D code,
+// renders it from several sides and exports it. Also turns SVG drawings into mouse strokes and pictures.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg';
+
+const toB64 = async (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+function CSG(a, b, op = 'subtract') {
+  const brush = (m) => { const r = new Brush(m.geometry.index ? m.geometry.clone() : BufferGeometryUtils.mergeVertices(m.geometry), m.material || new THREE.MeshStandardMaterial({ color: 0x999999 })); for (const n of ['uv', 'normal']) if (!r.geometry.attributes[n]) { if (n === 'normal') r.geometry.computeVertexNormals(); else r.geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(r.geometry.attributes.position.count * 2), 2)); } m.updateMatrixWorld(true); m.matrixWorld.decompose(r.position, r.quaternion, r.scale); r.updateMatrixWorld(true); return r; };
+  const asMesh = (x) => (x.isMesh ? x : new THREE.Mesh(x)); const ev = new Evaluator(); ev.useGroups = true;
+  const out = ev.evaluate(brush(asMesh(a)), brush(asMesh(b)), { subtract: SUBTRACTION, union: ADDITION, add: ADDITION, intersect: INTERSECTION }[op] ?? SUBTRACTION);
+  out.updateMatrixWorld(true); out.geometry.applyMatrix4(out.matrixWorld); // result is in the space of a
+  const m = new THREE.Mesh(out.geometry, out.material); m.castShadow = m.receiveShadow = true; return m;
+}
+function canvasTexture(w, h, draw) { const c = document.createElement('canvas'); c.width = Math.min(2048, w | 0 || 512); c.height = Math.min(2048, h | 0 || 512); draw(c.getContext('2d'), c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
+
+function strip(code) { // the usual scaffolding small models add although the environment already provides it
+  return String(code).replace(/^\s*import\s[^;]*?from\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*import\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*export\s+(default\s+)?/gm, '')
+    .replace(/^(\s*)(?:const|let|var)\s+scene\s*=\s*new\s+THREE\.Scene\(\s*\)\s*;?/gm, '$1').replace(/^(\s*)(?:const|let|var)\s+(THREE)\s*=.*$/gm, '$1');
+}
+
+window.runModel = async (code, formats) => {
+  const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; const src = strip(code), simplex = new SimplexNoise({ random: rng(7) }); let result;
+  const env = {
+    THREE, scene, RoundedBoxGeometry, ConvexGeometry, ParametricGeometry, CSG, canvasTexture, random: rng(1234567), BufferGeometryUtils,
+    mergeGeometries: BufferGeometryUtils.mergeGeometries, noise: (x = 0, y = 0, z = 0) => simplex.noise3d(x, y, z),
+    TextGeometry: function (text, o = {}) { return new TextGeometry(String(text), { font: new FontLoader().parse(fontJson), size: 0.1, depth: 0.02, ...o, ...(o.height && !o.depth ? { depth: o.height } : {}) }); },
+  };
+  try {
+    const AF = Object.getPrototypeOf(async function () {}).constructor;
+    let fn; try { fn = new AF(...Object.keys(env), '"use strict";\n' + src); } catch (e) { return { error: 'Syntaxfehler: ' + e.message + syntaxHint(src) }; }
+    result = await fn(...Object.values(env));
+  } catch (e) { const l = /<anonymous>:(\d+):/.exec(e.stack || ''); const line = l ? +l[1] - 3 : null; return { error: `${e.name}: ${e.message}`, line, source: line ? (src.split('\n')[line - 1] || '').trim().slice(0, 160) : '' }; }
+  if (result && result.isObject3D && result !== scene && !result.parent) scene.add(result);
+  const clips = result && Array.isArray(result.animations) ? result.animations : [];
+  const drop = []; let meshes = 0, tris = 0, bad = 0;
+  scene.traverse((o) => {
+    if (o.isLight || o.isCamera || (o.isLine && !o.isMesh) || o.type.endsWith('Helper')) { drop.push(o); return; }
+    if (!o.isMesh) return; meshes++; const g = o.geometry; const p = g && g.attributes.position; if (!p || !p.count) { drop.push(o); return; }
+    for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) { p.array[i] = 0; bad++; }
+    if (!g.attributes.normal) g.computeVertexNormals(); tris += (g.index ? g.index.count : p.count) / 3 * (o.isInstancedMesh ? o.count : 1); o.castShadow = o.receiveShadow = true;
+    if (Array.isArray(o.material)) o.material.forEach((m) => { m.side = m.side ?? THREE.FrontSide; });
+  });
+  drop.forEach((o) => o.removeFromParent());
+  if (!meshes) return { error: 'Es wurde nichts zur Szene hinzugefügt. Füge deine Objekte mit scene.add(...) ein.' };
+  if (tris > 3e6) return { error: `Zu viele Dreiecke (${Math.round(tris)}). Bitte unter 1 Million bleiben.` };
+  if (bad) warnings.push(`${bad} ungültige Koordinaten (NaN) wurden auf 0 gesetzt, prüfe die Berechnung`);
+  scene.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
+  if (!Number.isFinite(size.length()) || size.length() === 0) return { error: 'Das Modell hat keine Ausdehnung.' };
+  if (Math.abs(box.min.y) > size.y * 0.05 + 0.001) warnings.push(box.min.y > 0 ? 'das Modell schwebt über dem Boden' : 'das Modell ragt unter den Boden (y < 0)');
+  if (meshes === 1 && tris < 100) warnings.push('sehr einfach, mehr Details würden es deutlich besser machen');
+  const preview = await render4(scene, box);
+  // instanced meshes become normal ones so every format contains them
+  const exp = scene.clone(true); const inst = []; exp.traverse((o) => { if (o.isInstancedMesh) inst.push(o); });
+  for (const o of inst) { const g = new THREE.Group(); g.name = o.name || 'Kopien'; const m = new THREE.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); const c = new THREE.Mesh(o.geometry, o.material); m.decompose(c.position, c.quaternion, c.scale); g.add(c); } g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.scale.copy(o.scale); o.parent.add(g); o.removeFromParent(); }
+  exp.updateMatrixWorld(true); const files = {};
+  for (const f of formats) {
+    if (f === 'glb') files.glb = await toB64(new Blob([await new GLTFExporter().parseAsync(exp, { binary: true, animations: clips })]));
+    else if (f === 'gltf') files.gltf = await toB64(new Blob([JSON.stringify(await new GLTFExporter().parseAsync(exp, { binary: false, animations: clips }))]));
+    else if (f === 'obj') files.obj = await toB64(new Blob([new OBJExporter().parse(exp)]));
+    else if (f === 'stl') files.stl = await toB64(new Blob([new STLExporter().parse(exp, { binary: true })]));
+  }
+  const n = (x) => +x.toFixed(size.length() < 1 ? 3 : 2);
+  return { files, preview, warnings, stats: { meshes, triangles: Math.round(tris), size: [n(size.x), n(size.y), n(size.z)], minY: n(box.min.y), animations: clips.length } };
+};
+function syntaxHint(src) { try { new Function(src); return ''; } catch { const lines = src.split('\n'); let bal = 0; for (const c of src.replace(/\/\/.*$/gm, '').replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/gs, '')) { if ('({['.includes(c)) bal++; if (')}]'.includes(c)) bal--; } return bal > 0 ? ` (es fehlen ${bal} schließende Klammern, der Code ist vielleicht abgeschnitten; ${lines.length} Zeilen)` : bal < 0 ? ' (eine Klammer zu viel)' : ''; } }
+
+async function render4(obj, box) {
+  const W = 1024, H = 1024, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.autoClear = false; r.setScissorTest(true);
+  const s = new THREE.Scene(); s.background = new THREE.Color(0xdfe5ee); const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture; s.environmentIntensity = 0.55; s.add(obj);
+  const c = box.getCenter(new THREE.Vector3()), rad = Math.max(0.0001, box.getSize(new THREE.Vector3()).length() / 2); const sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.position.copy(c).add(new THREE.Vector3(1.2, 2.2, 1.6).multiplyScalar(rad)); sun.target.position.copy(c); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = rad * 0.004; Object.assign(sun.shadow.camera, { left: -rad * 1.5, right: rad * 1.5, top: rad * 1.5, bottom: -rad * 1.5, near: rad * 0.05, far: rad * 8 }); s.add(sun, sun.target);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(rad * 6, 64), new THREE.ShadowMaterial({ opacity: 0.28 })); floor.rotation.x = -Math.PI / 2; floor.position.y = box.min.y - rad * 0.001; floor.receiveShadow = true; s.add(floor);
+  const cam = new THREE.PerspectiveCamera(32, 1, rad * 0.02, rad * 30), dist = rad / Math.sin((32 * Math.PI) / 360) * 1.02;
+  [[0.75, 0.45, 1], [1, 0.12, 0], [-0.75, 0.45, -1], [0.001, 1, 0.02]].forEach((d, i) => { cam.position.copy(c).add(new THREE.Vector3(...d).normalize().multiplyScalar(dist)); cam.lookAt(c); const x = (i % 2) * W / 2, y = i < 2 ? H / 2 : 0; r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); r.clear(); r.render(s, cam); });
+  const out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d'); g.drawImage(r.domElement, 0, 0); g.font = '600 18px sans-serif'; g.fillStyle = '#33415c'; ['vorne', 'rechte Seite', 'hinten', 'oben'].forEach((t, i) => g.fillText(t, (i % 2) * W / 2 + 12, Math.floor(i / 2) * H / 2 + 26)); g.strokeStyle = '#b9c4d6'; g.strokeRect(0, H / 2, W, 0); g.strokeRect(W / 2, 0, 0, H);
+  s.remove(obj); r.dispose(); r.forceContextLoss(); return out.toDataURL('image/jpeg', 0.86).split(',')[1];
+}
+
+/** Outline of every visible SVG shape as polylines in viewBox units. */
+window.svgStrokes = (svg) => {
+  if (!/<svg[^>]*\sxmlns=/.test(svg)) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  const host = document.getElementById('svg'); host.innerHTML = ''; const doc = new DOMParser().parseFromString(svg, 'image/svg+xml'); if (doc.querySelector('parsererror') || doc.documentElement.nodeName !== 'svg') return { error: 'Das SVG ist ungültig: ' + ((doc.querySelector('parsererror') || {}).textContent || '').slice(0, 160) };
+  const el = document.importNode(doc.documentElement, true); const vb = (el.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number); let [x, y, width, height] = vb.length === 4 && vb.every(Number.isFinite) ? vb : [0, 0, parseFloat(el.getAttribute('width')) || 1000, parseFloat(el.getAttribute('height')) || 1000];
+  el.setAttribute('viewBox', [x, y, width, height].join(' ')); el.setAttribute('width', width); el.setAttribute('height', height); el.setAttribute('preserveAspectRatio', 'none'); host.append(el);
+  const strokes = [], root = el.getScreenCTM().inverse(), step = Math.max(width, height) / 260; let total = 0;
+  for (const s of el.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse')) {
+    if (s.closest('defs,clipPath,mask,symbol,pattern,marker')) continue; const cs = getComputedStyle(s); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const m = root.multiply(s.getScreenCTM()); let len; try { len = s.getTotalLength(); } catch { continue; } if (!len) continue; const scale = Math.hypot(m.a, m.b) || 1, n = Math.max(2, Math.min(900, Math.ceil(len * scale / step)));
+    let cur = [], prev = null; const jump = Math.max(step * 3.2, (len * scale / n) * 3.2);
+    for (let i = 0; i <= n; i++) { const p = s.getPointAtLength(len * i / n), q = [m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f]; if (prev && Math.hypot(q[0] - prev[0], q[1] - prev[1]) > jump) { if (cur.length > 1) strokes.push(cur); cur = []; } cur.push(q); prev = q; }
+    if (cur.length) strokes.push(simplify(cur, step * 0.12)); total += len * scale; if (strokes.length > 4000) break;
+  }
+  host.innerHTML = ''; if (!strokes.length) return { error: 'In der Zeichnung sind keine Linien oder Formen (Text wird nicht gezeichnet, benutze dafür Pfade).' };
+  const xs = strokes.flat(); const bx = [Math.min(...xs.map((p) => p[0])), Math.min(...xs.map((p) => p[1])), Math.max(...xs.map((p) => p[0])), Math.max(...xs.map((p) => p[1]))];
+  if (bx[0] < x - width * 0.02 || bx[1] < y - height * 0.02 || bx[2] > x + width * 1.02 || bx[3] > y + height * 1.02) { [x, y] = bx; width = bx[2] - bx[0] || 1; height = bx[3] - bx[1] || 1; }
+  return { x, y, width, height, strokes, length: Math.round(total), clean: svg };
+};
+function simplify(p, eps) { if (p.length < 3) return p; const keep = new Uint8Array(p.length); keep[0] = keep[p.length - 1] = 1; const st = [[0, p.length - 1]]; while (st.length) { const [a, b] = st.pop(); let md = 0, mi = 0; const [ax, ay] = p[a], dx = p[b][0] - ax, dy = p[b][1] - ay, l = Math.hypot(dx, dy); for (let i = a + 1; i < b; i++) { const d = l ? Math.abs(dy * (p[i][0] - ax) - dx * (p[i][1] - ay)) / l : Math.hypot(p[i][0] - ax, p[i][1] - ay); if (d > md) { md = d; mi = i; } } if (md > eps) { keep[mi] = 1; st.push([a, mi], [mi, b]); } } return p.filter((_, i) => keep[i]); }
+
+window.svgImage = (svg) => new Promise((resolve) => { const img = new Image(); img.onload = () => { const w = img.width || 1024, h = img.height || 1024, k = Math.min(1024 / Math.max(w, h), 4), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); resolve({ image: c.toDataURL('image/jpeg', 0.88).split(',')[1], width: c.width, height: c.height }); }; img.onerror = () => { const d = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('parsererror'); resolve({ error: d ? d.textContent.replace(/\s+/g, ' ').slice(0, 240) : 'unbekannter Fehler' }); }; const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(svg); let s = svg; if (vb) { const head = /<svg[^>]*>/.exec(s)[0]; let h2 = head.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/g, ''); h2 = h2.replace('<svg', `<svg width="${vb[1]}" height="${vb[2]}"`); s = s.replace(head, h2); } img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); });
+window.__ready = true;
