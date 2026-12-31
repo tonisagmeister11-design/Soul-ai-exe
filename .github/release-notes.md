@@ -12,6 +12,7 @@ Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt 
 - Eigener Browser: Soul sucht, liest und klickt selbst, zum Beispiel auf YouTube
 - Agenten, die gleichzeitig im Hintergrund arbeiten, und eigene Modelle mit Rolle, Wissen und Skills
 - 401 Skills für 3D, Spiele und Engines aus freien GitHub-Projekten
+- Fertige Arbeit wird unabhängig geprüft, Fehler behebt Soul selbst
 - 3D-Modelle, Spiele und Programme schreibt Soul selbst, ohne Vorlagen
 - Viele neue Sprachen, EXE-Dateien verkleinern mit UPX
 - Stimme läuft auf dem PC

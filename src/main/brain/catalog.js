@@ -7,7 +7,7 @@ const GB = 1e9;
 const BASES = [
   {
     id: 'soul-mini', name: 'Soul Mini', engine: 'Qwen3.5 2B', license: 'Apache-2.0', nativeCtx: 262144, vision: true,
-    note: 'Läuft fast überall. Gut für Fragen und einfache Aufgaben, für große Programme zu klein.',
+    note: 'Läuft fast überall. Gut für Fragen. Beim Bedienen von Programmen und beim Programmieren verläuft es sich oft, dafür besser ab Soul Basis.',
     repo: 'unsloth/Qwen3.5-2B-GGUF', rev: 'f6d5376be1edb4d416d56da11e5397a961aca8ae', needRam: 5, stars: 1,
     files: [
       { path: 'Qwen3.5-2B-UD-Q4_K_XL.gguf', size: 1339752704, sha256: '0af96165ea615bea39a04118d63f0b6d35908aea850ee4a51aa6151d851b8b35', role: 'model' },

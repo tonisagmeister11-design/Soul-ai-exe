@@ -22,7 +22,7 @@ Eine ältere Version („SOUL AI“) wird ersetzt. Gespräche, Projekte und Erin
 | Soul Ultra | Qwen4 35B-A3B (3 Bit) | 32 GB | 24 GB RAM |
 | Soul Max | Qwen4 35B-A3B (4 Bit) | 38 GB | 32 GB RAM |
 
-Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Kleine Gehirne machen bei großen Programmen mehr Fehler. Grafikkarten von NVIDIA, AMD und Intel werden über Vulkan genutzt.
+Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini reicht für Fragen; Programme bedienen und programmieren klappt erst ab Soul Basis brauchbar, richtig gut ab Soul Plus. Ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. Grafikkarten von NVIDIA, AMD und Intel werden über Vulkan genutzt.
 
 ## Was Soul kann
 
@@ -35,6 +35,7 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Kleine Geh
 - **Eigene Modelle:** ein Gehirn mit eigener Rolle, eigenem Wissen, Skills und Werkzeugen. Die neuronalen Gewichte werden dabei nicht neu trainiert.
 - **Wissen:** Ordner und Dokumente (PDF, Word, Text, Code) durchsuchbar machen, getestet mit 18 Millionen Token
 - **401 Skills:** Fachanleitungen für 3D, Spiele und Engines aus freien GitHub-Projekten, siehe [Herkunft](skills/ATTRIBUTION.md)
+- **Selbstkontrolle:** fertige Arbeit wird von einem unabhängigen zweiten Durchgang geprüft, gefundene Fehler behebt Soul selbst (abschaltbar)
 - **Stimme:** hören und sprechen direkt auf dem PC
 
 ## Sicherheit
