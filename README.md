@@ -35,7 +35,7 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini 
 - **Eigene Modelle:** ein Gehirn mit eigener Rolle, eigenem Wissen, Skills und Werkzeugen. Die neuronalen Gewichte werden dabei nicht neu trainiert.
 - **Wissen:** Ordner und Dokumente (PDF, Word, Text, Code) durchsuchbar machen, getestet mit 18 Millionen Token
 - **401 Skills:** Fachanleitungen für 3D, Spiele und Engines aus freien GitHub-Projekten, siehe [Herkunft](skills/ATTRIBUTION.md)
-- **Selbstkontrolle:** fertige Arbeit wird von einem unabhängigen zweiten Durchgang geprüft, gefundene Fehler behebt Soul selbst (abschaltbar)
+- **Selbstkontrolle:** fertige Arbeit wird von einem unabhängigen zweiten Durchgang geprüft, bei gefundenen Fehlern bessert Soul nach. Die Prüfung findet nicht alles und irrt sich manchmal (abschaltbar)
 - **Stimme:** hören und sprechen direkt auf dem PC
 
 ## Sicherheit
