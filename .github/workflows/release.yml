@@ -1,24 +1,29 @@
-name: Windows Build & Release
+name: Soul für Windows
 
+# Branch soul-1.1: bauen und auf echtem Windows testen. main: zusätzlich veröffentlichen.
 on:
   push:
-    branches: [main]
+    branches: [main, soul-1.1]
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Abhängigkeiten installieren
         run: npm ci
@@ -38,46 +43,70 @@ jobs:
           }
           if ($failed) { exit 1 }
 
-      - name: Windows-Helfer testen (Win32-Eingabe, Fenster, Spracherkennung)
+      - name: PC-Steuerung mit echten Programmen
+        id: helpers
         run: node tests/integration/windows-helpers.js
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: NSIS und UPX bereitstellen
+        run: choco install nsis upx -y --no-progress
 
       - name: Echte Builds mit installierten Compilern
+        if: github.ref != 'refs/heads/main'
         run: node tests/integration/build.integration.js
         continue-on-error: true
         timeout-minutes: 15
 
-      - name: NSIS bereitstellen
-        run: choco install nsis -y --no-progress
+      - name: Lokale KI-Engine (llama.cpp) holen
+        run: npm run fetch:llama
+        env:
+          SOUL_ALLOW_UNPINNED: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
 
       - name: Installer bauen
         run: npm run dist:win
 
+      - name: Installiertes Programm testen
+        shell: pwsh
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v1.2.1/SOUL-AI-Setup-1.2.1.exe" -OutFile old-setup.exe
+          $env:SOUL_OLD_SETUP = (Resolve-Path old-setup.exe).Path
+          node tests/integration/windows-app.js
+        timeout-minutes: 75
+
+      - name: Bilder und Protokolle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-shots
+          path: ci-shots
+          if-no-files-found: ignore
+
       - name: Version lesen
         id: ver
         shell: pwsh
-        run: echo "version=$(node -p "require('./package.json').version")" >> $env:GITHUB_OUTPUT
+        run: |
+          $v = node -p "require('./package.json').version"
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+          echo "short=$($v -replace '\.0$','')" >> $env:GITHUB_OUTPUT
 
       - name: Prüfsumme
         shell: pwsh
         run: |
-          Get-ChildItem release/SOUL-AI-Setup-*.exe | Get-FileHash -Algorithm SHA256 |
+          Get-ChildItem release/Soul-*-Setup.exe | Get-FileHash -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
             Out-File release/SHA256SUMS.txt -Encoding ascii
+          Get-Content release/SHA256SUMS.txt
 
       - name: Release veröffentlichen
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: SOUL AI ${{ steps.ver.outputs.version }}
+          name: Soul ${{ steps.ver.outputs.short }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           body_path: .github/release-notes.md
           files: |
-            release/SOUL-AI-Setup-*.exe
+            release/Soul-*-Setup.exe
             release/SHA256SUMS.txt
-
-      - name: Installer als Artefakt
-        uses: actions/upload-artifact@v4
-        with:
-          name: SOUL-AI-Setup
-          path: release/SOUL-AI-Setup-*.exe

@@ -1,0 +1,57 @@
+'use strict';
+// Windows only: installs the finished Soul installer over the last "SOUL AI" version, starts the installed program,
+// loads a real model and lets it work. Run after "npm run dist:win". Needs playwright-core.
+const assert = require('assert');
+const { execFileSync, spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { _electron } = require('playwright-core');
+const L = process.env.LOCALAPPDATA, A = process.env.APPDATA, out = path.resolve('ci-shots'); fs.mkdirSync(out, { recursive: true });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), t0 = Date.now(), log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s]`, ...a);
+const ps = (c) => execFileSync('powershell.exe', ['-NoProfile', '-Command', c]).toString().trim();
+const desk = (n) => { try { ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.X,$b.Y,0,0,$i.Size); $i.Save('${path.join(out, n + '.png')}')`); } catch (e) { log('Foto:', e.message.slice(0, 120)); } };
+const setup = path.resolve('release', fs.readdirSync('release').find((f) => /^Soul-.*-Setup\.exe$/.test(f))), inst = path.join(L, 'Programs', 'Soul'), oldInst = path.join(L, 'Programs', 'SOUL AI'), exe = path.join(inst, 'Soul.exe');
+const run = (f, a) => { const r = spawnSync(f, a, { timeout: 600000 }); log(path.basename(f), a.join(' '), '->', r.status); return r.status; };
+
+(async () => {
+  // ---- update from the previous version keeps the data and removes the old program
+  if (process.env.SOUL_OLD_SETUP && fs.existsSync(process.env.SOUL_OLD_SETUP)) {
+    assert.equal(run(process.env.SOUL_OLD_SETUP, ['/S']), 0); assert.ok(fs.existsSync(path.join(oldInst, 'SOUL AI.exe')), 'alte Version installiert');
+    fs.mkdirSync(path.join(A, 'SOUL AI'), { recursive: true }); fs.writeFileSync(path.join(A, 'SOUL AI', 'memory.json'), JSON.stringify([{ id: 'm1', type: 'fact', content: 'Lieblingsfarbe Gold', tags: [], created: 1, updated: 1 }])); fs.writeFileSync(path.join(oldInst, 'eigene-datei.txt'), 'bleibt');
+  }
+  assert.equal(run(setup, ['/S']), 0); assert.ok(fs.existsSync(exe), 'Soul.exe installiert'); assert.ok(!fs.existsSync(path.join(oldInst, 'SOUL AI.exe')), 'altes Programm entfernt'); if (process.env.SOUL_OLD_SETUP) assert.ok(fs.existsSync(path.join(oldInst, 'eigene-datei.txt')), 'fremde Datei bleibt');
+  const sm = path.join(A, 'Microsoft', 'Windows', 'Start Menu', 'Programs'); assert.ok(fs.existsSync(path.join(sm, 'Soul.lnk'))); assert.ok(!fs.existsSync(path.join(sm, 'SOUL AI', 'SOUL AI.lnk')));
+  log('Version:', ps(`(Get-Item '${exe}').VersionInfo | ForEach-Object { $_.ProductName + ' ' + $_.ProductVersion }`), '| Größe MB:', ps(`[math]::Round((Get-ChildItem '${inst}' -Recurse | Measure-Object Length -Sum).Sum/1MB)`));
+  log('Engine:', spawnSync(path.join(inst, 'resources', 'llama', 'llama-server.exe'), ['--version']).stderr.toString().trim().split('\n').slice(0, 2).join(' | ')); log(spawnSync(path.join(inst, 'resources', 'llama', 'llama-server.exe'), ['--list-devices']).stdout.toString().trim());
+
+  // ---- first start
+  const app = await _electron.launch({ executablePath: exe, args: [], timeout: 90000 }), page = await app.firstWindow(), errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.waitForFunction(() => !!window.soul); const snap = async (n) => { await page.screenshot({ path: path.join(out, n + '.png') }).catch((e) => log('snap', e.message.slice(0, 100))); };
+  await wait(2500); await snap('start-1'); await wait(3500); await snap('start-2'); await page.keyboard.press('Escape'); await wait(3500); await snap('start-3');
+  const init = await page.evaluate(async () => { const i = await window.soul.init(); return { v: i.version, skills: (await window.soul.skills()).length, mem: (await window.soul.memoryList()).map((m) => m.content), brain: await window.soul.brain() }; }); log('init', JSON.stringify(init).slice(0, 900));
+  assert.ok(init.skills > 350); if (process.env.SOUL_OLD_SETUP) assert.ok(init.mem.includes('Lieblingsfarbe Gold'), 'Erinnerungen übernommen');
+
+  // ---- real brain, real voice
+  await page.evaluate(() => { window.__ev = []; window.soul.on((c, p) => { if (c === 'agent' && ['tool_start', 'tool_end', 'notice', 'turn_end'].includes(p.type)) window.__ev.push([p.type, p.name || '', JSON.stringify(p.input || p.text || p.reason || p.message || '').slice(0, 500), p.ok]); }); });
+  const dl = page.evaluate(() => window.soul.installBrain('soul-mini').then(() => 'ok', (e) => String(e.message))); await wait(9000); await snap('download'); log('Gehirn geladen:', await dl);
+  log('Stimme:', await page.evaluate(() => window.soul.installVoice().then(() => 'ok', (e) => String(e.message))));
+  const heard = await page.evaluate(async () => { const s = await window.soul.speak('Hallo, ich bin Soul. Heute ist ein schöner Tag.'); const f = s.samples ? Float32Array.from(s.samples) : null; const text = f ? await window.soul.listen(f, s.rate || s.sampleRate) : null; return { keys: Object.keys(s), n: f && f.length, rate: s.rate || s.sampleRate, text: text && (text.text || text) }; }).catch((e) => ({ error: e.message })); log('Sprechen und verstehen:', JSON.stringify(heard));
+  await page.evaluate(() => window.soul.setAccess('full'));
+  const ask = async (text, name, minutes, opts = {}) => {
+    log('NUTZER:', text); await page.evaluate(() => { window.__ev.length = 0; }); await page.locator('#input').fill(text); await page.locator('#input').press('Enter'); const end = Date.now() + minutes * 60000; let k = 0, seen = 0;
+    for (;;) { await wait(3000); const ev = await page.evaluate(() => window.__ev); for (; seen < ev.length; seen++) log('  ', ev[seen].join(' ').slice(0, 420)); if (ev.some((e) => e[0] === 'turn_end')) break; if (Date.now() > end) { log('  Zeit abgelaufen, breche ab'); await page.evaluate(() => window.soul.cancel()); break; } if (opts.desk && ++k % 8 === 0) desk(`${name}-${k}`); }
+    if (opts.desk) desk(name + '-ende'); await wait(1500); await snap(name); return page.evaluate(() => window.__ev);
+  };
+  await ask('Hallo Soul! Wer bist du und läufst du über eine Cloud?', 'chat-hallo', 6);
+  await ask('Öffne den Editor und schreibe dort: Hallo Welt von Soul', 'pc-editor', 10, { desk: true });
+  await ask('Öffne Paint und male ein einfaches Haus mit Tür, Dach und Sonne.', 'pc-paint', 14, { desk: true });
+  await ask('Starte einen Agenten im Hintergrund, der in einer Datei gedicht.txt ein kurzes Gedicht über den Winter schreibt.', 'agent', 8); await wait(60000); await snap('agent-spaeter'); log('Agenten:', JSON.stringify(await page.evaluate(() => window.soul.agents())).slice(0, 500));
+  log('Not-Aus:', JSON.stringify(await page.evaluate(() => window.soul.killSwitch(true)))); await wait(900); await snap('not-aus'); await page.evaluate(() => window.soul.killSwitch(false));
+  log('Fehler im Fenster:', JSON.stringify(errors)); await app.evaluate(({ app: a }) => a.quit()).catch(() => {}); await wait(6000);
+  try { fs.cpSync(path.join(L, 'Soul', 'logs'), path.join(out, 'logs'), { recursive: true }); fs.copyFileSync(path.join(A, 'SOUL AI', 'activity.log'), path.join(out, 'activity.log')); } catch (e) { log(e.message); }
+  log('Prozesse übrig:', ps("@(Get-Process Soul,llama-server -ErrorAction SilentlyContinue).Count"));
+
+  // ---- uninstall
+  spawnSync(path.join(inst, 'Uninstall Soul.exe'), ['/S']); for (let i = 0; i < 30 && fs.existsSync(exe); i++) await wait(1000);
+  assert.ok(!fs.existsSync(exe), 'deinstalliert'); assert.ok(fs.existsSync(path.join(A, 'SOUL AI')), 'persönliche Daten bleiben'); assert.ok(!fs.existsSync(path.join(sm, 'Soul.lnk'))); assert.deepEqual(errors.filter((e) => !/net::ERR|favicon/.test(e)), []); log('Alles in Ordnung');
+})().then(() => process.exit(0), (e) => { console.error(e); desk('fehler'); process.exit(1); });

@@ -27,7 +27,7 @@ class Knowledge {
   constructor(dir) { this.file = path.join(dir, 'knowledge.db'); this.db = null; }
   open() {
     if (this.db) return this.db;
-    const { DatabaseSync } = require('node:sqlite'); this.db = new DatabaseSync(this.file);
+    const { DatabaseSync } = require('node:sqlite'); fs.mkdirSync(path.dirname(this.file), { recursive: true }); this.db = new DatabaseSync(this.file);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
       CREATE TABLE IF NOT EXISTS sources(path TEXT PRIMARY KEY, added INTEGER);
       CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, path TEXT UNIQUE, source TEXT, mtime REAL, size INTEGER, chars INTEGER);

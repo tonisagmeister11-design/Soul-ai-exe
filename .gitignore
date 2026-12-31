@@ -3,3 +3,5 @@ dist/
 release/
 *.log
 vendor/
+ci-shots/
+old-setup.exe

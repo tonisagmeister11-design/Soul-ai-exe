@@ -11,6 +11,7 @@ function repair(input, issues) {
     for (const k of pth.slice(0, -1)) o = o && o[k];
     if (!o || typeof o !== 'object') continue;
     const k = pth[pth.length - 1], v = o[k];
+    if (v === undefined) continue; // a missing field cannot be guessed
     if (v === null || v === '') { delete o[k]; changed = true; }
     else if (typeof v === 'string' && is.expected !== 'string') { try { o[k] = JSON.parse(v); changed = true; } catch { if (is.expected === 'array') { o[k] = v.split(/\s*,\s*/).filter(Boolean); changed = true; } } }
     else if (is.expected === 'string' && typeof v !== 'string') { o[k] = typeof v === 'object' ? JSON.stringify(v) : String(v); changed = true; }

@@ -1,0 +1,136 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const P = require('../src/main/permissions');
+const catalog = require('../src/main/brain/catalog');
+const { downloadAll } = require('../src/main/brain/downloader');
+const { parseDevices, pickContext } = require('../src/main/brain/engine');
+const { parsePartial } = require('../src/main/brain/partial-json');
+const packs = require('../src/main/agent/toolpacks');
+const H = require('../src/main/agent/history');
+const { Profiles } = require('../src/main/agent/profiles');
+const { runLoop, Cancelled } = require('../src/main/agent/loop');
+const { Memory } = require('../src/main/memory');
+const { Knowledge } = require('../src/main/knowledge');
+const { Skills } = require('../src/main/skills');
+const { buildRegistry } = require('../src/main/tools');
+const { sanitizeSvg, verifyFile } = require('../src/main/tools/creative');
+const { parseKeys } = require('../src/main/helpers/pc');
+const { looseFind } = require('../src/main/tools/files');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'soul-'));
+function perms(settings, confirmFn) { const dir = tmp(); return { dir, p: new P.Permissions({ store: { get: () => ({ workspaceDir: dir, allowedDirs: [], ...settings }) }, logDir: dir, confirmFn }) }; }
+const listen = (handler) => new Promise((r) => { const s = http.createServer(handler); s.listen(0, '127.0.0.1', () => r({ s, url: 'http://127.0.0.1:' + s.address().port })); });
+
+// ------------------------------------------------------------------ no cloud
+test('no cloud AI service, no API key anywhere in the program', () => {
+  const bad = /anthropic|openai\.com|generativelanguage|openrouter|\/\/api\.(x|groq|mistral)\.|sk-ant|x-api-key/i, hits = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.(js|html|css|ps1)$/.test(e.name)) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (bad.test(l)) hits.push(path.relative('.', f) + ':' + (i + 1) + ' ' + l.trim().slice(0, 100)); }); } };
+  walk(path.join(__dirname, '..', 'src')); assert.deepEqual(hits, []);
+  const pkg = require('../package.json'); assert.ok(!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((n) => /anthropic|openai/.test(n)));
+});
+
+// ------------------------------------------------------------------ brain
+test('every model file is pinned to a revision, size and checksum', () => {
+  for (const b of catalog.BASES) { assert.match(b.rev, /^[0-9a-f]{40}$/); for (const f of b.files) { assert.match(f.sha256, /^[0-9a-f]{64}$/); assert.ok(f.size > 1e8); assert.ok(catalog.fileUrl(b, f).startsWith('https://huggingface.co/')); } }
+});
+test('recommends a brain that fits the machine', () => {
+  assert.equal(catalog.recommend({ ramGB: 4, vramGB: 0 }), 'soul-mini');
+  assert.equal(catalog.recommend({ ramGB: 8, vramGB: 0 }), 'soul-basis');
+  assert.equal(catalog.recommend({ ramGB: 16, vramGB: 8 }), 'soul-plus');
+  assert.equal(catalog.recommend({ ramGB: 32, vramGB: 12 }), 'soul-max');
+  for (const ramGB of [6, 8, 16, 24, 32, 64]) assert.ok(catalog.fits(catalog.get(catalog.recommend({ ramGB, vramGB: 0 })), { ramGB, vramGB: 0 }), ramGB + ' GB');
+  assert.equal(catalog.resolve('nimm Soul Plus'), 'soul-plus'); assert.equal(catalog.resolve('das stärkste', { ramGB: 8 }), 'soul-basis'); assert.equal(catalog.resolve('irgendwas'), null);
+});
+test('graphics cards: integrated ones do not count as extra memory', () => {
+  const d = parseDevices('Available devices:\n  Vulkan0: NVIDIA GeForce RTX 4070 (12282 MiB, 11900 MiB free)\n  Vulkan1: Intel(R) UHD Graphics 770 (16000 MiB, 15000 MiB free)\n');
+  assert.deepEqual(d.map((x) => x.integrated), [false, true]); assert.equal(d[0].totalGB, 12);
+  assert.equal(pickContext(catalog.get('soul-max'), { ramGB: 128, vramGB: 24 }), 262144); assert.equal(pickContext(catalog.get('soul-mini'), { ramGB: 6 }), 32768); assert.equal(pickContext(catalog.get('soul-max'), {}, 5e6), 1000000);
+});
+test('downloader: resumes after an interruption and rejects wrong files', async () => {
+  const data = crypto.randomBytes(3e6), sha256 = crypto.createHash('sha256').update(data).digest('hex'); let n = 0; const ranges = [];
+  const { s, url } = await listen((q, r) => { n++; const from = q.headers.range ? +/bytes=(\d+)/.exec(q.headers.range)[1] : 0; ranges.push(from); r.writeHead(from ? 206 : 200, { 'content-length': data.length - from }); if (n === 1) { r.write(data.subarray(0, 1e6)); setTimeout(() => r.destroy(), 80); } else r.end(data.subarray(from)); });
+  const dir = tmp(), dest = path.join(dir, 'm', 'a.gguf'), phases = new Set();
+  await downloadAll([{ url, dest, size: data.length, sha256 }], { onProgress: (p) => phases.add(p.phase) });
+  assert.ok(fs.readFileSync(dest).equals(data)); assert.ok(ranges[1] > 0, 'second request continues'); assert.ok(phases.has('verify') && phases.has('done'));
+  await assert.rejects(downloadAll([{ url, dest: path.join(dir, 'b.gguf'), size: data.length, sha256: '0'.repeat(64) }]), /Prüfsumme/); assert.ok(!fs.existsSync(path.join(dir, 'b.gguf')) && !fs.existsSync(path.join(dir, 'b.gguf.part')));
+  s.close();
+});
+test('partial tool arguments can be previewed', () => {
+  assert.equal(parsePartial('{"path":"a.js","content":"const a').content, 'const a'); assert.equal(parsePartial('{"path":"a.js","con').path, 'a.js'); assert.equal(parsePartial('{"a":"x\\').a, 'x');
+});
+
+// ------------------------------------------------------------------ permissions
+test('commands: secrets refused, destructive ones recognised, normal work free', () => {
+  for (const c of ['Remove-Item -Recurse C:\\x', 'winget install Blender', 'pip install numpy', 'npm install -g x', 'shutdown /s', 'reg add HKLM\\x', 'git push origin main']) assert.ok(P.isCriticalCommand(c), c);
+  for (const c of ['npm install', 'npm run build', 'python main.py', 'git status', 'dir', 'gradle build']) assert.ok(!P.isCriticalCommand(c), c);
+  for (const c of ['format c:', 'shutdown /r', 'Remove-Item C:\\Windows -Recurse', 'del /s /q C:\\', 'git push']) assert.ok(P.isCatastrophicCommand(c), c);
+  assert.ok(!P.isCatastrophicCommand('del build\\app.obj')); assert.ok(P.isSecretCommand('cmdkey /list')); assert.ok(!P.isSecretCommand('dir'));
+});
+test('access levels: full access works without asking, but not for irreversible things or passwords', async () => {
+  const asked = [], { p, dir } = perms({ access: 'full', permissions: { ...P.ACCESS.full } }, async (r) => { asked.push(r); return false; });
+  await p.checkPath(path.join(os.tmpdir(), 'other.txt'), 'write'); await p.checkPath('x.txt', 'delete'); await p.requireCommand('winget install Git.Git'); assert.equal(asked.length, 0);
+  await assert.rejects(p.requireCommand('format c:')); assert.equal(asked.length, 1);
+  await assert.rejects(p.requireCommand('cmdkey /list'), /Zugangsdaten/); await assert.rejects(p.checkPath(path.join(os.homedir(), '.ssh', 'id_rsa'), 'read'), /Geschützt/); await assert.rejects(p.checkPath(path.join(dir, '.env'), 'read')); assert.equal(asked.length, 1, 'secrets are refused without a question');
+});
+test('standard access asks outside the work folder, off means off, emergency stop stops everything', async () => {
+  const asked = [], { p, dir } = perms({ permissions: { ...P.ACCESS.standard, screen: 'off' } }, async (r) => { asked.push(r); return 'remember'; });
+  assert.equal(await p.checkPath('a/b.txt', 'write'), path.join(dir, 'a', 'b.txt')); assert.equal(asked.length, 0);
+  await p.checkPath(path.join(os.tmpdir(), 'elsewhere.txt'), 'write'); assert.equal(asked[0].critical, true); await p.checkPath('x.txt', 'delete'); assert.equal(asked.length, 2);
+  await assert.rejects(p.require('screen', { title: 'x' }), /deaktiviert/);
+  await p.forActor('Bauer').requireCommand('winget install Git.Git'); assert.equal(asked[2].actor, 'Bauer', 'a confirmation names the agent');
+  p.halt(); await assert.rejects(p.checkPath('x.txt', 'read'), /NOT-AUS/); await assert.rejects(p.forActor('Bauer').require('files', {}), /NOT-AUS/); p.resume(); await p.checkPath('x.txt', 'read');
+});
+
+// ------------------------------------------------------------------ tools
+test('every tool belongs to exactly one pack and has a valid definition', () => {
+  const reg = buildRegistry(), defs = reg.definitions(), names = defs.map((d) => d.function.name), listed = packs.ORDER.flatMap((p) => packs.PACKS[p].tools);
+  assert.deepEqual([...names].sort(), [...listed].sort()); assert.equal(new Set(listed).size, listed.length);
+  for (const d of defs) { assert.equal(d.type, 'function'); assert.equal(d.function.parameters.type, 'object'); assert.ok(d.function.description.length > 10); }
+  assert.ok(!packs.packList().includes('plan ('), 'plan mode is only the user\'s switch');
+});
+test('tool packs follow the request', () => {
+  const g = (t) => packs.guessPacks(t);
+  assert.ok(g('Öffne Paint und male ein Haus').includes('pc')); assert.ok(g('Öffne auf YouTube den Kanal von TV').includes('browser')); assert.ok(g('Erstelle 5 Agents').includes('agents')); assert.ok(g('Bau mir ein 3D-Modell').includes('design3d')); assert.ok(g('komprimiere die EXE').includes('build')); assert.deepEqual(g('Wie geht es dir?'), []);
+});
+test('slightly wrong tool input is repaired, really wrong input is refused', async () => {
+  const reg = buildRegistry(), { p, dir } = perms({ permissions: P.ACCESS.standard }, async () => true), ctx = { perms: p, conv: {}, signal: new AbortController().signal, progress() {}, projects: { active: () => ({ path: dir }) }, recordChange() {}, store: { get: () => ({ workspaceDir: dir }) } };
+  const ok = await reg.execute({ name: 'todo_write', input: { todos: JSON.stringify([{ content: 'a', status: 'pending' }]) } }, ctx); assert.equal(ok.isError, false, ok.content);
+  const no = await reg.execute({ name: 'write_file', input: { path: 'x' } }, ctx); assert.equal(no.isError, true); assert.match(no.content, /Ungültige Eingabe/); assert.equal((await reg.execute({ name: 'gibt_es_nicht', input: {} }, ctx)).isError, true);
+});
+test('file edits tolerate different indentation but stay unique', () => { assert.ok(looseFind('function a() {\n    return 1;\n}\n', 'function a() {\n  return 1;\n}')); assert.ok(!looseFind('abc', 'xyz')); });
+test('key combinations', () => { assert.deepEqual(parseKeys('ctrl+s').vks, [0x11, 0x53]); assert.deepEqual(parseKeys('alt+F4').vks, [0x12, 0x73]); assert.equal(parseKeys('win+r').ext[0], true); assert.throws(() => parseKeys('ctrl+banana')); });
+test('svg drawings cannot contain scripts', () => { const s = sanitizeSvg('x<svg viewBox="0 0 10 10"><script>alert(1)</script><rect onclick="x()" width="5"/><a href="javascript:e()">x</a><foreignObject><div>x</div></foreignObject></svg>y'); assert.ok(!/script|onclick|javascript|foreignObject/i.test(s), s); assert.ok(s.startsWith('<svg') && s.endsWith('</svg>') && s.includes('xmlns=')); });
+test('exported 3D files are checked', () => { const g = Buffer.alloc(28); g.write('glTF', 0, 'ascii'); g.writeUInt32LE(2, 4); g.writeUInt32LE(28, 8); assert.equal(verifyFile('glb', g), null); g.writeUInt32LE(99, 8); assert.ok(verifyFile('glb', g)); assert.ok(verifyFile('stl', Buffer.alloc(90))); assert.ok(verifyFile('obj', Buffer.from('# leer'))); });
+
+// ------------------------------------------------------------------ memory, knowledge, skills, own models
+test('memory: search, no duplicates, survives a restart', () => { const d = tmp(), m = new Memory(d); m.add({ content: 'Der Nutzer entwickelt Minecraft-Plugins mit Java 21', type: 'preference' }); m.add({ content: 'Lieblingsfarbe ist Türkis' }); m.add({ content: 'lieblingsfarbe ist türkis' }); assert.equal(m.list().length, 2); assert.match(m.search('minecraft plugin')[0].content, /Minecraft/); assert.equal(new Memory(d).list().length, 2); });
+test('own models are stored and found by name', () => { const d = tmp(), p = new Profiles(d); p.upsert({ name: 'Bauer', instructions: 'Du baust Spiele', packs: ['code'], base: 'soul-mini' }); assert.equal(new Profiles(d).find('Bauer').instructions, 'Du baust Spiele'); assert.throws(() => p.upsert({ name: '' })); assert.throws(() => p.upsert({ name: 'X', base: 'gpt' })); assert.ok(p.remove(p.find('bauer').id)); assert.equal(p.list().length, 0); });
+test('bundled skills load and are found with German words', () => { const s = new Skills({ bundledDir: path.join(__dirname, '..', 'skills'), userDir: tmp() }); const l = s.list(); assert.ok(l.length > 350, String(l.length)); assert.ok(l.every((x) => x.license || x.source), 'every skill names its origin'); assert.ok(s.search('Spielfigur steuern in Godot').some((x) => /godot/i.test(x.name + x.description))); });
+test('old conversations can still be opened', () => { const c = H.migrate({ ui: [{ role: 'assistant', segments: [{ type: 'text', text: 'vorher' }] }, { role: 'user', text: 'Hallo' }, { role: 'assistant', segments: [{ type: 'text', text: 'Hi' }] }] }); assert.deepEqual(c.messages, [{ role: 'user', content: 'Hallo' }, { role: 'assistant', content: 'Hi' }]); });
+test('long histories are shortened without separating a call from its result', () => {
+  const m = [{ role: 'user', content: 'x' }]; for (let i = 0; i < 12; i++) m.push({ role: 'assistant', content: '', tool_calls: [{ id: 'c' + i, function: { name: 'read_file', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'c' + i, content: 'z'.repeat(5000) });
+  const before = H.estimate(m), at = H.tailStart(m, 4000); assert.notEqual(m[at].role, 'tool'); assert.ok(H.trimOld(m)); assert.ok(H.estimate(m) < before / 2);
+});
+
+// ------------------------------------------------------------------ agent loop against a scripted model server
+function script(turns) { const seen = []; return listen(async (q, r) => { let b = ''; for await (const c of q) b += c; const body = JSON.parse(b); seen.push(body); const t = turns[Math.min(seen.length - 1, turns.length - 1)]; r.writeHead(200, { 'content-type': 'text/event-stream' }); const ev = (d, f) => r.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: d, finish_reason: f || null }] }) + '\n\n'); if (t.text) for (const p of t.text.match(/.{1,5}/gs)) ev({ content: p }); (t.calls || []).forEach(([name, args], i) => { ev({ tool_calls: [{ index: i, id: `k${seen.length}_${i}`, function: { name, arguments: '' } }] }); for (const p of JSON.stringify(args).match(/.{1,9}/gs)) ev({ tool_calls: [{ index: i, function: { arguments: p } }] }); }); ev({}, t.finish || (t.calls ? 'tool_calls' : 'stop')); r.end('data: ' + JSON.stringify({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 20 } }) + '\n\ndata: [DONE]\n\n'); }).then((x) => ({ ...x, seen })); }
+function loopOpts(url, extra = {}) {
+  const { p, dir } = perms({ permissions: P.ACCESS.standard }, async () => true), events = [], sink = new Proxy({}, { get: (_t, k) => (...a) => { events.push([k, ...a]); } });
+  return { dir, events, o: { endpoint: async () => ({ url, key: 'k', ctx: 32768 }), registry: buildRegistry(), conv: { system: 's', messages: [{ role: 'user', content: 'los' }], packs: new Set(['code']) }, params: { thinking: 'off' }, signal: new AbortController().signal, sink, makeCtx: ({ conv, signal, progress }) => ({ perms: p, conv, signal, progress, projects: { active: () => ({ path: dir }) }, recordChange() {}, store: { get: () => ({ workspaceDir: dir }) } }), ...extra } };
+}
+test('loop: writes a real file, reports errors back to the model, checks itself, stops', async () => {
+  const { s, url, seen } = await script([{ calls: [['write_file', { path: 'a.txt', content: 'Hallo Welt' }], ['read_file', { path: 'fehlt.txt' }]] }, { calls: [['edit_file', { path: 'a.txt', old_text: 'Welt', new_text: 'Soul' }]] }, { text: 'Fertig, die Datei steht.' }, { text: 'OK' }]);
+  const { o, dir, events } = loopOpts(url, { selfCheck: true }); const text = await runLoop(o); s.close();
+  assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'Hallo Soul'); assert.equal(text, 'Fertig, die Datei steht.');
+  const results = seen[1].messages.filter((m) => m.role === 'tool'); assert.equal(results.length, 2); assert.equal(events.filter((e) => e[0] === 'toolEnd').map((e) => e[2].ok).join(), 'true,false,true'); assert.ok(!seen.some((b) => b.tools.some((t) => t.function.name === 'present_plan')));
+});
+test('loop: the same call over and over is stopped', async () => { const { s, url, seen } = await script([{ calls: [['list_files', { path: '.' }]] }, { calls: [['list_files', { path: '.' }]] }, { calls: [['list_files', { path: '.' }]] }, { text: 'Ich komme nicht weiter.' }]); const { o } = loopOpts(url); await runLoop(o); s.close(); assert.match(seen[3].messages.at(-1).content, /schon mehrfach/); });
+test('loop: tools outside the allowed set are refused', async () => { const { s, url, seen } = await script([{ calls: [['run_command', { command: 'echo x' }]] }, { text: 'ok, geht nicht' }]); const { o } = loopOpts(url, { allow: new Set(['read_file']) }); await runLoop(o); s.close(); assert.deepEqual(seen[0].tools.map((t) => t.function.name), ['read_file']); assert.match(seen[1].messages.at(-1).content, /nicht zur Verfügung/); });
+test('loop: cancelling ends the turn at once', async () => { const ac = new AbortController(), { s, url } = await listen((_q, r) => { r.writeHead(200); r.write('data: {"choices":[{"delta":{"content":"a"}}]}\n\n'); setTimeout(() => ac.abort(), 50); }); const { o } = loopOpts(url, { signal: ac.signal }); await assert.rejects(runLoop(o), Cancelled); s.closeAllConnections(); s.close(); });
+test('knowledge store finds what was added', async () => { const d = tmp(), src = path.join(d, 'texte'); fs.mkdirSync(src); fs.writeFileSync(path.join(src, 'a.md'), '# Drachenhöhle\nDer Schlüssel liegt unter dem dritten Stein.\n'); fs.writeFileSync(path.join(src, 'b.txt'), 'Einkaufsliste: Milch, Brot'); const k = new Knowledge(path.join(d, 'db')); await k.addPath(src); const hit = k.search('Wo ist der Schlüssel?'); k.close(); assert.match(JSON.stringify(hit), /dritten Stein/); });

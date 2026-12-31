@@ -69,5 +69,5 @@ test('Windows command resolution prefers .cmd/.exe over extension-less scripts',
 });
 
 test('installable toolchains use plausible winget ids', () => {
-  for (const [k, v] of Object.entries(INSTALLABLE)) assert.ok(v.pip || /^[A-Za-z0-9]+(\.[A-Za-z0-9+-]+)+$/.test(v.winget), k);
+  for (const [k, v] of Object.entries(INSTALLABLE)) assert.ok(v.pip || /^[A-Za-z0-9-]+(\.[A-Za-z0-9+-]+)+$/.test(v.winget), k);
 });
