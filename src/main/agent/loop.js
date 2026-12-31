@@ -20,9 +20,10 @@ function thinkingBudget(setting, speed) {
  * make the template drop all earlier thoughts, and the engine would have to read the whole task again.
  */
 function asSent(messages) { return messages.map((m) => (m.role === 'user' && typeof m.content === 'string' && /^\[(System|Selbstkontrolle)\]/.test(m.content) ? { ...m, content: `<tool_response>\n${m.content}\n</tool_response>` } : m)); }
+const usable = (t) => !t || !t.available || t.available(); // tools that need a program which is not installed
 function toolDefs(registry, packs, allow) {
   const names = toolNames(packs);
-  return registry.definitions().filter((d) => names.has(d.function.name) && (!allow || allow.has(d.function.name)));
+  return registry.definitions().filter((d) => names.has(d.function.name) && (!allow || allow.has(d.function.name)) && usable(registry.get(d.function.name)));
 }
 
 /** Calls that may well be the same several times, and calls that change nothing more after the third time. */

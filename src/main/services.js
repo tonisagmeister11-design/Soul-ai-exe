@@ -69,6 +69,7 @@ function createServices(host) {
     s.agent.send(c, reports.join('\n\n') + '\n\nFasse dem Nutzer kurz zusammen, was die Agenten geschafft haben, wo die Ergebnisse liegen und was noch offen ist.', [], { auto: true, label: `Fertig: ${names.join(', ')}` }).catch(() => {});
   };
   s.touch = Date.now();
+  s.skills.missing = () => (require('./tools/creative').hasBlender() ? [] : ['blender']);
   /** Loads the brain and lets it read its instructions, so the first answer starts quickly. */
   s.preload = async () => {
     const p = s.brains.activeProfile(); if (!process.env.SOUL_ENGINE_URL && !s.brains.baseFor(p)) return null;

@@ -67,7 +67,7 @@ function sanitizeSvg(svg) {
 }
 
 function blenderPath() {
-  if (process.platform !== 'win32') return 'blender';
+  if (process.platform !== 'win32') return require('./build').resolveCmd('blender');
   const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map((r) => path.join(r, 'Blender Foundation'));
   for (const r of roots) {
     try {
@@ -79,6 +79,10 @@ function blenderPath() {
   const steam = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Blender\\blender.exe';
   return fs.existsSync(steam) ? steam : null;
 }
+
+/** Soul is only offered Blender when it is really there; looked up at most once a minute. */
+let blenderSeen = { at: 0, ok: false };
+function hasBlender() { if (Date.now() - blenderSeen.at > 60000) blenderSeen = { at: Date.now(), ok: !!blenderPath() }; return blenderSeen.ok; }
 
 function blueprintMarkdown(b) {
   const out = [`# ${b.title}`, '', b.goal || '', ''];
@@ -150,7 +154,7 @@ function tools() {
       },
     },
     {
-      name: 'blender_run_script', kind: '3d',
+      name: 'blender_run_script', kind: '3d', available: hasBlender,
       description: 'Führt dein eigenes Blender-Python-Skript (bpy) unsichtbar in Blender aus, für komplexe Modelle, Modifier und gerenderte Bilder. output_file = Datei, die das Skript erzeugt (z. B. models/schiff.glb oder render.png).',
       schema: z.object({ script: z.string(), output_file: z.string().optional().describe('relativ zum Projekt, z. B. models/schiff.glb'), timeout_sec: z.number().int().max(1800).optional() }),
       async run(inp, ctx) {
@@ -181,7 +185,7 @@ function tools() {
           display = { type: 'model-file', path: out, format: fmt, size: buf.length, verified: !problem, data: fmt === 'glb' ? buf.toString('base64') : null };
         }
         if (out && fs.existsSync(out) && /\.(png|jpe?g|webp)$/i.test(out)) return require('./files').tools().find((t) => t.name === 'read_file').run({ path: out }, ctx);
-        return { text: `Blender Exit-Code ${res.code}${out ? (fs.existsSync(out) ? `\nExport: ${out}` : '\nExport-Datei wurde NICHT erstellt.') : ''}\n${trimOutput(res.log, 10000)}`, display };
+        return { isError: res.code !== 0 || !!(out && !fs.existsSync(out)), text: `Blender Exit-Code ${res.code}${out ? (fs.existsSync(out) ? `\nExport: ${out}` : '\nExport-Datei wurde NICHT erstellt.') : ''}\n${trimOutput(res.log, 10000)}`, display };
       },
     },
     {
@@ -222,4 +226,4 @@ function tools() {
   ];
 }
 
-module.exports = { tools, sanitizeSvg, verifyFile, blueprintMarkdown };
+module.exports = { hasBlender, tools, sanitizeSvg, verifyFile, blueprintMarkdown };

@@ -39,7 +39,8 @@ class Skills {
   suggest(text, profile) {
     const own = ((profile && profile.skills) || []).map((i) => this.get(i)).filter(Boolean).slice(0, 5);
     if (!/(spiel|game|3-?d|unity|unreal|godot|roblox|minecraft|blender|three\.?js|shader|level|engine|modellier|datapack|plugin|render)/i.test(text || '')) return own;
-    return [...own, ...this.search(text, 4).filter((s) => s.score > 4 && !own.some((o) => o.id === s.id))].slice(0, 6);
+    const missing = (this.missing ? this.missing() : []).filter((x) => !String(text).toLowerCase().includes(x)), needs = (s) => missing.some((x) => `${s.id} ${s.name} ${s.description}`.toLowerCase().includes(x)); // no advice for programs that are not installed
+    return [...own, ...this.search(text, 12).filter((s) => !needs(s)).slice(0, 4).filter((s) => s.score > 4 && !own.some((o) => o.id === s.id))].slice(0, 6);
   }
   files(s) { const out = []; const rec = (d, r) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const f = path.join(d, e.name), q = r ? r + '/' + e.name : e.name; if (e.isDirectory()) rec(f, q); else out.push(q); } }; rec(s.dir, ''); return out.filter((f) => f !== 'SKILL.md'); }
   read(id, file) {

@@ -182,3 +182,9 @@ test('going round in circles ends with an honest summary, never endlessly', asyn
   settle(long, true); assert.equal(long[0].content[0].type, 'image_url'); assert.ok(long[2].content.length < 900); assert.ok(long[1].tool_calls[0].function.arguments.includes(CUT));
   const c = await script([{ calls: [['write_file', { path: 'a.txt', content: `abc [… 9 ${CUT} …]` }]] }, { text: 'ok' }]), k = loopOpts(c.url); await runLoop(k.o); c.s.close(); assert.ok(!fs.existsSync(path.join(k.dir, 'a.txt')));
 });
+test('what is not installed is neither offered as a tool nor recommended', () => {
+  const { toolDefs } = require('../src/main/agent/loop'), { Skills } = require('../src/main/skills'), reg = buildRegistry(), t = reg.get('blender_run_script'), names = () => toolDefs(reg, new Set(['design3d'])).map((x) => x.function.name), was = t.available;
+  t.available = () => false; assert.ok(!names().includes('blender_run_script') && names().includes('model3d_code')); t.available = () => true; assert.ok(names().includes('blender_run_script')); t.available = was;
+  const s = new Skills({ bundledDir: path.resolve('skills'), userDir: tmp() }), has = (q) => s.suggest(q).some((x) => /blender/i.test(x.id + x.name + x.description)); s.missing = () => ['blender'];
+  assert.ok(!has('Modelliere mir eine 3D-Rakete als GLB')); assert.ok(s.suggest('Modelliere mir eine 3D-Rakete als GLB').length); assert.ok(has('Modelliere ein Auto in Blender'));
+});
