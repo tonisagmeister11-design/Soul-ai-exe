@@ -1,9 +1,9 @@
 'use strict';
 // Main chat agent: owns the visible conversation, turns loop events into UI events and tracks file changes for "undo".
-const { runLoop, Cancelled, toolDefs } = require('./loop');
+const { runLoop, Cancelled, toolDefs, asSent } = require('./loop');
 const { chat } = require('../brain/client');
 const { systemPrompt, contextBlock } = require('./prompt');
-const { guessPacks } = require('./toolpacks');
+const { guessPacks, BASE } = require('./toolpacks');
 const H = require('./history');
 
 class Agent {
@@ -11,12 +11,13 @@ class Agent {
   emit(type, data) { this.ctx.emit('agent', { type, ...data }); }
   cancel() { if (this.abort) this.abort.abort(); }
 
-  /** Lets the engine read the instructions and tools ahead of time; the first answer then only has to process the message. */
+  /** Lets the engine read the instructions, tools and the conversation so far ahead of time; the next answer then only has to process the new message. */
   async warm(ep, profile) {
-    const c = this.ctx.conv, packs = new Set([...((c && c.packs) || []), ...((profile && profile.packs) || [])]);
+    if (this.warming) this.warming.abort();
+    const c = this.ctx.conv, past = (c && c.messages && c.messages.length && c.format === 2 && c.messages) || [], packs = new Set([...BASE, ...((c && c.packs) || []), ...((profile && profile.packs) || [])]);
     const system = (c && c.system && c.profileId === (profile ? profile.id : null) && c.system) || systemPrompt(this.ctx.store.get(), profile);
-    this.warming = new AbortController(); const t0 = Date.now();
-    try { const r = await chat(ep, { messages: [{ role: 'system', content: system }, { role: 'user', content: 'Hallo' }], tools: toolDefs(this.ctx.registry, packs), max_tokens: 1, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }, { signal: this.warming.signal }); this.ctx.emit('brain-state', { state: 'warm', ms: Date.now() - t0, tokens: r.usage && r.usage.prompt_tokens }); return r; } finally { this.warming = null; }
+    const own = this.warming = new AbortController(), t0 = Date.now();
+    try { const r = await chat(ep, { messages: [{ role: 'system', content: system }, ...asSent(past), { role: 'user', content: 'Hallo' }], tools: toolDefs(this.ctx.registry, packs), max_tokens: 1, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }, { signal: own.signal }); this.ctx.emit('brain-state', { state: 'warm', ms: Date.now() - t0, tokens: r.usage && r.usage.prompt_tokens }); return r; } finally { if (this.warming === own) this.warming = null; }
   }
 
   /** One user turn. attachments: [{kind:'image',mediaType,data,name} | {kind:'text',name,text}] · opts: { planMode, auto } */
@@ -30,7 +31,7 @@ class Agent {
       conv.autoRounds = opts.auto ? (conv.autoRounds || 0) + 1 : 0; // turns started by agent reports since the user last wrote
       const profile = brains.activeProfile();
       if (!conv.system || conv.profileId !== (profile ? profile.id : null)) { conv.system = systemPrompt(store.get(), profile); conv.profileId = profile ? profile.id : null; conv.lastContextTokens = 0; }
-      const packs = new Set(conv.packs || []);
+      const packs = new Set([...BASE, ...(conv.packs || [])]);
       for (const p of guessPacks(userText)) packs.add(p);
       for (const p of (profile && profile.packs) || []) packs.add(p);
       if (opts.planMode) packs.add('plan'); else packs.delete('plan');

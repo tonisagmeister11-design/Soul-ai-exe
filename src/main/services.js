@@ -56,7 +56,7 @@ function createServices(host) {
     if (host.notify && !view.every) host.notify(`${view.name} ist ${view.status === 'failed' ? 'gescheitert' : view.status === 'stopped' ? 'angehalten' : 'fertig'}`, String(view.result || '').slice(0, 180));
     if (!pending) s.deliverReports();
   };
-  s.onTurnFinished = (conv) => { if (host.isCompact && host.isCompact()) { host.compact(false); if (host.focus) host.focus(); } s.pcLock.release('main'); if (s.manager.hasReports(conv.id)) setTimeout(() => s.deliverReports(), 400); };
+  s.onTurnFinished = (conv) => { if (host.isCompact && host.isCompact()) { host.compact(false); if (host.focus) host.focus(); } s.pcLock.release('main'); if (s.manager.hasReports(conv.id)) setTimeout(() => s.deliverReports(), 400); else setTimeout(() => { if (conv === s.conv && !s.agent.busy && !s.perms.halted && !s.manager.activeCount() && (process.env.SOUL_ENGINE_URL || s.brains.status().loaded)) s.preload().catch(() => {}); }, 1500); }; // reads ahead for the next question
   s.manager = new AgentManager(s);
   s.agent = new Agent(s);
 

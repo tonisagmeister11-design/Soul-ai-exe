@@ -28,9 +28,13 @@ const HINTS = [
   ['skills', /(skill|unity|unreal|godot|roblox|minecraft|blender|three\.?js|shader|gameplay|spiel(e|s)?\b|\b3-?d\b)/i],
 ];
 
+// Always there in the main chat. The tool list stands at the very start of what the model reads: if it changed with the
+// first request, everything Soul has read ahead of time would have to be read again (about a minute on a PC without graphics card).
+const BASE = ['pc', 'browser'];
+
 function guessPacks(text) { const t = String(text || ''); return HINTS.filter(([, re]) => re.test(t)).map(([p]) => p); }
 function toolNames(packs) { const set = new Set(); for (const p of ORDER) if (p === 'core' || packs.has(p)) for (const t of PACKS[p].tools) set.add(t); return set; }
 function packOf(tool) { return ORDER.find((p) => PACKS[p].tools.includes(tool)) || null; }
 function packList(loaded) { return ORDER.filter((p) => p !== 'core' && !PACKS[p].hidden && !(loaded && loaded.has(p))).map((p) => `${p} (${PACKS[p].label})`).join('; '); }
 
-module.exports = { PACKS, ORDER, guessPacks, toolNames, packOf, packList };
+module.exports = { PACKS, ORDER, BASE, guessPacks, toolNames, packOf, packList };

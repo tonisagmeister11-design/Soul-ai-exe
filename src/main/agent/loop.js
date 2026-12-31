@@ -14,6 +14,11 @@ function thinkingBudget(setting, speed) {
   return speed < 12 ? THINK.short : speed < 30 ? THINK.normal : 4000;
 }
 
+/**
+ * Notes from the program itself look like tool results to the model's chat template. As ordinary user messages they would
+ * make the template drop all earlier thoughts, and the engine would have to read the whole task again.
+ */
+function asSent(messages) { return messages.map((m) => (m.role === 'user' && typeof m.content === 'string' && /^\[(System|Selbstkontrolle)\]/.test(m.content) ? { ...m, content: `<tool_response>\n${m.content}\n</tool_response>` } : m)); }
 function toolDefs(registry, packs, allow) {
   const names = toolNames(packs);
   return registry.definitions().filter((d) => names.has(d.function.name) && (!allow || allow.has(d.function.name)));
@@ -40,7 +45,7 @@ async function runLoop(o) {
     sink.start({ msgId, step });
     const think = thinkingBudget(o.params.thinking, o.speed && o.speed());
     const body = {
-      messages: [{ role: 'system', content: conv.system }, ...conv.messages],
+      messages: [{ role: 'system', content: conv.system }, ...asSent(conv.messages)],
       tools: toolDefs(registry, conv.packs, o.allow), parallel_tool_calls: true,
       temperature: o.params.temperature ?? 0.6, top_p: 0.95, top_k: 20, min_p: 0.02, max_tokens: maxOut, cache_prompt: true,
       chat_template_kwargs: { enable_thinking: think > 0 }, ...(think > 0 ? { reasoning_budget_tokens: think, reasoning_budget_message: '\nGenug überlegt, ich handle jetzt.\n' } : {}),
@@ -150,4 +155,4 @@ async function summarize(o, ep, tailBudget) {
   conv.compactions = (conv.compactions || 0) + 1; conv.lastContextTokens = 0;
 }
 
-module.exports = { runLoop, Cancelled, thinkingBudget, toolDefs, clip, textOf };
+module.exports = { runLoop, asSent, Cancelled, thinkingBudget, toolDefs, clip, textOf };

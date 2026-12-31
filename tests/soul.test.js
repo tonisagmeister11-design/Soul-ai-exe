@@ -155,3 +155,8 @@ test('drawing area and colour palette are found in a picture of the screen', () 
   const p = findPalette(img, win); assert.equal(p.length, 8); assert.deepEqual(nearest([200, 0, 0], p).rgb, [237, 28, 36]); assert.deepEqual(nearest([90, 50, 20], p).rgb, [185, 122, 87]); assert.ok(Math.abs(nearest([0, 150, 60], p).x - (300 + 3 * 24 + 9)) <= 2); assert.deepEqual(findPalette({ data: Buffer.alloc(W * H * 4, 255), width: W, height: H }, win), []);
   const area = { x: 0, y: 0, w: 1024, h: 728 }, work = { x: 110, y: 77, w: 580, h: 600 }, f = freeCorner(area, work); assert.equal(overlap(f, work), 0); assert.equal(freeCorner(area, null).w, 380);
 });
+test('what the model has already read stays the same from one step to the next', () => {
+  const { asSent, toolDefs } = require('../src/main/agent/loop'), { BASE, guessPacks } = require('../src/main/agent/toolpacks'), reg = buildRegistry(), names = (t) => toolDefs(reg, new Set([...BASE, ...guessPacks(t)])).map((x) => x.function.name);
+  assert.deepEqual(names('Hallo, wie geht es dir?'), names('Öffne auf YouTube den Kanal von Gronkh')); assert.deepEqual(names('Hallo'), names('Öffne Paint und male ein Haus')); assert.ok(names('Programmiere ein Spiel').includes('show_preview')); assert.ok(names('Hallo').length < 28);
+  const m = [{ role: 'user', content: 'Hallo' }, { role: 'assistant', content: 'x' }, { role: 'user', content: '[Selbstkontrolle] Prüfe.' }], s = asSent(m); assert.equal(s[0], m[0]); assert.match(s[2].content, /^<tool_response>\n\[Selbstkontrolle\] Prüfe\.\n<\/tool_response>$/); assert.equal(m[2].content, '[Selbstkontrolle] Prüfe.');
+});
