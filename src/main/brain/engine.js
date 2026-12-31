@@ -119,6 +119,7 @@ class Engine {
     const logFile = path.join(this.logDir, 'engine-' + id + '.log'); const log = fs.createWriteStream(logFile, { flags: 'w' });
     this.emit('brain-state', { id, state: 'loading', name: b.name, ctx });
     const proc = spawn(exe, args, { env: childEnv(exe), cwd: path.dirname(exe), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    try { os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {} // the PC stays smooth while Soul thinks
     entry.proc = proc; let tail = '';
     for (const st of [proc.stdout, proc.stderr]) st.on('data', (d) => { tail = (tail + d).slice(-4000); log.write(d); });
     let exited = null; proc.on('error', (e) => { exited = e.message; }); proc.on('exit', (c) => { exited = exited || 'Code ' + c; log.end(); if (entry.up) { this.running.delete(id); this.emit('brain-state', { id, state: entry.wanted ? 'stopped' : 'crashed', name: b.name }); } });

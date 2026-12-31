@@ -329,7 +329,7 @@ function tools() {
         const display = { type: 'preview', url, title: inp.title || rel || url, root: previewRoot, rel };
         if (!ctx.previewTest) return { text: `Live-Vorschau geöffnet: ${url}`, display };
         const { withImage } = require('./index'); const t = await ctx.previewTest(url, { keys: inp.keys, clickText: inp.click_text, signal: ctx.signal });
-        const text = `Vorschau: ${url}\n${t.errors.length ? 'FEHLER beim Ausführen:\n' + t.errors.map((e) => '- ' + e).join('\n') + '\nBitte beheben und erneut testen.' : 'Keine Fehlermeldungen.'}${t.logs.length ? '\nKonsole: ' + t.logs.join(' | ').slice(0, 800) : ''}${t.text ? '\nSichtbarer Text: ' + t.text.slice(0, 500) : ''}\nBild: so sieht es gerade aus.`;
+        const text = `Vorschau: ${url}\n${t.errors.length ? 'FEHLER beim Ausführen:\n' + t.errors.map((e) => '- ' + e).join('\n') + '\nBitte beheben und erneut testen.' : 'Keine Fehlermeldungen.'}${t.logs.length ? '\nKonsole: ' + t.logs.join(' | ').slice(0, 800) : ''}${t.text ? '\nSichtbarer Text: ' + t.text.slice(0, 500) : ''}${t.buttons && t.buttons.length ? `\nNoch nicht bedient. Knöpfe auf der Seite: ${t.buttons.map((b) => `"${b}"`).join(', ')}. Teste sie mit click_text und die Steuerung mit keys, bevor du fertig meldest.` : ''}\nBild: so sieht es gerade aus.`;
         return { content: t.image ? withImage(t.image, text) : text, text, display: { ...display, errors: t.errors } };
       },
     },

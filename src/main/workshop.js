@@ -38,8 +38,8 @@ class Workshop {
     wc.on('console-message', (e) => { const lv = e.level, m = `${e.message}${e.lineNumber ? ` (${String(e.sourceId || '').split('/').pop()}:${e.lineNumber})` : ''}`; if (/Electron Security Warning/.test(m)) return; if (lv === 'error') add(errors, m); else if (lv === 'warning') add(logs, 'Warnung: ' + m); else add(logs, m); });
     wc.on('did-fail-load', (_e, _c, d, u, main) => { if (main) add(errors, `Seite lädt nicht: ${d}`); else add(errors, `Nicht geladen: ${u} (${d})`); });
     const nap = (ms) => new Promise((r) => setTimeout(r, ms)); const done = new Promise((r) => { if (signal) signal.addEventListener('abort', r, { once: true }); });
-    let hung = false; wc.on('unresponsive', () => { hung = true; });
-    const js = (c, t = 4000) => Promise.race([wc.executeJavaScript(c, true), nap(t).then(() => { hung = true; throw new Error('keine Antwort'); })]);
+    // A busy PC answers slowly too, so a page only counts as hung after it stayed silent for a long time.
+    let hung = false; const js = (c, t = 15000) => (hung ? Promise.reject(new Error('keine Antwort')) : Promise.race([wc.executeJavaScript(c, true), nap(t).then(() => { hung = true; throw new Error('keine Antwort'); })]));
     try {
       ses.webRequest.onCompleted((d) => { if (d.statusCode >= 400 && !/favicon\.ico/.test(d.url)) add(errors, `Datei fehlt (${d.statusCode}): ${d.url}`); });
       await Promise.race([wc.loadURL(url).catch(() => {}), nap(15000), done]); await Promise.race([nap(wait), done]); if (signal && signal.aborted) throw Object.assign(new Error('Abgebrochen'), { name: 'AbortError' });
@@ -49,12 +49,13 @@ class Workshop {
         const KEY = { left: 'Left', right: 'Right', up: 'Up', down: 'Down', space: 'Space', enter: 'Return', esc: 'Escape', escape: 'Escape' };
         for (const k of String(keys || '').trim().split(/\s+/).filter(Boolean).slice(0, 60)) { const keyCode = KEY[k.toLowerCase()] || k; wc.sendInputEvent({ type: 'keyDown', keyCode }); await nap(90); wc.sendInputEvent({ type: 'keyUp', keyCode }); await nap(40); }
         if (keys) await nap(400);
-      } catch (e) { add(errors, 'Die Seite reagiert nicht (Endlosschleife?)'); }
+      } catch (e) { if (!hung) add(errors, 'Bedienung nicht möglich: ' + e.message); }
       if (clickText && clicked === false) add(logs, `Kein Knopf mit „${clickText}“ gefunden`);
       const text = hung ? '' : await js(`(document.body?document.body.innerText:'').replace(/\\s+/g,' ').trim().slice(0,700)`).catch(() => '');
-      let image = null; if (!hung) { const im = await Promise.race([wc.capturePage(), nap(5000).then(() => null)]); if (im && !im.isEmpty()) { const small = nativeImage.createFromBuffer(im.toPNG()).resize({ width: 960, quality: 'good' }); image = small.toJPEG(80).toString('base64'); if (blank(small)) add(errors, 'Das Bild ist einfarbig, es wird offenbar nichts gezeichnet'); } }
+      const buttons = hung || clickText || keys ? [] : await js(`[...document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')].filter((e)=>e.offsetParent).map((e)=>(e.innerText||e.value||'').trim().slice(0,30)).filter(Boolean).slice(0,8)`).catch(() => []);
+      let image = null; if (!hung) { const im = await Promise.race([wc.capturePage(), nap(15000).then(() => null)]); if (im && !im.isEmpty()) { const small = nativeImage.createFromBuffer(im.toPNG()).resize({ width: 960, quality: 'good' }); image = small.toJPEG(80).toString('base64'); if (blank(small)) add(errors, 'Das Bild ist einfarbig, es wird offenbar nichts gezeichnet'); } }
       if (hung) add(errors, 'Die Seite hängt, vermutlich eine Endlosschleife');
-      return { errors, logs, text, image };
+      return { errors, logs, text, image, buttons };
     } finally { if (!win.isDestroyed()) win.destroy(); }
   }
   close() { if (this.win && !this.win.isDestroyed()) this.win.destroy(); this.win = null; }

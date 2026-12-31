@@ -61,7 +61,19 @@ class App {
 
   // ---- agents around the being
   sats() { const l = [...this.agents.values()].filter((a) => ['running', 'waiting', 'scheduled'].includes(a.status)).slice(0, 12); this.being.setSatellites(l.map((a) => ({ id: a.id, name: a.name, color: a.color, busy: a.status === 'running' }))); const n = l.filter((a) => a.status === 'running').length, b = $('#rail [data-id="agents"]'); if (b) { const o = b.querySelector('.n'); if (o) o.remove(); if (n) b.append(h(`<span class="n">${n}</span>`)); } }
-  labels(l) { const box = $('#satlabels'); this.lab = this.lab || new Map(); const seen = new Set(); for (const s of l) { const a = this.agents.get(s.id); if (!a) continue; seen.add(s.id); let e = this.lab.get(s.id); if (!e) { e = h('<div><span></span><small></small></div>'); box.append(e); this.lab.set(s.id, e); } const t = a.name, d = a.status === 'running' ? agentAction(a.action) || 'arbeitet' : ''; if (e.t !== t + d) { e.t = t + d; e.firstChild.textContent = t; e.lastChild.textContent = d; e.style.color = a.color; } e.style.transform = `translate(${Math.min(innerWidth - 200, s.x + 13).toFixed(1)}px,${(s.y - 9).toFixed(1)}px)`; e.style.opacity = s.k * (s.front ? 1 : 0.42); } for (const [id, e] of this.lab) if (!seen.has(id)) { e.remove(); this.lab.delete(id); } }
+  /** Name tags of the agents: beside their light, never outside the stage and never on top of each other. */
+  labels(l) {
+    const box = $('#satlabels'), seen = new Set(), items = []; this.lab = this.lab || new Map();
+    const right = document.body.classList.contains('chatting') ? $('#talk').offsetLeft - 14 : innerWidth - 14;
+    for (const s of l) {
+      const a = this.agents.get(s.id); if (!a) continue; seen.add(s.id); let e = this.lab.get(s.id); if (!e) { e = h('<div><span></span><small></small></div>'); box.append(e); this.lab.set(s.id, e); e.dy = 0; }
+      const d = a.status === 'running' ? agentAction(a.action) || 'arbeitet' : ''; if (e.t !== a.name + d) { e.t = a.name + d; e.firstChild.textContent = a.name; e.lastChild.textContent = d; e.style.color = a.color; e.w = e.offsetWidth; e.hh = e.offsetHeight; }
+      const x = s.x + 13 + e.w > right ? Math.max(72, Math.min(s.x - 13, right) - e.w) : s.x + 13; items.push({ e, x, y: s.y - 9, k: s.k * (s.front ? 1 : 0.62) });
+    }
+    items.sort((p, q) => p.y - q.y); const done = [];
+    for (const i of items) { let y = i.y; for (const o of done) if (i.x < o.x + o.e.w + 6 && o.x < i.x + i.e.w + 6 && y < o.at + o.e.hh + 5 && y + i.e.hh + 5 > o.at) y = o.at + o.e.hh + 5; i.at = y; done.push(i); i.e.dy += (y - i.y - i.e.dy) * 0.18; i.e.style.transform = `translate(${i.x.toFixed(1)}px,${(i.y + i.e.dy).toFixed(1)}px)`; i.e.style.opacity = i.k; }
+    for (const [id, e] of this.lab) if (!seen.has(id)) { e.remove(); this.lab.delete(id); }
+  }
 
   // ---- everything the main process reports
   event(ch, p) {
