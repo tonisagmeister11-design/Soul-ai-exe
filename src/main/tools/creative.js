@@ -24,6 +24,12 @@ function verifyFile(format, buf) {
   return null;
 }
 
+/** What the measuring found out, in words a small model can act on. */
+function fitText(fit) {
+  if (!fit) return ''; const l = fit.loose || [];
+  return `${fit.list ? '\nTeile (x/y/z):\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${l.slice(0, 8).map((x) => x.text).join('; ')}${l.length > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: korrigiere die Positionen (y ist oben, x und z sind seitlich) und rufe model3d_code mit model_id erneut auf.` : ''}`;
+}
+
 /** Runs the model's own Three.js code in the isolated workshop window, saves and verifies the exported files. */
 async function buildModel(ctx, inp, modelId, version) {
   const name = safeName(inp.name), formats = inp.formats && inp.formats.length ? inp.formats : ['glb', 'stl'];
@@ -43,7 +49,7 @@ async function buildModel(ctx, inp, modelId, version) {
   reg[modelId].versions.push({ version, dir, files, stats: r.stats, ts: Date.now() }); saveReg(ctx, reg);
   const p = ctx.projects.active(); if (p) ctx.projects.addArtifact(p.id, { kind: '3d', name, path: dir });
   ctx.perms.log({ type: 'model3d', modelId, version, files: files.map((f) => f.path) });
-  const s = r.stats, text = `3D-Modell "${name}" (ID ${modelId}, Version ${version}): ${s.meshes} Teile, ${s.triangles} Dreiecke, Größe ${s.size.join(' × ')} m, Unterkante bei y=${s.minY}.${r.warnings.length ? '\nHinweise: ' + r.warnings.join('; ') : ''}\nDateien: ${files.map((f) => `${f.path} ${f.verified ? '(geprüft)' : '(FEHLER: ' + f.problem + ')'}`).join(', ')}\nDas Bild zeigt vorne, Seite, hinten und oben. Prüfe Proportionen und Details und verbessere den Code mit model_id, wenn etwas nicht stimmt.`;
+  const s = r.stats, text = `3D-Modell "${name}" (ID ${modelId}, Version ${version}): ${s.meshes} Teile, ${s.triangles} Dreiecke, Größe ${s.size.join(' × ')} m, Unterkante bei y=${s.minY}.${fitText(r.fit)}${r.warnings.length ? '\nHinweise: ' + r.warnings.join('; ') : ''}\nDateien: ${files.map((f) => `${f.path} ${f.verified ? '(geprüft)' : '(FEHLER: ' + f.problem + ')'}`).join(', ')}\nDas Bild zeigt vorne, Seite, hinten und oben. Prüfe Proportionen und Details und verbessere den Code mit model_id, wenn etwas nicht stimmt.`;
   const { withImage } = require('./index');
   return { content: withImage(r.preview, text), text, display: { type: 'model3d', modelId, version, files, stats: s, name, code: inp.code.slice(0, 60000), preview: r.poster || 'data:image/jpeg;base64,' + r.preview } };
 }

@@ -32,6 +32,20 @@ function strip(code) { // the usual scaffolding small models add although the en
     .replace(/^(\s*)(?:const|let|var)\s+scene\s*=\s*new\s+THREE\.Scene\(\s*\)\s*;?/gm, '$1').replace(/^(\s*)(?:const|let|var)\s+(THREE)\s*=.*$/gm, '$1');
 }
 
+/** Measures how the parts fit together: a list with positions, and groups of parts that touch nothing else. Pictures alone hide such mistakes. */
+function assembly(scene, whole) {
+  const f = (v) => [v.x, v.y, v.z].map((n) => +n.toFixed(2)).join('/'), parts = [], eps = Math.max(...whole.toArray()) * 0.012;
+  scene.traverse((o) => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return; const c = [].concat(o.material)[0], up = []; for (let p = o; p && p !== scene; p = p.parent) if (p.name) up.push(p.name); parts.push({ b, label: `${up[0] || o.geometry.type.replace('Geometry', '')}${c && c.color ? ' #' + c.color.getHexString() : ''}`, c: b.getCenter(new THREE.Vector3()), s: b.getSize(new THREE.Vector3()) }); });
+  if (parts.length > 1500) return { list: '', loose: [] };
+  const root = parts.map((_, i) => i), find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; }, big = parts.map((p) => p.b.clone().expandByScalar(eps / 2));
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (find(i) !== find(j) && big[i].intersectsBox(big[j])) root[find(i)] = find(j);
+  const groups = new Map(); parts.forEach((p, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
+  const vol = (l) => l.reduce((n, p) => n + (p.s.x + eps) * (p.s.y + eps) * (p.s.z + eps), 0), sorted = [...groups.values()].sort((a, b) => vol(b) - vol(a)), main = new THREE.Box3(); if (sorted[0]) sorted[0].forEach((p) => main.union(p.b));
+  const loose = sorted.slice(1).map((l) => { const b = new THREE.Box3(); l.forEach((p) => b.union(p.b)); const c = b.getCenter(new THREE.Vector3()), n = main.clampPoint(c, new THREE.Vector3()); return { text: `${[...new Set(l.map((p) => p.label))].slice(0, 3).join(', ')}${l.length > 1 ? ` (${l.length} Teile)` : ''} bei ${f(c)}, Abstand ${n.distanceTo(c).toFixed(2)} m` }; });
+  const same = new Map(); for (const p of parts) { const k = p.label.split(' #')[0] + f(p.s); if (!same.has(k)) same.set(k, []); same.get(k).push(p); }
+  const list = [...same.values()].slice(0, 16).map((l) => `${l[0].label}${l.length > 1 ? ' ×' + l.length : ''}: Mitte ${l.slice(0, 4).map((p) => f(p.c)).join(' und ')}, Größe ${f(l[0].s)}`).join('\n');
+  return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, main: `Mitte ${f(main.getCenter(new THREE.Vector3()))}, Größe ${f(main.getSize(new THREE.Vector3()))}` };
+}
 window.runModel = async (code, formats) => {
   const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; const src = strip(code), simplex = new SimplexNoise({ random: rng(7) }); let result;
   const env = {
@@ -62,7 +76,7 @@ window.runModel = async (code, formats) => {
   if (!Number.isFinite(size.length()) || size.length() === 0) return { error: 'Das Modell hat keine Ausdehnung.' };
   if (Math.abs(box.min.y) > size.y * 0.05 + 0.001) warnings.push(box.min.y > 0 ? 'das Modell schwebt über dem Boden' : 'das Modell ragt unter den Boden (y < 0)');
   if (meshes === 1 && tris < 100) warnings.push('sehr einfach, mehr Details würden es deutlich besser machen');
-  const { sheet: preview, poster } = await render4(scene, box);
+  const fit = assembly(scene, size); const { sheet: preview, poster } = await render4(scene, box);
   // instanced meshes become normal ones so every format contains them
   const exp = scene.clone(true); const inst = []; exp.traverse((o) => { if (o.isInstancedMesh) inst.push(o); });
   for (const o of inst) { const g = new THREE.Group(); g.name = o.name || 'Kopien'; const m = new THREE.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); const c = new THREE.Mesh(o.geometry, o.material); m.decompose(c.position, c.quaternion, c.scale); g.add(c); } g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.scale.copy(o.scale); o.parent.add(g); o.removeFromParent(); }
@@ -74,7 +88,7 @@ window.runModel = async (code, formats) => {
     else if (f === 'stl') files.stl = await toB64(new Blob([new STLExporter().parse(exp, { binary: true })]));
   }
   const n = (x) => +x.toFixed(size.length() < 1 ? 3 : 2);
-  return { files, preview, poster, warnings, stats: { meshes, triangles: Math.round(tris), size: [n(size.x), n(size.y), n(size.z)], minY: n(box.min.y), animations: clips.length } };
+  return { files, preview, poster, fit, warnings, stats: { meshes, triangles: Math.round(tris), size: [n(size.x), n(size.y), n(size.z)], minY: n(box.min.y), animations: clips.length } };
 };
 function syntaxHint(src) { try { new Function(src); return ''; } catch { const lines = src.split('\n'); let bal = 0; for (const c of src.replace(/\/\/.*$/gm, '').replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/gs, '')) { if ('({['.includes(c)) bal++; if (')}]'.includes(c)) bal--; } return bal > 0 ? ` (es fehlen ${bal} schließende Klammern, der Code ist vielleicht abgeschnitten; ${lines.length} Zeilen)` : bal < 0 ? ' (eine Klammer zu viel)' : ''; } }
 

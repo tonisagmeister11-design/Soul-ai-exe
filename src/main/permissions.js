@@ -152,7 +152,7 @@ class Permissions {
   /** Resolve and check a file path. kind: 'read' | 'write' | 'delete' */
   async checkPath(p, kind, baseDir) {
     this.assertRunning();
-    const abs = path.resolve(baseDir || this.workspace(), p);
+    const abs = inBase(p, baseDir || this.workspace(), kind);
     const low = abs.toLowerCase(), real = realPath(abs).toLowerCase(), hit = (q, list) => list.some((pp) => q === pp || q.startsWith(pp + path.sep)), under = (list) => hit(low, list) || hit(real, list); // links and short names count as their target
     if (under(this.protected.secret) || SECRET_FILE.test(abs) || SECRET_FILE.test(real)) throw new PermissionError('Geschützt: Hier liegen Zugangsdaten, darauf greift Soul nicht zu: ' + path.basename(abs));
     const inside = this.allowedDirs().some((d) => isInside(abs, d) && isInside(realPath(abs), realPath(d)));
@@ -175,5 +175,12 @@ class Permissions {
 }
 
 class PermissionError extends Error { constructor(m) { super(m); this.name = 'PermissionError'; } }
+
+/** Relative paths start in the project folder. Models often repeat its name in front ("Spiel/main.py" inside "Spiel"): then the file inside the project is meant. */
+function inBase(p, base, kind) {
+  const parts = String(p).split(/[\\/]+/), abs = path.resolve(base, p);
+  if (kind === 'delete' || (parts.length < 2 && kind !== 'read') || path.isAbsolute(p) || !parts[0] || parts[0].toLowerCase() !== path.basename(base).toLowerCase() || fs.existsSync(path.join(base, parts[0]))) return abs;
+  return path.resolve(base, ...parts.slice(1));
+}
 
 module.exports = { Permissions, PermissionError, CATEGORIES, ACCESS, isCriticalCommand, isCatastrophicCommand, isSecretCommand, isInside, SECRET_FILE };

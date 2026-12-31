@@ -15,6 +15,14 @@ const IGNORE_DIRS = new Set(['node_modules', '.git', '.soul', '__pycache__', '.v
 
 function safeName(s) { return String(s || 'Projekt').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Projekt'; }
 
+/** Folder a command runs in. A missing one is named clearly, otherwise the system only reports that the shell was not found. */
+async function workDir(ctx, cwd) {
+  if (!cwd) return projectDir(ctx);
+  const abs = await ctx.perms.checkPath(cwd, 'read', projectDir(ctx));
+  let st = null; try { st = await fsp.stat(abs); } catch {}
+  if (!st || !st.isDirectory()) throw new Error(`Den Ordner ${abs} gibt es nicht. Ohne cwd läuft der Befehl im Projektordner ${projectDir(ctx)}.`);
+  return abs;
+}
 function projectDir(ctx) {
   const p = ctx.projects.active();
   if (p && fs.existsSync(p.path)) return p.path;
@@ -257,7 +265,7 @@ function tools() {
       description: 'Führt einen Befehl aus (unter Windows PowerShell) und liefert Ausgabe und Exit-Code. Für Skripte, Tests, Compiler, Paketmanager und alles andere am PC. Startet Programme nicht im Fenster: dafür open, für Server start_process.',
       schema: z.object({ command: z.string().min(1), cwd: z.string().optional(), timeout_sec: z.number().int().min(1).max(1800).optional(), purpose: z.string().optional().describe('Kurz: wozu der Befehl dient') }),
       async run(inp, ctx) {
-        const cwd = inp.cwd ? await ctx.perms.checkPath(inp.cwd, 'read', projectDir(ctx)) : projectDir(ctx);
+        const cwd = await workDir(ctx, inp.cwd);
         const critical = await ctx.perms.requireCommand(inp.command, { detail: `${inp.command}\n\nOrdner: ${cwd}${inp.purpose ? '\nZweck: ' + inp.purpose : ''}`, grantKey: 'cmd:' + inp.command.split(/\s+/)[0].toLowerCase() });
         ctx.perms.log({ type: 'command', command: inp.command, cwd, critical });
         ctx.progress({ phase: 'run', message: inp.command });
@@ -270,11 +278,11 @@ function tools() {
           const onData = (stream) => (d) => { const s = d.toString('utf8'); out += s; ctx.progress({ phase: 'output', stream, chunk: s }); };
           child.stdout.on('data', onData('stdout'));
           child.stderr.on('data', onData('stderr'));
-          child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, out: out + '\n' + e.message }); });
+          child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, failed: true, out: out + '\nDer Befehl konnte nicht gestartet werden: ' + e.message }); });
           child.on('close', (code) => { clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); resolve({ code, out }); });
         });
         const text = trimOutput(res.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, ''));
-        return { text: `Exit-Code: ${res.code}\n${text || '(keine Ausgabe)'}`, isError: false, display: { type: 'terminal', command: inp.command, cwd, code: res.code, output: text.slice(-12000) } };
+        return { text: `Exit-Code: ${res.code}\n${text || '(keine Ausgabe)'}`, isError: !!res.failed, display: { type: 'terminal', command: inp.command, cwd, code: res.code, output: text.slice(-12000) } };
       },
     },
     {
@@ -282,7 +290,7 @@ function tools() {
       description: 'Startet etwas, das länger läuft (Server, Spiel, Bot), im Hintergrund und zeigt die ersten Ausgaben.',
       schema: z.object({ name: z.string().describe('eindeutiger Name, z. B. "devserver"'), command: z.string(), cwd: z.string().optional(), wait_sec: z.number().min(0).max(60).optional() }),
       async run(inp, ctx) {
-        const cwd = inp.cwd ? await ctx.perms.checkPath(inp.cwd, 'read', projectDir(ctx)) : projectDir(ctx);
+        const cwd = await workDir(ctx, inp.cwd);
         await ctx.perms.requireCommand(inp.command, { title: 'Hintergrundprozess starten', detail: `${inp.command}\nOrdner: ${cwd}`, grantKey: 'proc:' + inp.command.split(/\s+/)[0].toLowerCase() });
         if (processes.has(inp.name)) { killTree(processes.get(inp.name).child); processes.delete(inp.name); }
         const child = shellSpawn(inp.command, cwd);

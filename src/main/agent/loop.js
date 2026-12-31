@@ -4,6 +4,7 @@
 const { chat, EngineError } = require('../brain/client');
 const H = require('./history');
 const { toolNames, packOf } = require('./toolpacks');
+const { review } = require('./review');
 
 class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name = 'AbortError'; } }
 
@@ -75,11 +76,16 @@ async function runLoop(o) {
       const checking = checks > 0 && /^\W*(ok|fertig|erledigt|alles erledigt)\W*$/i.test(text);
       if (checking) { sink.discard(msgId); conv.messages.pop(); return finalText; }
       conv.messages.push(msg); sink.end(msgId, 'stop'); finalText = text;
-      // Self-check: after real work Soul looks at its own result once more before it stops.
-      if (o.selfCheck && acted >= 2 && checks < 1) {
-        checks++; acted = 0; sink.state('checking');
-        conv.messages.push({ role: 'user', content: '[Selbstkontrolle] Vergleiche das Ergebnis mit dem Auftrag. Fehlt etwas oder ist etwas ungeprüft, arbeite jetzt mit Werkzeugen weiter. Ist alles erledigt, antworte nur mit: OK' });
-        continue;
+      // Self-check: after real work a second, unbiased look at the result. Only a concrete problem sends Soul back to work.
+      if (o.selfCheck && acted >= 2 && checks < 2) {
+        checks++; acted = 0; sink.state('checking'); let problem = null;
+        try { problem = await review(ep, conv.messages, text, { signal, budget: thinkingBudget('auto', o.speed && o.speed()) }); } catch (e) { if (signal.aborted) throw new Cancelled(); }
+        if (o.log) o.log({ tool: 'selbstkontrolle', ok: !problem, ms: 0, summary: problem || 'OK' });
+        if (problem) {
+          sink.notice('info', 'Selbstkontrolle: ' + problem.slice(0, 200));
+          conv.messages.push({ role: 'user', content: `[Selbstkontrolle] Ein unabhängiger Prüfer meldet: ${problem}\nSieh nach, ob das stimmt. Wenn ja, behebe es jetzt mit Werkzeugen, teste das Ergebnis und nenne dem Nutzer danach das neue Ergebnis. Wenn nein, antworte nur mit: OK` });
+          continue;
+        }
       }
       return finalText;
     }
