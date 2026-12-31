@@ -41,6 +41,7 @@ const LFS = `uniform float uTime,uShow,uEnergy; uniform vec3 uC2,uC3; varying fl
 const glow = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), q = g.createRadialGradient(128, 128, 0, 128, 128, 128); q.addColorStop(0, 'rgba(255,255,255,.7)'); q.addColorStop(0.2, 'rgba(255,255,255,.26)'); q.addColorStop(0.55, 'rgba(255,255,255,.06)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c); };
 const damp = (a, b, l, dt) => a + (b - a) * (1 - Math.exp(-l * dt));
 
+const DENSE = { code: 0.26, cursor: 0.3, gear: 0.36, eye: 0.65, team: 0.65, word: 0.8 };
 export class Being {
   constructor(el, { reduced = false, quality = 'auto', onSatellites = null } = {}) {
     this.el = el; this.reduced = reduced; this.onSatellites = onSatellites; this.count = { low: 16000, medium: 42000, high: 88000 }[quality] || 60000; this.auto = quality === 'auto';
@@ -56,7 +57,7 @@ export class Being {
     const spr = (o) => new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true, ...o }));
     this.spr = spr; this.aura = spr({ opacity: 0.16 }); this.aura.scale.setScalar(6.2); this.root.add(this.aura); this.core = spr({ opacity: 0 }); this.root.add(this.core);
     const wave = this.shock = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 128), new THREE.MeshBasicMaterial({ color: 0xffe2b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, side: THREE.DoubleSide })); this.scene.add(wave);
-    if (quality !== 'low') { this.composer = new EffectComposer(r); this.composer.addPass(new RenderPass(this.scene, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.72, 0.12); this.composer.addPass(this.bloom); this.u.uGain.value = 1; } // the composer writes display colours, a direct render does not: match the brightness
+    if (quality !== 'low') { this.composer = new EffectComposer(r); this.composer.addPass(new RenderPass(this.scene, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.72, 0.12); this.composer.addPass(this.bloom); this.u.uGain.value = 1; } this.dense = 1; // the composer writes display colours, a direct render does not: match the brightness
     this.sats = new Map(); this.cur = 'spark'; this.mood = 'standby'; this.level = this.speak = 0; this.t = 0; this.last = performance.now(); this.morphT = 1; this.morphD = 1.4; this.mouse = [0, 0]; this.look = [0, 0]; this.pos = { x: 0, y: 0, s: 1 }; this.goal = { x: 0, y: 0, s: 1 }; this.zoom = 7.4; this.zoomTo = 7.4; this.spin = 0; this.showLinks = 0; this.pi = 0; this.slow = []; this.frame = 0;
     addEventListener('pointermove', (e) => { this.mouse = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; }); new ResizeObserver(() => this.resize()).observe(el); this.resize();
     this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
@@ -73,6 +74,8 @@ export class Being {
     if (k >= 1) f.set(t); else { const s = A.aSeed.array; for (let i = 0; i < this.count; i++) { let q = Math.min(1, Math.max(0, k * 1.55 - s[i * 4] * 0.55)); q = q * q * (3 - 2 * q); q = q * q * (3 - 2 * q); for (let c = i * 3; c < i * 3 + 3; c++) f[c] += (t[c] - f[c]) * q; } }
     t.set(this.shape(name)); A.aFrom.needsUpdate = A.position.needsUpdate = true; this.cur = name; this.morphT = 0; this.morphD = this.reduced ? 0.6 : sec; this.u.uMorph.value = 0;
   }
+  /** Flat symbols pack the same number of points into less space and would burn out, so they glow more softly. */
+  soften(dt) { const to = DENSE[this.cur] || 1; this.dense += (to - this.dense) * Math.min(1, dt * (to < this.dense ? 5 : 2)); this.u.uGain.value = (this.composer ? 1 : 1.9) * this.dense; }
   setMood(m) { if (MOOD[m]) this.mood = m; }
   pulse(from) { const p = this.u.uPulse.value[this.pi++ % 4]; const v = from || [(Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.6]; p.set(v[0], v[1], v[2], this.t); }
   burst() { if (this.reduced) return; this.shockT = 0; this.shock.position.copy(this.root.position); this.pulse([0, 0, 0]); }
@@ -90,7 +93,7 @@ export class Being {
   loop(now) {
     requestAnimationFrame(this.loop); if (document.hidden || this.paused) { this.last = now; return; }
     const quiet = this.morphT >= 1 && this.mood !== 'speaking' && !this.intro && this.level < 0.02; const raw = (now - this.last) / 1000; if (quiet && raw < (this.mood === 'standby' || this.mood === 'sleeping' ? 0.031 : 0.022)) return; // leave the graphics card to the brain
-    const dt = Math.min(raw, 0.05); this.last = now; this.t += dt; if (!quiet) this.tune(raw);
+    const dt = Math.min(raw, 0.05); this.last = now; this.t += dt; if (!quiet) this.tune(raw); this.soften(dt);
     const u = this.u, m = MOOD[this.mood], q = this.reduced ? 0.3 : 1; u.uTime.value = this.t;
     m.c.forEach((c, i) => u['uC' + (i + 1)].value.lerp(tmp.set(c), 1 - Math.exp(-3.2 * dt))); u.uEnergy.value = damp(u.uEnergy.value, m.e, 2.5, dt); u.uLevel.value = damp(u.uLevel.value, this.level, 16, dt); u.uSpeak.value = damp(u.uSpeak.value, this.speak, 18, dt);
     if (this.morphT < 1) { this.morphT = Math.min(1, this.morphT + dt / this.morphD); u.uMorph.value = this.morphT; }

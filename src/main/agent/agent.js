@@ -27,6 +27,7 @@ class Agent {
     try {
       this.ctx.perms.assertRunning();
       H.migrate(conv);
+      conv.autoRounds = opts.auto ? (conv.autoRounds || 0) + 1 : 0; // turns started by agent reports since the user last wrote
       const profile = brains.activeProfile();
       if (!conv.system || conv.profileId !== (profile ? profile.id : null)) { conv.system = systemPrompt(store.get(), profile); conv.profileId = profile ? profile.id : null; conv.lastContextTokens = 0; }
       const packs = new Set(conv.packs || []);

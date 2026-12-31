@@ -62,7 +62,7 @@ window.runModel = async (code, formats) => {
   if (!Number.isFinite(size.length()) || size.length() === 0) return { error: 'Das Modell hat keine Ausdehnung.' };
   if (Math.abs(box.min.y) > size.y * 0.05 + 0.001) warnings.push(box.min.y > 0 ? 'das Modell schwebt über dem Boden' : 'das Modell ragt unter den Boden (y < 0)');
   if (meshes === 1 && tris < 100) warnings.push('sehr einfach, mehr Details würden es deutlich besser machen');
-  const preview = await render4(scene, box);
+  const { sheet: preview, poster } = await render4(scene, box);
   // instanced meshes become normal ones so every format contains them
   const exp = scene.clone(true); const inst = []; exp.traverse((o) => { if (o.isInstancedMesh) inst.push(o); });
   for (const o of inst) { const g = new THREE.Group(); g.name = o.name || 'Kopien'; const m = new THREE.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); const c = new THREE.Mesh(o.geometry, o.material); m.decompose(c.position, c.quaternion, c.scale); g.add(c); } g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.scale.copy(o.scale); o.parent.add(g); o.removeFromParent(); }
@@ -74,19 +74,21 @@ window.runModel = async (code, formats) => {
     else if (f === 'stl') files.stl = await toB64(new Blob([new STLExporter().parse(exp, { binary: true })]));
   }
   const n = (x) => +x.toFixed(size.length() < 1 ? 3 : 2);
-  return { files, preview, warnings, stats: { meshes, triangles: Math.round(tris), size: [n(size.x), n(size.y), n(size.z)], minY: n(box.min.y), animations: clips.length } };
+  return { files, preview, poster, warnings, stats: { meshes, triangles: Math.round(tris), size: [n(size.x), n(size.y), n(size.z)], minY: n(box.min.y), animations: clips.length } };
 };
 function syntaxHint(src) { try { new Function(src); return ''; } catch { const lines = src.split('\n'); let bal = 0; for (const c of src.replace(/\/\/.*$/gm, '').replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/gs, '')) { if ('({['.includes(c)) bal++; if (')}]'.includes(c)) bal--; } return bal > 0 ? ` (es fehlen ${bal} schließende Klammern, der Code ist vielleicht abgeschnitten; ${lines.length} Zeilen)` : bal < 0 ? ' (eine Klammer zu viel)' : ''; } }
 
 async function render4(obj, box) {
-  const W = 1024, H = 1024, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.autoClear = false; r.setScissorTest(true);
+  const W = 1024, H = 1024, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.autoClear = false; r.setScissorTest(true);
   const s = new THREE.Scene(); s.background = new THREE.Color(0xdfe5ee); const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture; s.environmentIntensity = 0.55; s.add(obj);
   const c = box.getCenter(new THREE.Vector3()), rad = Math.max(0.0001, box.getSize(new THREE.Vector3()).length() / 2); const sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.position.copy(c).add(new THREE.Vector3(1.2, 2.2, 1.6).multiplyScalar(rad)); sun.target.position.copy(c); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = rad * 0.004; Object.assign(sun.shadow.camera, { left: -rad * 1.5, right: rad * 1.5, top: rad * 1.5, bottom: -rad * 1.5, near: rad * 0.05, far: rad * 8 }); s.add(sun, sun.target);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(rad * 6, 64), new THREE.ShadowMaterial({ opacity: 0.28 })); floor.rotation.x = -Math.PI / 2; floor.position.y = box.min.y - rad * 0.001; floor.receiveShadow = true; s.add(floor);
   const cam = new THREE.PerspectiveCamera(32, 1, rad * 0.02, rad * 30), dist = rad / Math.sin((32 * Math.PI) / 360) * 1.02;
   [[0.75, 0.45, 1], [1, 0.12, 0], [-0.75, 0.45, -1], [0.001, 1, 0.02]].forEach((d, i) => { cam.position.copy(c).add(new THREE.Vector3(...d).normalize().multiplyScalar(dist)); cam.lookAt(c); const x = (i % 2) * W / 2, y = i < 2 ? H / 2 : 0; r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); r.clear(); r.render(s, cam); });
   const out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d'); g.drawImage(r.domElement, 0, 0); g.font = '600 18px sans-serif'; g.fillStyle = '#33415c'; ['vorne', 'rechte Seite', 'hinten', 'oben'].forEach((t, i) => g.fillText(t, (i % 2) * W / 2 + 12, Math.floor(i / 2) * H / 2 + 26)); g.strokeStyle = '#b9c4d6'; g.strokeRect(0, H / 2, W, 0); g.strokeRect(W / 2, 0, 0, H);
-  s.remove(obj); r.dispose(); r.forceContextLoss(); return out.toDataURL('image/jpeg', 0.86).split(',')[1];
+  // a second picture for the chat: one view, no background, so it sits on Soul's dark surface
+  s.background = null; floor.visible = false; sun.intensity = 3.2; r.setClearColor(0, 0); r.setScissorTest(false); r.setSize(960, 640); r.setViewport(0, 0, 960, 640); cam.aspect = 1.5; cam.updateProjectionMatrix(); cam.position.copy(c).add(new THREE.Vector3(0.75, 0.42, 1).normalize().multiplyScalar(dist)); cam.lookAt(c); r.clear(); r.render(s, cam);
+  const poster = r.domElement.toDataURL('image/webp', 0.9); s.remove(obj); r.dispose(); r.forceContextLoss(); return { sheet: out.toDataURL('image/jpeg', 0.86).split(',')[1], poster };
 }
 
 /** Outline of every visible SVG shape as polylines in viewBox units. */

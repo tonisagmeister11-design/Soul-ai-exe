@@ -11,10 +11,11 @@ function tools() {
       name: 'agents_start', kind: 'agent',
       description: 'Startet einen oder mehrere Agenten, die parallel im Hintergrund arbeiten. Jeder bekommt Namen, Rolle und eine vollständige, eigenständige Aufgabe (er kennt dieses Gespräch nicht). Ihre Berichte kommen automatisch zu dir zurück, du musst nicht warten.',
       schema: z.object({ agents: z.array(z.object({
-        name: z.string(), role: z.string().describe('Wofür er zuständig ist, Fachgebiet, Stil'), task: z.string().describe('Genaue Aufgabe mit allen nötigen Angaben und dem gewünschten Ergebnis'),
+        name: z.string(), role: z.string().default('').describe('Wofür er zuständig ist, Fachgebiet, Stil'), task: z.string().describe('Genaue Aufgabe mit allen nötigen Angaben und dem gewünschten Ergebnis'),
         model: z.string().optional().describe('Name eines eigenen Modells, sonst weglassen'), every_minutes: z.number().optional().describe('Nur für wiederkehrende Aufgaben, mindestens 5'),
       })).min(1).max(12) }),
       async run(inp, ctx) {
+        if ((ctx.conv.autoRounds || 0) > 2) throw new Error('Seit der letzten Nachricht des Nutzers liefen schon mehrere Runden Agenten. Fasse jetzt die Ergebnisse zusammen und frage den Nutzer, ob es weitergehen soll.');
         const p = ctx.projects.active();
         const made = inp.agents.map((a) => ctx.manager.start({ name: a.name, role: a.role, task: a.task, model: a.model, every: a.every_minutes, convId: ctx.conv.id, projectId: p ? p.id : null }));
         return { text: `${made.length} Agent${made.length > 1 ? 'en' : ''} gestartet: ${made.map((a) => `${a.name} (${a.id}, Modell ${a.modelName}${a.every ? ', alle ' + a.every + ' Minuten' : ''})`).join('; ')}. Sage dem Nutzer kurz, wer was macht. Die Berichte kommen von selbst.`, display: { type: 'agents', agents: made.map((a) => ({ id: a.id, name: a.name, role: a.role, color: a.color, modelName: a.modelName, every: a.every })) } };

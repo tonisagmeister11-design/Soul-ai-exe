@@ -45,7 +45,7 @@ async function buildModel(ctx, inp, modelId, version) {
   ctx.perms.log({ type: 'model3d', modelId, version, files: files.map((f) => f.path) });
   const s = r.stats, text = `3D-Modell "${name}" (ID ${modelId}, Version ${version}): ${s.meshes} Teile, ${s.triangles} Dreiecke, Größe ${s.size.join(' × ')} m, Unterkante bei y=${s.minY}.${r.warnings.length ? '\nHinweise: ' + r.warnings.join('; ') : ''}\nDateien: ${files.map((f) => `${f.path} ${f.verified ? '(geprüft)' : '(FEHLER: ' + f.problem + ')'}`).join(', ')}\nDas Bild zeigt vorne, Seite, hinten und oben. Prüfe Proportionen und Details und verbessere den Code mit model_id, wenn etwas nicht stimmt.`;
   const { withImage } = require('./index');
-  return { content: withImage(r.preview, text), text, display: { type: 'model3d', modelId, version, files, stats: s, name, code: inp.code.slice(0, 60000), preview: 'data:image/jpeg;base64,' + r.preview } };
+  return { content: withImage(r.preview, text), text, display: { type: 'model3d', modelId, version, files, stats: s, name, code: inp.code.slice(0, 60000), preview: r.poster || 'data:image/jpeg;base64,' + r.preview } };
 }
 
 function sanitizeSvg(svg) {

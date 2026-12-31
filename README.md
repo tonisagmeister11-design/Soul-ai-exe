@@ -39,8 +39,8 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Kleine Geh
 
 ## Sicherheit
 
-- Drei Stufen: *Vorsichtig*, *Normal*, *Voller Zugriff*. Jede Fähigkeit lässt sich einzeln abschalten.
-- Auch mit vollem Zugriff fragt Soul vor Dingen, die sich nicht rückgängig machen lassen, etwa Laufwerke formatieren.
+- Drei Stufen: *Vorsichtig*, *Standard*, *Vollzugriff*. Jede Fähigkeit lässt sich einzeln abschalten.
+- Auch bei Vollzugriff fragt Soul vor Dingen, die sich nicht rückgängig machen lassen, etwa Laufwerke formatieren.
 - Gespeicherte Passwörter, Browserprofile und Schlüsseldateien liest Soul nie. Windows-Sicherheitsabfragen bestätigst immer du.
 - **Not-Aus** oben rechts oder überall mit `Strg+Alt+Q`: stoppt sofort Gehirn, Agenten, Maus, Tastatur und Mikrofon.
 - Das Protokoll zeigt jede Aktion. Gespräche und Dateien verlassen den PC nicht. Ins Internet geht Soul nur für Downloads, Websuche und Webseiten.
