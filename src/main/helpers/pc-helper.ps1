@@ -111,6 +111,7 @@ function Invoke-Focus($title) {
 
 # UI Automation: the same accessibility tree screen readers use. Gives every visible control a number and a position.
 $script:uiaReady = $false
+$script:bareWindow = 0
 function Initialize-Uia {
   if ($script:uiaReady) { return }
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
@@ -213,7 +214,14 @@ while ($true) {
         Initialize-Uia
         $max = 140; if ($req.max) { $max = [int]$req.max }
         $aw = Get-ActiveWindow
-        $list = @([SoulUia]::Scan([IntPtr]::new([long]$aw.handle), $max, 4000) | ForEach-Object { ,@($_[0], $_[1], $_[2], $_[3], $_[4], $_[5], $_[6], $_[7], $_[8], $_[9]) })
+        $list = @()
+        # A program that has just started does not show its controls at once: look again instead of reporting an empty window.
+        for ($round = 0; $round -lt 3; $round++) {
+          if ($round -gt 0) { Start-Sleep -Milliseconds (500 * $round); $aw = Get-ActiveWindow }
+          $list = @([SoulUia]::Scan([IntPtr]::new([long]$aw.handle), $max, 4000) | ForEach-Object { ,@($_[0], $_[1], $_[2], $_[3], $_[4], $_[5], $_[6], $_[7], $_[8], $_[9]) })
+          if ($list.Count -gt 0 -or $script:bareWindow -eq $aw.handle) { break }
+        }
+        $script:bareWindow = if ($list.Count -eq 0) { $aw.handle } else { 0 } # games and the like never show any: do not wait for them each time
         $r = @{ window = $aw; items = $list }
       }
       'window'  {

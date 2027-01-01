@@ -69,9 +69,14 @@ function assembly(scene, whole) {
   const settled = main.clone(), loose = []; let wait = [], level = -1;
   for (const { l, b, far } of floating) {
     if (far > level + eps / 4) { wait.forEach((x) => settled.union(x)); wait = []; level = far; } // equally far ones, such as four fins, do not stand on each other
-    let to = settled, g = gaps(b, to); if (!g.some(Boolean)) g = gaps(b, to = main); const moved = b.clone().translate(new THREE.Vector3(-g[1], -g[0], -g[2])), mid = b.getCenter(new THREE.Vector3()); wait.push(moved);
+    let to = settled, g = gaps(b, to), next = null; if (!g.some(Boolean)) g = gaps(b, to = main);
+    if (!g.some(Boolean)) { // within the outline of the whole: then the nearest part straight above, below or beside it is what it belongs to
+      const c = b.getCenter(new THREE.Vector3()); if (sorted[0].some((q) => q.b.containsPoint(c) && !(q.b.containsBox(b)))) continue; // plugged into a hollow part such as an engine bell
+      let best = Infinity; for (const q of sorted[0]) { const v = gaps(b, q.b), out = v.filter(Boolean); if (out.length === 1 && Math.abs(out[0]) < best) { best = Math.abs(out[0]); g = v; to = q.b; next = q; } }
+    }
+    const moved = b.clone().translate(new THREE.Vector3(-g[1], -g[0], -g[2])), mid = b.getCenter(new THREE.Vector3()); wait.push(moved);
     const d = SIDES.flatMap(([a, more, less, back, forth], k) => { const v = g[k], by = Math.abs(v); if (!v) return []; const edge = v > 0 ? to.max[a] : to.min[a], own = edge === (v > 0 ? main.max[a] : main.min[a]);
-      return [`${n(by)} zu ${v > 0 ? more : less} (${v > 0 ? 'beginnt' : 'endet'} bei ${a}=${n(v > 0 ? b.min[a] : b.max[a])}, ${own ? 'der Hauptkörper' : 'das Nächste, selbst schon verschoben,'} ${v > 0 ? 'endet' : 'beginnt'} bei ${a}=${n(edge)}), ${l.length > 1 ? 'alle Teile davon' : 'also'} um ${n(by)} ${v > 0 ? back : forth}${l.length > 1 ? '' : `: Mitte auf ${a}=${n(mid[a] - v)} statt ${n(mid[a])}`}`]; });
+      return [`${n(by)} zu ${v > 0 ? more : less} (${v > 0 ? 'beginnt' : 'endet'} bei ${a}=${n(v > 0 ? b.min[a] : b.max[a])}, ${next ? `das Nächste, ${next.label},` : own ? 'der Hauptkörper' : 'das Nächste, selbst schon verschoben,'} ${v > 0 ? 'endet' : 'beginnt'} bei ${a}=${n(edge)}), ${l.length > 1 ? 'alle Teile davon' : 'also'} um ${n(by)} ${v > 0 ? back : forth}${l.length > 1 ? '' : `: Mitte auf ${a}=${n(mid[a] - v)} statt ${n(mid[a])}`}`]; });
     loose.push({ text: `${[...new Set(l.map((p) => p.label))].slice(0, 3).join(', ')}${l.length > 1 ? ` (${l.length} Teile)` : ''}: ${d.join(' und ') || `liegt bei ${f(mid)} daneben, ohne eine Fläche zu berühren`}` });
   }
   // Parts nobody will ever see because they are inside another one, and equal parts that were all put in the same place.
