@@ -26,16 +26,21 @@ function pickElements(raw, max = 70) {
 }
 
 let lastCanvas = null; // { key, box }: the drawing area stays known once there is a picture on it
-/** The program Soul works in. If Soul's own window is in front, the last other window comes forward, so nothing is typed into the chat. */
+// Windows Soul has opened, chosen, clicked or looked at. Nothing is ever typed or drawn into another one just because it happens to lie behind the chat.
+const known = new Set();
+const meet = (w) => { if (w && w.handle && w.pid !== process.pid) { known.delete(w.handle); known.add(w.handle); if (known.size > 200) known.delete(known.values().next().value); } return w; };
+const foreign = (x) => x.pid !== process.pid && x.title !== 'Program Manager' && !/^(TextInputHost|ShellExperienceHost|SystemSettings)$/i.test(x.process || '');
+/** The program Soul works in. If Soul's own window is in front, the last window it worked with comes forward, so nothing is typed into the chat. */
 async function otherWindow(ctx) {
   const w = await ctx.pc.call('active').catch(() => null); if (!w || w.pid !== process.pid) return w;
-  const next = [].concat(await ctx.pc.call('windows')).find((x) => x.pid !== process.pid && !x.minimized && x.title !== 'Program Manager' && !/^(TextInputHost|ShellExperienceHost|SystemSettings)$/i.test(x.process || '')); if (!next) throw new Error('Es ist kein anderes Programm offen. Zuerst mit open starten.');
+  const open = [].concat(await ctx.pc.call('windows')).filter((x) => foreign(x) && !x.minimized), next = open.find((x) => known.has(x.handle));
+  if (!next) throw new Error(`Es wurde nichts getan: Vorne ist mein eigenes Fenster, und es steht nicht fest, welches Programm gemeint ist. Öffne es mit open${open.length ? `, oder wähle ein schon offenes mit window, action focus (offen: ${open.slice(0, 5).map((x) => `"${x.title}"`).join(', ')})` : ''}.`);
   await ctx.pc.call('focus', { title: next.title }); await wait(250); return next;
 }
 async function wait(ms) { await new Promise((r) => setTimeout(r, ms)); }
 async function readElements(ctx) {
   if (process.platform !== 'win32') { lastElements = []; return null; }
-  try { const r = await ctx.pc.call('elements', { max: 220 }, 15000); lastElements = pickElements(r.items || []); return r.window; } catch (e) { lastElements = []; return { title: '', error: e.message }; }
+  try { const r = await ctx.pc.call('elements', { max: 220 }, 15000); lastElements = pickElements(r.items || []); return meet(r.window); } catch (e) { lastElements = []; return { title: '', error: e.message }; }
 }
 function describe(ctx, win) {
   const lines = [];
@@ -78,7 +83,7 @@ function tools() {
             if (target === t) throw web(e); r = await ctx.pc.call('open', { target: t, args: inp.args || null }, 30000).catch((x) => { throw web(x); });
           }
           await wait(1800);
-          const w = await ctx.pc.call('active').catch(() => null); if (w && w.title) { r += `\nAktives Fenster jetzt: "${w.title}" (${w.process})`; paints = PAINTS.test(w.process || ''); }
+          const w = meet(await ctx.pc.call('active').catch(() => null)); if (w && w.title) { r += `\nAktives Fenster jetzt: "${w.title}" (${w.process})`; paints = PAINTS.test(w.process || ''); }
         } else { const { spawn } = require('child_process'); await new Promise((res, rej) => { const c = spawn(t, inp.args || [], { detached: true, stdio: 'ignore' }); c.on('error', () => rej(new Error('Programm nicht gefunden: ' + t))); c.on('spawn', () => { c.unref(); res(); }); }); }
         return { text: String(r) + (paints ? '\nZum Malen: draw mit deiner ganzen Zeichnung als SVG, es findet Malfläche und Farben selbst.' : '\nZum Bedienen: screen_look.'), display: { type: 'pc-action', action: 'Programm geöffnet', detail: t } };
       },
@@ -119,7 +124,7 @@ function tools() {
           else await ctx.pc.call('click', { ...p, button: inp.action === 'right' ? 'right' : inp.action === 'middle' ? 'middle' : 'left', double: inp.action === 'double' });
         } finally { if (mod) await ctx.pc.call('keyup', mod); }
         ctx.perms.log({ type: 'mouse', action: inp.action, ...p }); await wait(450);
-        const w = await ctx.pc.call('active').catch(() => null);
+        const w = meet(await ctx.pc.call('active').catch(() => null));
         return { text: `Maus: ${inp.action}${name}. Aktives Fenster: "${w ? w.title : '?'}". ${inp.action === 'drag' && w && PAINTS.test(w.process || '') ? 'Für ein Bild nimm statt einzelner Striche draw mit der ganzen Zeichnung als SVG.' : 'Mit screen_look prüfen.'}`, display: { type: 'pc-action', action: 'Maus: ' + inp.action, detail: name.trim() || (inp.x != null ? `${Math.round(inp.x)}, ${Math.round(inp.y)}` : '') } };
       },
     },
@@ -134,7 +139,7 @@ function tools() {
         if (inp.text) await ctx.pc.call('type', { text: inp.text, delay: 3 }, 180000);
         for (const k of (inp.keys || '').trim().split(/\s+/).filter(Boolean)) { await ctx.pc.call('keys', parseKeys(k)); await wait(90); }
         ctx.perms.log({ type: 'keyboard', keys: inp.keys, chars: inp.text ? inp.text.length : 0 }); const saves = /(^|\s)(ctrl|strg)\+(shift\+|umschalt\+)?s(\s|$)/i.test(inp.keys || ''); await wait(saves ? 1200 : 250); // a save window needs a moment to open
-        const w = await ctx.pc.call('active').catch(() => null);
+        const w = meet(await ctx.pc.call('active').catch(() => null));
         return { text: `${inp.text ? inp.text.length + ' Zeichen getippt. ' : ''}${inp.keys ? 'Tasten gedrückt: ' + inp.keys + '. ' : ''}Aktives Fenster: "${w ? w.title : '?'}".${saves ? w && /^\*/.test(w.title) ? ' Das Sternchen im Titel heißt: noch NICHT gespeichert. Sieh mit screen_look nach, ob ein Speichern-Fenster offen ist.' : ' Ob wirklich gespeichert wurde, steht damit noch nicht fest: Ist ein Speichern-Fenster offen, tippe dort den Dateinamen und drücke enter.' : ''}`, display: { type: 'pc-action', action: inp.keys ? 'Tasten: ' + inp.keys : 'Text getippt', detail: inp.text ? inp.text.slice(0, 160) : '' } };
       },
     },
@@ -166,19 +171,23 @@ function tools() {
           }
         } finally { ctx.ui.through(false); }
         ctx.perms.log({ type: 'draw', strokes: done }); await wait(250);
-        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. ${r.shapes && r.shapes.length ? `\nSo sitzen die Flächen:\n${r.shapes.join('\n')}\n` : ''}${match.same.length ? `Im Programm sehen diese Farben gleich aus: ${match.same.slice(0, 4).map(([a, b]) => `rgb ${a.join('/')} und rgb ${b.join('/')}`).join('; ')}. Was davon aufeinander liegt, ist nicht zu unterscheiden, nimm dort eine deutlich andere Farbe.\n` : ''}Vergleiche Liste und Bild mit dem echten Vorbild: Steht etwas auf dem Kopf, fehlt etwas, verdeckt sich etwas? Zum Verbessern nur die betroffenen Teile neu zeichnen, was später kommt, übermalt das Frühere (mit Weiß lässt sich etwas wegmalen).`, display = { type: 'drawing', svg: r.clean, strokes: done };
+        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. ${r.shapes && r.shapes.length ? `\nSo sitzen die Flächen:\n${r.shapes.join('\n')}\n` : ''}${(r.flips || []).length ? `ACHTUNG, steht auf der Spitze: ${r.flips.map((x) => x.name).join(', ')}. Gehört die Spitze nach oben, wie bei einem Dach, ist das Bild noch falsch. Dann rufe draw noch einmal auf mit svg = <svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.viewBox.map((v) => +v.toFixed(1)).join(' ')}">${r.flips.map((x) => x.svg).join('')}</svg>${inp.area ? ` und area = [${inp.area.join(',')}]` : ''}.\n` : ''}${match.same.length ? `Im Programm sehen diese Farben gleich aus: ${match.same.slice(0, 4).map(([a, b]) => `rgb ${a.join('/')} und rgb ${b.join('/')}`).join('; ')}. Was davon aufeinander liegt, ist nicht zu unterscheiden, nimm dort eine deutlich andere Farbe.\n` : ''}Vergleiche Liste und Bild mit dem echten Vorbild: Steht etwas auf dem Kopf, fehlt etwas, verdeckt sich etwas? Zum Verbessern nur die betroffenen Teile neu zeichnen, was später kommt, übermalt das Frühere (mit Weiß lässt sich etwas wegmalen).`, display = { type: 'drawing', svg: r.clean, strokes: done };
         try { const a = ctx.screen.toRel(box.x, box.y), b = ctx.screen.toRel(box.x + box.w, box.y + box.h), shot = await ctx.screen.capture({ hideSoul: true, region: [...a, ...b] }), { withImage } = require('./index'); return { content: withImage(shot.base64, text), text, display }; } catch { return { text, display }; }
       },
     },
     {
       name: 'window', kind: 'pc',
-      description: 'Fenster verwalten: list, focus, minimize, maximize, restore, close. title = Teil des Fenstertitels oder Programmname.',
+      description: 'Verwaltet Fenster, die schon offen sind (Programme startest du mit open): list, focus, minimize, maximize, restore, close. title = Teil des Fenstertitels oder Programmname.',
       schema: z.object({ action: z.enum(['list', 'focus', 'minimize', 'maximize', 'restore', 'close']), title: z.string().optional() }),
       async run(inp, ctx) {
-        if (inp.action === 'list') { await ctx.perms.require('system', { title: 'Fensterliste lesen' }); const l = [].concat(await ctx.pc.call('windows')); return { text: l.map((w) => `- "${w.title}" [${w.process}]${w.minimized ? ' (minimiert)' : ''}`).join('\n') || 'Keine Fenster offen.' }; }
+        if (inp.action === 'list') { await ctx.perms.require('system', { title: 'Fensterliste lesen' }); const l = [].concat(await ctx.pc.call('windows')).filter((w) => w.pid !== process.pid); return { text: l.map((w) => `- "${w.title}" [${w.process}]${w.minimized ? ' (minimiert)' : ''}`).join('\n') || 'Keine Fenster offen.' }; }
         await ctx.perms.require('input', { title: 'Fenster steuern', detail: `${inp.action}: ${inp.title || 'aktives Fenster'}`, grantKey: 'focus' });
         ctx.pcLock.take(ctx.actor, ctx.actorName); if (inp.action !== 'close') ctx.ui.compact(true);
-        const w = inp.action === 'focus' ? await ctx.pc.call('focus', { title: inp.title || '' }) : await ctx.pc.call('window', { action: inp.action, title: inp.title || null });
+        if (inp.action === 'focus') { // "Soul" is this chat itself: there is nothing to type or draw in it
+          const q = (inp.title || '').toLowerCase(), hits = [].concat(await ctx.pc.call('windows')).filter((x) => `${x.title}\n${x.process}`.toLowerCase().includes(q)), others = hits.filter((x) => x.pid !== process.pid);
+          if (hits.length && !others.length) throw new Error('Das ist mein eigenes Fenster. Ein Programm öffnest du mit open, zum Beispiel target "editor".'); if (hits.length > others.length) inp = { ...inp, title: others[0].title };
+        }
+        const w = inp.action === 'focus' ? meet(await ctx.pc.call('focus', { title: inp.title || '' })) : await ctx.pc.call('window', { action: inp.action, title: inp.title || null });
         ctx.perms.log({ type: 'window', action: inp.action, title: w.title });
         return { text: `Fenster "${w.title}": ${inp.action}.`, display: { type: 'pc-action', action: 'Fenster: ' + inp.action, detail: w.title } };
       },

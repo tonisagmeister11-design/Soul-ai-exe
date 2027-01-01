@@ -266,3 +266,11 @@ test('parts that got lost while changing a 3D model are named, a new colour is n
   const { lostParts } = require('../src/main/tools/creative'); assert.match(lostParts({ Box: 4, Cone: 1 }, { Box: 2, Cone: 1 }), /fehlen: 2-mal Box\./);
   for (const [a, b] of [[{ Box: 4 }, { Box: 4 }], [{ Box: 4 }, { Sphere: 5 }], [undefined, { Box: 1 }], [{ Box: 2 }, null]]) assert.equal(lostParts(a, b), '');
 });
+test('Soul never types into a window it did not open or choose, and not into its own', async () => {
+  const reg = buildRegistry(), own = { title: 'Soul', process: 'Soul', pid: process.pid, handle: 9001 }, con = { title: 'Fremde Konsole', process: 'WindowsTerminal', pid: 7, handle: 9002 }, pad = { title: 'Hallo von Soul - Notepad', process: 'notepad', pid: 8, handle: 9003 }; let front = own, wins = [own, con]; const typed = [];
+  const pc = { call: async (m, a) => { if (m === 'active') return front; if (m === 'windows') return wins; if (m === 'focus') { front = wins.find((w) => w.title.toLowerCase().includes(a.title.toLowerCase())); return front; } if (m === 'type') typed.push([front.title, a.text]); return {}; } }, ctx = { perms: { require: async () => {}, log() {} }, pcLock: { take() {} }, ui: { compact() {} }, pc, signal: null }, run = (n, i) => reg.get(n).run(i, ctx);
+  await assert.rejects(run('keyboard', { text: 'Hallo' }), /nichts getan.*Fremde Konsole/s); assert.deepEqual(typed, []); assert.equal(front, own);
+  await assert.rejects(run('window', { action: 'focus', title: 'Soul' }), /mein eigenes Fenster/); assert.doesNotMatch((await run('window', { action: 'list' })).text, /"Soul"/);
+  wins = [own, con, pad]; await run('window', { action: 'focus', title: 'Soul' }); assert.equal(front, pad, 'a program whose title contains Soul can still be chosen'); front = own; // the chat is in front again
+  await run('keyboard', { text: 'Welt' }); assert.deepEqual(typed, [[pad.title, 'Welt']]);
+});

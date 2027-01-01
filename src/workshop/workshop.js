@@ -223,14 +223,17 @@ function repairSvg(svg) {
 /** Says in words where each filled shape sits and which way it narrows. Small models rarely see in the picture that something is upside down. */
 function describeShapes(el, shapes) {
   const name = new Map(); let last = ''; const it = document.createTreeWalker(el, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_ELEMENT); while (it.nextNode()) { const n = it.currentNode; if (n.nodeType === 8) last = n.data.trim().replace(/\s+/g, ' ').slice(0, 40); else name.set(n, n.id || last); }
-  const f = (v) => Math.round(v), out = [];
+  const f = (v) => Math.round(v), out = []; out.flips = [];
   for (const { s, m, color } of shapes) {
     const b = s.getBBox(), im = m.inverse(), pts = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([px, py]) => [m.a * px + m.c * py + m.e, m.b * px + m.d * py + m.f]), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), q = el.createSVGPoint();
     const width = (t) => { let n = 0; for (let i = 0; i < 60; i++) { const X = x0 + (x1 - x0) * (i + 0.5) / 60, Y = y0 + (y1 - y0) * t; q.x = im.a * X + im.c * Y + im.e; q.y = im.b * X + im.d * Y + im.f; if (s.isPointInFill(q)) n++; } return n / 60; };
     const top = width(0.06), low = width(0.94), way = low > 0.6 && top < 0.25 ? ', Spitze zeigt nach OBEN' : top > 0.6 && low < 0.25 ? ', Spitze zeigt nach UNTEN' : '';
     out.push(`${name.get(s) || s.nodeName} (${s.nodeName}, rgb ${color.join('/')}): von y=${f(y0)} (oben) bis y=${f(y1)} (unten), x=${f(x0)} bis ${f(x1)}${way}`);
+    // Standing on its tip: a roof, a tree or a mountain was most likely meant the other way round. Its own points, turned over, save working that out.
+    const d = s.getAttribute('d') || '', pt = !/UNTEN/.test(way) ? [] : /^polygon$/i.test(s.nodeName) ? [...s.points].map((v) => [v.x, v.y]) : /^\s*M[\s\d.,+\-L]*[Zz]?\s*$/.test(d) ? [...d.matchAll(/(-?[\d.]+)[\s,]+(-?[\d.]+)/g)].map((v) => [+v[1], +v[2]]) : [];
+    if (pt.length > 2 && pt.length <= 12) out.flips.push({ name: name.get(s) || s.nodeName, svg: `<rect x="${f(x0 - 4)}" y="${f(y0 - 4)}" width="${f(x1 - x0 + 8)}" height="${f(y1 - y0 + 4)}" fill="#ffffff"/><polygon points="${pt.map(([px, py]) => [m.a * px + m.c * py + m.e, m.b * px + m.d * py + m.f]).map(([X, Y]) => `${f(X)},${f(y0 + y1 - Y)}`).join(' ')}" fill="#${color.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}"/>` });
   }
-  return out.length > 14 ? [...out.slice(0, 14), `und ${out.length - 14} weitere`] : out;
+  out.flips = out.flips.slice(0, 2); if (out.length <= 14) return out; const short = [...out.slice(0, 14), `und ${out.length - 14} weitere`]; short.flips = out.flips; return short;
 }
 /** Every line and filled area of a drawing as pen strokes with colours. pitch: distance of the hatching in screen pixels for a drawing area of w x h. */
 window.svgStrokes = (svg, { w: areaW = 600, h: areaH = 400, pitch = 4 } = {}) => {
@@ -261,7 +264,7 @@ window.svgStrokes = (svg, { w: areaW = 600, h: areaH = 400, pitch = 4 } = {}) =>
   const shapes = describeShapes(el, filled); host.innerHTML = ''; if (!strokes.length) return { error: 'In der Zeichnung sind keine Linien oder Formen (Text wird nicht gezeichnet, benutze dafür Pfade).' };
   const xs = strokes.flat(); const bx = [Math.min(...xs.map((p) => p[0])), Math.min(...xs.map((p) => p[1])), Math.max(...xs.map((p) => p[0])), Math.max(...xs.map((p) => p[1]))];
   if (bx[0] < x - width * 0.02 || bx[1] < y - height * 0.02 || bx[2] > x + width * 1.02 || bx[3] > y + height * 1.02) { [x, y] = bx; width = bx[2] - bx[0] || 1; height = bx[3] - bx[1] || 1; }
-  return { x, y, width, height, strokes, colors, length: Math.round(total), clean: svg, shapes };
+  return { x, y, width, height, strokes, colors, length: Math.round(total), clean: svg, shapes, flips: shapes.flips, viewBox: [x, y, width, height] };
 };
 function simplify(p, eps) { if (p.length < 3) return p; const keep = new Uint8Array(p.length); keep[0] = keep[p.length - 1] = 1; const st = [[0, p.length - 1]]; while (st.length) { const [a, b] = st.pop(); let md = 0, mi = 0; const [ax, ay] = p[a], dx = p[b][0] - ax, dy = p[b][1] - ay, l = Math.hypot(dx, dy); for (let i = a + 1; i < b; i++) { const d = l ? Math.abs(dy * (p[i][0] - ax) - dx * (p[i][1] - ay)) / l : Math.hypot(p[i][0] - ax, p[i][1] - ay); if (d > md) { md = d; mi = i; } } if (md > eps) { keep[mi] = 1; st.push([a, mi], [mi, b]); } } return p.filter((_, i) => keep[i]); }
 
