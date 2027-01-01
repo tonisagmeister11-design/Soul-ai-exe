@@ -30,7 +30,7 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini 
 - **Internet bedienen:** Webseiten in einem eigenen Browser öffnen, suchen, lesen, klicken. Zum Beispiel einen YouTube-Kanal finden und bei mehreren Treffern vergleichen.
 - **Programmieren:** Projekte anlegen, Code schreiben, testen, Fehler suchen, Git. Es gibt keine fertigen Vorlagen, Soul schreibt jeden Code selbst.
 - **Programme bauen:** Java, Kotlin, Python, C#, C/C++, Rust, Go, Zig, Nim, Swift, Lua, Ruby, JavaScript, TypeScript und mehr. Fehlende Compiler installiert Soul nach Rückfrage. EXE-Dateien lassen sich mit UPX verkleinern.
-- **3D:** Modelle per Code bauen und als GLB, OBJ oder STL exportieren, auf Wunsch mit Blender
+- **3D:** Modelle per Code bauen und als GLB, OBJ oder STL exportieren, auf Wunsch mit Blender. Mit Mini, Basis und Plus bleiben die Modelle einfach, und Teile können falsch sitzen
 - **Agenten:** mehrere Helfer arbeiten gleichzeitig im Hintergrund, auch nach Zeitplan
 - **Eigene Modelle:** ein Gehirn mit eigener Rolle, eigenem Wissen, Skills und Werkzeugen. Die neuronalen Gewichte werden dabei nicht neu trainiert.
 - **Wissen:** Ordner und Dokumente (PDF, Word, Text, Code) durchsuchbar machen, getestet mit 18 Millionen Token
