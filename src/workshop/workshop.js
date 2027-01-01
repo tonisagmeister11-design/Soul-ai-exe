@@ -31,9 +31,12 @@ function canvasTexture(w, h, draw) { const c = document.createElement('canvas');
 // Models like to add what every web example has: a renderer, camera controls, an animation loop. None of it belongs to the
 // model, so it may be there but does nothing.
 const nothing = () => { const f = function () { return p; }, p = new Proxy(f, { get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : k === 'domElement' ? document.createElement('canvas') : p), set: () => true, apply: () => p, construct: () => p }); return p; };
-const LIB = { ...THREE, WebGLRenderer: nothing(), WebGPURenderer: nothing() }; window.THREE = LIB;
+const shape = (g) => (g && g.isMesh ? g.geometry : g); // a finished part handed over where its shape is meant
+class Mesh extends THREE.Mesh { constructor(g, m) { super(shape(g), m); } }
+const LIB = { ...THREE, Mesh, WebGLRenderer: nothing(), WebGPURenderer: nothing() }; window.THREE = LIB;
 const SCAFFOLD = { OrbitControls: nothing(), requestAnimationFrame: () => 0, setInterval: () => 0, alert: () => {} };
 function strip(code) { // the usual scaffolding small models add although the environment already provides it
+  if (/^\s*(?:const|let|var)\s+window\b/m.test(code)) code = String(code).replace(/\bwindow\.(inner(?:Width|Height)|devicePixelRatio|(?:add|remove)EventListener)\b/g, 'globalThis.$1'); // a part called "window" next to the browser's own
   return String(code).replace(/^\s*import\s[^;]*?from\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*import\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*export\s+(default\s+)?/gm, '')
     .replace(/^(\s*)(?:const|let|var)\s+scene\s*=\s*new\s+THREE\.Scene\(\s*\)\s*;?/gm, '$1').replace(/^(\s*)(?:const|let|var)\s+(THREE)\s*=.*$/gm, '$1');
 }
@@ -85,6 +88,10 @@ window.runModel = async (code, formats) => {
     if (Array.isArray(o.material)) o.material.forEach((m) => { m.side = m.side ?? THREE.FrontSide; });
   });
   drop.forEach((o) => o.removeFromParent());
+  // A huge flat plate under everything is only there for show and would end up in the exported file.
+  scene.updateMatrixWorld(true); const all = []; scene.traverse((o) => { if (o.isMesh) all.push([o, new THREE.Box3().setFromObject(o)]); });
+  const plates = all.filter(([, b]) => b.max.y - b.min.y < 0.02), rest = new THREE.Box3(); all.filter((x) => !plates.includes(x)).forEach(([, b]) => rest.union(b));
+  if (!rest.isEmpty()) for (const [o, b] of plates) { const a = b.getSize(new THREE.Vector3()), c = rest.getSize(new THREE.Vector3()); if (Math.min(a.x, a.z) > Math.max(c.x, c.z) * 2.5) { o.removeFromParent(); meshes--; warnings.push('die große Bodenplatte gehört nicht zum Modell und wurde weggelassen'); } }
   if (!meshes) return { error: 'Es wurde nichts zur Szene hinzugefügt. Füge deine Objekte mit scene.add(...) ein.' };
   if (dots) warnings.push('THREE.Points und Sprites gehören nicht zu einem Modell und wurden weggelassen, nimm dafür kleine Körper');
   if (tris > 3e6) return { error: `Zu viele Dreiecke (${Math.round(tris)}). Bitte unter 1 Million bleiben.` };

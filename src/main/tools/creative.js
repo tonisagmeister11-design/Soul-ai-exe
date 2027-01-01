@@ -26,8 +26,8 @@ function verifyFile(format, buf) {
 
 /** What the measuring found out, in words a small model can act on. */
 function fitText(fit) {
-  if (!fit) return ''; const l = fit.loose || [];
-  return `${fit.list ? '\nTeile:\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${l.slice(0, 8).map((x) => x.text).join('; ')}${l.length > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: korrigiere die Positionen genau um diese Werte und rufe model3d_code mit model_id und edits erneut auf.` : ''}`;
+  if (!fit) return ''; const l = fit.loose || []; const same = new Map(); for (const x of l) same.set(x.text, (same.get(x.text) || 0) + 1);
+  return `${fit.list ? '\nTeile:\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${[...same].slice(0, 8).map(([t, n]) => (n > 1 ? `${n}-mal ` : '') + t).join('; ')}${same.size > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: korrigiere die Positionen genau um diese Werte und rufe model3d_code mit model_id und edits erneut auf.` : ''}`;
 }
 
 const draftFile = (ctx, name) => path.join(projectDir(ctx), 'models', name, 'entwurf.js');
