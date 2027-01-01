@@ -37,7 +37,8 @@ const LIB = { ...THREE, Mesh, WebGLRenderer: nothing(), WebGPURenderer: nothing(
 const SCAFFOLD = { OrbitControls: nothing(), requestAnimationFrame: () => 0, setInterval: () => 0, alert: () => {} };
 function strip(code) { // the usual scaffolding small models add although the environment already provides it
   if (/^\s*(?:const|let|var)\s+window\b/m.test(code)) code = String(code).replace(/\bwindow\.(inner(?:Width|Height)|devicePixelRatio|(?:add|remove)EventListener)\b/g, 'globalThis.$1'); // a part called "window" next to the browser's own
-  return String(code).replace(/^\s*import\s[^;]*?from\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*import\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*export\s+(default\s+)?/gm, '')
+  for (const m of String(code).matchAll(/requestAnimationFrame\(\s*(\w+)\s*\)/g)) code = String(code).replace(new RegExp(`^${m[1]}\\([^()]*\\);?[ \\t]*$`, 'gm'), ''); // an endless animation is not started, it would only turn the model
+  return String(code).replace(/^\s*import\s[^;]*?from\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*import\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^[ \t]*import\b(?!\s*\().*$/gm, '').replace(/^\s*export\s+(default\s+)?/gm, '')
     .replace(/^(\s*)(?:const|let|var)\s+scene\s*=\s*new\s+THREE\.Scene\(\s*\)\s*;?/gm, '$1').replace(/^(\s*)(?:const|let|var)\s+(THREE)\s*=.*$/gm, '$1');
 }
 
@@ -45,7 +46,7 @@ function strip(code) { // the usual scaffolding small models add although the en
 function assembly(scene, whole) {
   const n = (v) => +v.toFixed(2), f = (v) => [v.x, v.y, v.z].map(n).join('/'), parts = [], eps = Math.max(...whole.toArray()) * 0.012;
   scene.traverse((o) => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return; const c = [].concat(o.material)[0], up = []; for (let p = o; p && p !== scene; p = p.parent) if (p.name) up.push(p.name); parts.push({ o, b, label: `${up[0] || o.geometry.type.replace('Geometry', '')}${c && c.color ? ' #' + c.color.getHexString() : ''}`, c: b.getCenter(new THREE.Vector3()), s: b.getSize(new THREE.Vector3()) }); });
-  if (parts.length > 1500) return { list: '', loose: [] };
+  if (parts.length > 1500) return { list: '', loose: [], buried: [], stacked: [] };
   const root = parts.map((_, i) => i), find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; }, big = parts.map((p) => p.b.clone().expandByScalar(eps / 2));
   // Boxes that overlap are only a hint: what counts is the distance between the surfaces themselves.
   const exact = parts.length <= 250, end = performance.now() + 6000, none = new THREE.Matrix4();
@@ -58,9 +59,18 @@ function assembly(scene, whole) {
   const groups = new Map(); parts.forEach((p, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
   const vol = (l) => l.reduce((n, p) => n + (p.s.x + eps) * (p.s.y + eps) * (p.s.z + eps), 0), sorted = [...groups.values()].sort((a, b) => vol(b) - vol(a)), main = new THREE.Box3(); if (sorted[0]) sorted[0].forEach((p) => main.union(p.b));
   const loose = sorted.slice(1).map((l) => { const b = new THREE.Box3(); l.forEach((p) => b.union(p.b)); const d = [['y', 'hoch', 'tief'], ['x', 'weit rechts', 'weit links'], ['z', 'weit vorne', 'weit hinten']].flatMap(([a, more, less]) => (b.min[a] > main.max[a] ? [`${n(b.min[a] - main.max[a])} zu ${more} (beginnt bei ${a}=${n(b.min[a])}, der Hauptkörper endet bei ${a}=${n(main.max[a])})`] : b.max[a] < main.min[a] ? [`${n(main.min[a] - b.max[a])} zu ${less} (endet bei ${a}=${n(b.max[a])}, der Hauptkörper beginnt bei ${a}=${n(main.min[a])})`] : [])); return { text: `${[...new Set(l.map((p) => p.label))].slice(0, 3).join(', ')}${l.length > 1 ? ` (${l.length} Teile)` : ''}: ${d.join(' und ') || `liegt bei ${f(b.getCenter(new THREE.Vector3()))} daneben, ohne eine Fläche zu berühren`}` }; });
+  // Parts nobody will ever see because they are inside another one, and equal parts that were all put in the same place.
+  const ray = new THREE.Raycaster(), dir = new THREE.Vector3(0.577, 0.611, 0.542).normalize(), buried = [], stacked = [], clear = (m) => [].concat(m).some((x) => x.transparent && x.opacity < 0.95);
+  const inside = (p, q) => {
+    const a = world(p), b = world(q); if (!a || !b) return 0; const at = a.attributes.position, step = Math.max(1, Math.floor(at.count / 40)); let n1 = 0, all = 0;
+    for (let i = 0; i < at.count; i += step) { const v = new THREE.Vector3().fromBufferAttribute(at, i); all++; if (!q.b.containsPoint(v)) continue; ray.set(v, dir); const hits = b.boundsTree.raycast(ray.ray, THREE.DoubleSide).map((h) => h.distance).sort((x, y) => x - y).filter((d, k, l) => !k || d - l[k - 1] > 1e-6); if (hits.length % 2) n1++; }
+    return n1 / all;
+  };
+  for (const p of parts) { if (performance.now() > end) break; const q = parts.find((x) => x !== p && !clear(x.o.material) && x.b.intersectsBox(p.b) && x.s.length() > p.s.length() && inside(p, x) > 0.7); if (q) buried.push(`${p.label} bei ${f(p.c)} in ${q.label}`); }
+  const spots = new Map(); for (const p of parts) { const k = p.label + f(p.c); spots.set(k, [...(spots.get(k) || []), p]); } for (const l of spots.values()) if (l.length > 1) stacked.push(`${l[0].label} ${l.length}-mal bei ${f(l[0].c)}`);
   const same = new Map(); for (const p of parts) { const k = p.label.split(' #')[0] + f(p.s); if (!same.has(k)) same.set(k, []); same.get(k).push(p); }
   const list = [...same.values()].slice(0, 16).map((l) => `${l[0].label}${l.length > 1 ? ' ×' + l.length : ''}: ${l.every((p) => n(p.b.min.y) === n(l[0].b.min.y)) ? `von y=${n(l[0].b.min.y)} bis y=${n(l[0].b.max.y)}, Mitte x/z ${l.slice(0, 4).map((p) => n(p.c.x) + '/' + n(p.c.z)).join(' und ')}` : `Mitte x/y/z ${l.slice(0, 4).map((p) => f(p.c)).join(' und ')}`}, Größe ${f(l[0].s)}`).join('\n');
-  return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, main: `von y=${n(main.min.y)} bis y=${n(main.max.y)}` };
+  return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, buried, stacked, main: `von y=${n(main.min.y)} bis y=${n(main.max.y)}` };
 }
 /** "const window = …" for a window of a house or rocket hides the browser's own object: say so, instead of letting the model guess. */
 function nameHint(msg) { const m = /Cannot access '(\w+)' before initialization/.exec(msg || ''); return !m ? '' : m[1] in window ? `. Du hast ein eigenes Teil "${m[1]}" genannt, so heißt aber schon etwas Eingebautes. Benenne nur dein Teil um, zum Beispiel "${m[1]}Teil", und lass den übrigen Code gleich` : `. "${m[1]}" wird benutzt, bevor es angelegt ist. Verschiebe die Anlage nach oben`; }
