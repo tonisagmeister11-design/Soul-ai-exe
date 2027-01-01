@@ -26,13 +26,20 @@ const FREE = /^(browser_scroll|keyboard|mouse|process_control|agents_status)$/, 
 /** Tools whose result is worth a second look. Opening a page or a program is not: there the answer should simply come fast. */
 const MAKES = /^(write_file|edit_file|multi_edit|model3d_code|blender_run_script|build_executable)$/;
 
+/** What is still to do: the next open item of the to-do list, or the build of Java code that was written and never built. */
+function nextStep(conv) {
+  const calls = conv.messages.slice(conv.messages.findLastIndex((m) => m.role === 'user' && !/^\[(System|Selbstkontrolle)\]/.test(String(m.content))) + 1).flatMap((m) => m.tool_calls || []), last = (re) => calls.findLastIndex((c) => re.test(c.function.name + ' ' + c.function.arguments));
+  const t = (conv.todos || []).find((x) => x.status === 'in_progress') || (conv.todos || []).find((x) => x.status === 'pending'); if (t) return `„${String(t.content).slice(0, 200)}“. Ist er schon erledigt, hake ihn mit todo_write ab und nimm den danach.`;
+  const wrote = last(/^(write_file|edit_file|multi_edit) .*\.java\b/); return wrote >= 0 && last(/^java_build /) < wrote ? 'Baue das Projekt mit java_build und behebe, was dabei gemeldet wird.' : '';
+}
+
 /**
  * o: { endpoint(), registry, conv {system, messages, packs:Set, usage}, params {temperature, thinking}, signal, sink, makeCtx(call), log(entry),
  *      halted(), inbox() -> string[], allow?:Set, maxSteps, share, selfCheck, speed }
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, stopping = false, finalText = ''; const count = new Map();
+  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = ''; const count = new Map();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -130,6 +137,8 @@ async function runLoop(o) {
     if (signal.aborted) throw new Cancelled();
     // Going round in circles: one request to sum up honestly, then the turn ends in any case.
     if (stopping) { sink.notice('warn', 'Soul hat sich wiederholt und deshalb hier aufgehört.'); return finalText; }
+    const open = blocked >= 2 && !rescued ? nextStep(conv) : '';
+    if (open) { rescued++; blocked = 0; recent.length = 0; conv.messages.push({ role: 'user', content: `[System] Du wiederholst dich, das Ergebnis dieses Aufrufs kennst du schon. Lass es hinter dir und mach jetzt den nächsten offenen Schritt: ${open}` }); continue; } // once; going round again ends the turn
     if (blocked >= 2) { stopping = true; conv.messages.push({ role: 'user', content: '[System] Du drehst dich im Kreis. Rufe kein Werkzeug mehr auf. Sage dem Nutzer jetzt kurz und ehrlich, was geschafft ist und was nicht.' }); }
   }
   throw new Error('Sehr viele Arbeitsschritte erreicht. Sage „weiter“, dann mache ich weiter.');
