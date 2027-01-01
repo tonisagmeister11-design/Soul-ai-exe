@@ -8,6 +8,8 @@ const crypto = require('crypto');
 if (app.isPackaged) { for (const k of ['SOUL_USER_DATA', 'SOUL_ENGINE_URL', 'SOUL_ENGINE_KEY', 'SOUL_ENGINE_CTX', 'SOUL_LLAMA_DIR']) delete process.env[k]; app.setPath('userData', path.join(app.getPath('appData'), 'SOUL AI')); } // same folder as earlier versions: chats and projects stay
 if (process.env.SOUL_USER_DATA) app.setPath('userData', process.env.SOUL_USER_DATA);
 if (process.env.SOUL_SOFTWARE_GL) { app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
+app.disableDomainBlockingFor3DAPIs(); // after a second graphics driver crash the being would otherwise stay away until the next start
+app.on('child-process-gone', (_e, d) => { if (!quitting && svc && d.reason !== 'clean-exit') svc.perms.log({ type: 'process-gone', process: d.type, name: d.name || '', reason: d.reason, code: d.exitCode }); });
 app.setAppUserModelId('ai.soul.desktop');
 const { createServices } = require('./services');
 const { registerIpc } = require('./ipc');

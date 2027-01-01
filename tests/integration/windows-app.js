@@ -25,7 +25,7 @@ const run = (f, a) => { const r = spawnSync(f, a, { timeout: 600000 }); log(path
   log('Engine:', spawnSync(path.join(inst, 'resources', 'llama', 'llama-server.exe'), ['--version']).stderr.toString().trim().split('\n').slice(0, 2).join(' | ')); log(spawnSync(path.join(inst, 'resources', 'llama', 'llama-server.exe'), ['--list-devices']).stdout.toString().trim());
 
   // ---- first start
-  const app = await _electron.launch({ executablePath: exe, args: [], timeout: 90000 }), page = await app.firstWindow(), errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const app = await _electron.launch({ executablePath: exe, args: [], timeout: 90000 }), page = await app.firstWindow(), errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); if (/Context (Lost|Restored)/.test(m.text())) log('Grafik:', m.text()); });
   await page.waitForFunction(() => !!window.soul); const snap = async (n) => { await page.screenshot({ path: path.join(out, n + '.png') }).catch((e) => log('snap', e.message.slice(0, 100))); };
   await wait(2500); await snap('start-1'); await wait(3500); await snap('start-2'); await page.keyboard.press('Escape'); await wait(3500); await snap('start-3');
   const init = await page.evaluate(async () => { const i = await window.soul.init(); return { v: i.version, skills: (await window.soul.skills()).length, mem: (await window.soul.memoryList()).map((m) => m.content), brain: await window.soul.brain() }; }); log('init', JSON.stringify(init).slice(0, 900));

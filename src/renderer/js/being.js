@@ -38,7 +38,8 @@ const FS = `varying vec3 vC; varying float vA; void main(){float d=length(gl_Poi
 const LVS = `uniform float uTime,uShow,uEnergy; attribute vec2 aL; varying float vT,vS; void main(){vT=aL.x; vS=aL.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 const LFS = `uniform float uTime,uShow,uEnergy; uniform vec3 uC2,uC3; varying float vT,vS; void main(){float grow=step(vS,uShow*1.02); float h=fract(uTime*(.12+vS*.3)*(.5+uEnergy)+vS*37.); float sp=exp(-pow((vT-h)*7.,2.))*step(.72-uEnergy*.4,fract(vS*91.7)); gl_FragColor=vec4(mix(uC2,uC3,sp),(.05+.05*uEnergy+sp*.42)*grow*min(1.,uShow*1.4));}`;
 
-const glow = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), q = g.createRadialGradient(128, 128, 0, 128, 128, 128); q.addColorStop(0, 'rgba(255,255,255,.7)'); q.addColorStop(0.2, 'rgba(255,255,255,.26)'); q.addColorStop(0.55, 'rgba(255,255,255,.06)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c); };
+// willReadFrequently keeps the picture in ordinary memory: in graphics memory it would be empty after a driver crash.
+const glow = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }), q = g.createRadialGradient(128, 128, 0, 128, 128, 128); q.addColorStop(0, 'rgba(255,255,255,.7)'); q.addColorStop(0.2, 'rgba(255,255,255,.26)'); q.addColorStop(0.55, 'rgba(255,255,255,.06)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c); };
 const damp = (a, b, l, dt) => a + (b - a) * (1 - Math.exp(-l * dt));
 
 const DENSE = { code: 0.26, cursor: 0.3, gear: 0.36, eye: 0.65, team: 0.65, word: 0.8 };
@@ -49,6 +50,7 @@ export class Being {
     this.soft = /swiftshader|llvmpipe|softpipe|basic render|warp/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''); if (this.soft && quality === 'auto') quality = 'low';
     this.el = el; this.reduced = reduced; this.onSatellites = onSatellites; this.count = { low: 16000, medium: 42000, high: 88000 }[quality] || 60000; this.auto = quality === 'auto';
     this.ratio = Math.min(devicePixelRatio || 1, quality === 'low' ? 1 : 1.75); r.setPixelRatio(this.ratio); r.setClearColor(0x000000, 1); el.append(r.domElement);
+    this.guard(r);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(34, 1, 0.1, 60); this.cam.position.set(0, 0, 7.4);
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.scene.add(this.root); this.tex = glow();
     const V = (x) => ({ value: x });
@@ -64,6 +66,14 @@ export class Being {
     this.sats = new Map(); this.cur = 'spark'; this.mood = 'standby'; this.level = this.speak = 0; this.t = 0; this.last = performance.now(); this.morphT = 1; this.morphD = 1.4; this.mouse = [0, 0]; this.look = [0, 0]; this.pos = { x: 0, y: 0, s: 1 }; this.goal = { x: 0, y: 0, s: 1 }; this.zoom = 7.4; this.zoomTo = 7.4; this.spin = 0; this.showLinks = 0; this.pi = 0; this.slow = []; this.frame = 0;
     addEventListener('pointermove', (e) => { this.mouse = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; }); new ResizeObserver(() => this.resize()).observe(el); this.resize();
     this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
+  }
+  /** The graphics process can go away at any time (driver crash, update). three.js sets itself up again; meanwhile the canvas would be white. */
+  guard(r) {
+    const c = r.domElement; let losses = 0, timer = 0;
+    c.addEventListener('webglcontextlost', () => { losses++; this.lost = true; c.style.visibility = 'hidden'; clearTimeout(timer); timer = setTimeout(() => console.error('3D-Anzeige: die Grafik kam nach 15 Sekunden nicht zurück'), 15000); });
+    c.addEventListener('webglcontextrestored', () => { this.lost = false; clearTimeout(timer); this.last = performance.now(); requestAnimationFrame(() => { c.style.visibility = ''; }); });
+    // Shaders "fail" without any message when the process dies while they are built. The loss is reported a moment later; without one it is a real error.
+    r.debug.onShaderError = (gl, prog, vs, fs) => { const n = losses, text = [gl.getProgramInfoLog(prog), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].map((x) => (x || '').trim()).filter(Boolean).join(' | '); setTimeout(() => { if (text || (losses === n && !this.lost)) console.error('3D-Anzeige: Shader-Fehler', text || 'ohne Meldung'); }, 3000); };
   }
   shape(name) { return this.cache[name] || (this.cache[name] = form(name, this.count)); }
   links(mat) { // synapses between neighbouring points of the brain
@@ -94,7 +104,7 @@ export class Being {
     if (!this.auto || this.t < 1 || dt > 0.2) return; this.slow.push(dt); if (this.slow.length < 70) return; const avg = this.slow.sort((a, b) => a - b)[35]; this.slow = []; if (avg > 0.024 && this.step !== 3) { if ((this.step || 0) === 1 && this.composer) { this.composer.dispose(); this.composer = null; this.u.uGain.value = 1.9; } this.step = (this.step || 0) + 1; this.ratio = Math.min(this.ratio, [1.25, 1, 0.8][this.step - 1]); this.renderer.setPixelRatio(this.ratio); this.geo.setDrawRange(0, Math.round(this.count * [0.6, 0.38, 0.22][this.step - 1])); this.u.uSize.value = [3.7, 4.4, 5.4][this.step - 1]; this.resize(); }
   }
   loop(now) {
-    requestAnimationFrame(this.loop); if (document.hidden || this.paused) { this.last = now; return; }
+    requestAnimationFrame(this.loop); if (document.hidden || this.paused || this.lost) { this.last = now; return; }
     const quiet = this.morphT >= 1 && this.mood !== 'speaking' && !this.intro && this.level < 0.02; const raw = (now - this.last) / 1000; if (this.soft ? raw < (quiet ? 0.12 : 0.045) : quiet && raw < (this.mood === 'standby' || this.mood === 'sleeping' ? 0.031 : 0.022)) return; // leave the machine to the brain
     const dt = Math.min(raw, this.soft ? 0.15 : 0.05); this.last = now; this.t += dt; if (!quiet) this.tune(raw); this.soften(dt);
     const u = this.u, m = MOOD[this.mood], q = this.reduced ? 0.3 : 1; u.uTime.value = this.t;
