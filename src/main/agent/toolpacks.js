@@ -9,7 +9,8 @@ const PACKS = {
   browser: { label: 'Webseiten wie ein Mensch bedienen: öffnen, lesen, klicken, tippen, scrollen', tools: ['browser_open', 'browser_look', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back'] },
   design3d: { label: '3D-Modelle per Code bauen, Blender', tools: ['model3d_code', 'model3d_get', 'blender_run_script'] },
   design: { label: 'Vektorgrafik, Logos, Projektpläne', tools: ['create_svg_design', 'create_blueprint', 'update_blueprint'] },
-  agents: { label: 'Agenten im Hintergrund, eigene Modelle anlegen, Gehirn wechseln', tools: ['agents_start', 'agents_status', 'agent_message', 'agent_stop', 'model_create', 'model_list', 'model_delete', 'switch_model'] },
+  agents: { label: 'Agenten im Hintergrund starten und steuern', tools: ['agents_start', 'agents_status', 'agent_message', 'agent_stop'] },
+  models: { label: 'Eigene Modelle anlegen, Gehirn wechseln', tools: ['model_create', 'model_list', 'model_delete', 'switch_model'] },
   knowledge: { label: 'Eigenes Wissen: Ordner und Dokumente durchsuchbar machen, Erinnerungen', tools: ['knowledge_add', 'knowledge_search', 'memory_search', 'memory_forget', 'list_projects'] },
   skills: { label: 'Skills: Fachanleitungen für Spiele, 3D, Engines suchen, lesen, installieren', tools: ['skill_search', 'skill_read', 'skill_install'] },
   plan: { label: 'Plan zur Freigabe vorlegen', hidden: true, tools: ['present_plan'] }, // only offered when the user switched on plan mode
@@ -23,14 +24,15 @@ const HINTS = [
   ['browser', /(youtube|browser|webseite öffnen|website öffnen|\.com|\.de\b|\.tv\b|kanal|google|amazon|twitch|instagram|tiktok|reddit|wikipedia|im internet|online|log ?in|video)/i],
   ['design3d', /(\b3-?d\b|3d-|modellier|blender|\bglb\b|\bstl\b|\bobj\b|mesh|three\.?js|3d-?druck)/i],
   ['design', /(logo|icon|svg|grafik|poster|illustration|banner|bauplan|entwurf|design)/i],
-  ['agents', /(agent|team|im hintergrund|parallel|gleichzeitig|eigenes? modell|modelle? erstell|neues modell|gehirn|modell wechsel|wechsle? auf|alle \d+ minuten|regelmäßig|jede stunde)/i],
+  ['agents', /(agent|team|im hintergrund|parallel|gleichzeitig|alle \d+ minuten|regelmäßig|jede stunde)/i],
+  ['models', /(eigenes? modell|neues modell|\b(erstell|mach|bau|leg|lösch|entfern|änder|wechsl)\w*\b.{0,40}\b(?<!3-?d[- ]?)modelle?\b|gehirn|wechsle? auf)/i],
   ['knowledge', /(erinner|weißt du noch|merk dir|gemerkt|wissen|durchsuch|dokumente|unterlagen|\bpdf|notizen|vergiss)/i],
   ['skills', /(skill|unity|unreal|godot|roblox|minecraft|blender|three\.?js|shader|gameplay|spiel(e|s)?\b|\b3-?d\b)/i],
 ];
 
 // Always there in the main chat. The tool list stands at the very start of what the model reads: if it changed with the
 // first request, everything Soul has read ahead of time would have to be read again (about a minute on a PC without graphics card).
-const BASE = ['pc', 'browser'];
+const BASE = ['pc', 'browser', 'agents'];
 
 function guessPacks(text) { const t = String(text || ''); return HINTS.filter(([, re]) => re.test(t)).map(([p]) => p); }
 /** What is always there comes first, everything else is added behind it: the engine then keeps what it has already read. */

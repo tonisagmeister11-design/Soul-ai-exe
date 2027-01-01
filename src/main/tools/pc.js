@@ -6,7 +6,7 @@ const path = require('path');
 const { z } = require('zod/v4');
 const { parseKeys } = require('../helpers/pc');
 const { projectDir } = require('./files');
-const { findCanvas, findPalette, nearest, overlap } = require('../canvas');
+const { findCanvas, findPalette, assign, overlap } = require('../canvas');
 
 const num = z.number();
 const RUNNABLE = /\.(exe|bat|cmd|ps1|vbs|msi|scr|com|js|jse|wsf|hta|reg)$/i;
@@ -133,9 +133,9 @@ function tools() {
         ctx.pcLock.take(ctx.actor, ctx.actorName); ctx.ui.compact(true); await otherWindow(ctx);
         if (inp.text) await ctx.pc.call('type', { text: inp.text, delay: 3 }, 180000);
         for (const k of (inp.keys || '').trim().split(/\s+/).filter(Boolean)) { await ctx.pc.call('keys', parseKeys(k)); await wait(90); }
-        ctx.perms.log({ type: 'keyboard', keys: inp.keys, chars: inp.text ? inp.text.length : 0 }); await wait(250);
+        ctx.perms.log({ type: 'keyboard', keys: inp.keys, chars: inp.text ? inp.text.length : 0 }); const saves = /(^|\s)(ctrl|strg)\+(shift\+|umschalt\+)?s(\s|$)/i.test(inp.keys || ''); await wait(saves ? 1200 : 250); // a save window needs a moment to open
         const w = await ctx.pc.call('active').catch(() => null);
-        return { text: `${inp.text ? inp.text.length + ' Zeichen getippt. ' : ''}${inp.keys ? 'Tasten gedrückt: ' + inp.keys + '. ' : ''}Aktives Fenster: "${w ? w.title : '?'}".`, display: { type: 'pc-action', action: inp.keys ? 'Tasten: ' + inp.keys : 'Text getippt', detail: inp.text ? inp.text.slice(0, 160) : '' } };
+        return { text: `${inp.text ? inp.text.length + ' Zeichen getippt. ' : ''}${inp.keys ? 'Tasten gedrückt: ' + inp.keys + '. ' : ''}Aktives Fenster: "${w ? w.title : '?'}".${saves ? w && /^\*/.test(w.title) ? ' Das Sternchen im Titel heißt: noch NICHT gespeichert. Sieh mit screen_look nach, ob ein Speichern-Fenster offen ist.' : ' Ob wirklich gespeichert wurde, steht damit noch nicht fest: Ist ein Speichern-Fenster offen, tippe dort den Dateinamen und drücke enter.' : ''}`, display: { type: 'pc-action', action: inp.keys ? 'Tasten: ' + inp.keys : 'Text getippt', detail: inp.text ? inp.text.slice(0, 160) : '' } };
       },
     },
     {
@@ -154,8 +154,8 @@ function tools() {
         box = { x: box.x + box.w * 0.02, y: box.y + box.h * 0.02, w: box.w * 0.96, h: box.h * 0.96 };
         const r = await ctx.workshop.svgStrokes(require('./creative').sanitizeSvg(inp.svg), ctx.signal, { w: Math.round(box.w), h: Math.round(box.h), pitch: 3 });
         if (!r || r.error || !r.strokes.length) throw new Error((r && r.error) || 'In der Zeichnung sind keine Linien.');
-        const colours = img ? findPalette(img, win) : [], k = Math.min(box.w / r.width, box.h / r.height), ox = box.x + (box.w - r.width * k) / 2, oy = box.y + (box.h - r.height * k) / 2, jobs = [];
-        r.strokes.forEach((s, i) => { const out = []; let lx = null, ly = null; for (const [x, y] of s) { const X = Math.round(ox + (x - r.x) * k), Y = Math.round(oy + (y - r.y) * k); if (X !== lx || Y !== ly) { out.push(X, Y); lx = X; ly = Y; } } if (out.length < 2) return; const c = colours.length ? nearest(r.colors[i], colours) : null, last = jobs[jobs.length - 1]; if (last && last.c === c) last.s.push(out); else jobs.push({ c, s: [out] }); });
+        const colours = img ? findPalette(img, win) : [], k = Math.min(box.w / r.width, box.h / r.height), ox = box.x + (box.w - r.width * k) / 2, oy = box.y + (box.h - r.height * k) / 2, jobs = [], match = assign(r.colors, colours);
+        r.strokes.forEach((s, i) => { const out = []; let lx = null, ly = null; for (const [x, y] of s) { const X = Math.round(ox + (x - r.x) * k), Y = Math.round(oy + (y - r.y) * k); if (X !== lx || Y !== ly) { out.push(X, Y); lx = X; ly = Y; } } if (out.length < 2) return; const c = match.pick.get(r.colors[i].join()) || null, last = jobs[jobs.length - 1]; if (last && last.c === c) last.s.push(out); else jobs.push({ c, s: [out] }); });
         const total = jobs.reduce((n, j) => n + j.s.length, 0), delay = { slow: 6, normal: 2, fast: 0 }[inp.speed || 'normal']; let done = 0;
         ctx.ui.compact(true, colours.length ? { x: win.x, y: win.y, w: Math.max(...colours.map((c) => c.x + c.w), box.x + box.w) - win.x, h: box.y + box.h - win.y } : box); ctx.ui.through(true); await wait(120); // Soul's window neither hides the picture nor catches the pen
         try {
@@ -166,7 +166,7 @@ function tools() {
           }
         } finally { ctx.ui.through(false); }
         ctx.perms.log({ type: 'draw', strokes: done }); await wait(250);
-        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. ${r.shapes && r.shapes.length ? `\nSo sitzen die Flächen:\n${r.shapes.join('\n')}\n` : ''}Vergleiche Liste und Bild mit dem echten Vorbild: Steht etwas auf dem Kopf, fehlt etwas, verdeckt sich etwas? Zum Verbessern nur die betroffenen Teile neu zeichnen, was später kommt, übermalt das Frühere (mit Weiß lässt sich etwas wegmalen).`, display = { type: 'drawing', svg: r.clean, strokes: done };
+        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. ${r.shapes && r.shapes.length ? `\nSo sitzen die Flächen:\n${r.shapes.join('\n')}\n` : ''}${match.same.length ? `Im Programm sehen diese Farben gleich aus: ${match.same.slice(0, 4).map(([a, b]) => `rgb ${a.join('/')} und rgb ${b.join('/')}`).join('; ')}. Was davon aufeinander liegt, ist nicht zu unterscheiden, nimm dort eine deutlich andere Farbe.\n` : ''}Vergleiche Liste und Bild mit dem echten Vorbild: Steht etwas auf dem Kopf, fehlt etwas, verdeckt sich etwas? Zum Verbessern nur die betroffenen Teile neu zeichnen, was später kommt, übermalt das Frühere (mit Weiß lässt sich etwas wegmalen).`, display = { type: 'drawing', svg: r.clean, strokes: done };
         try { const a = ctx.screen.toRel(box.x, box.y), b = ctx.screen.toRel(box.x + box.w, box.y + box.h), shot = await ctx.screen.capture({ hideSoul: true, region: [...a, ...b] }), { withImage } = require('./index'); return { content: withImage(shot.base64, text), text, display }; } catch { return { text, display }; }
       },
     },

@@ -53,7 +53,7 @@ class AgentManager {
     own.active = () => (projectId ? ctx.projects.get(projectId) : null) || ctx.projects.active(); own.setActive = (id) => { projectId = a.projectId = id; return ctx.projects.get(id); };
     const settings = ctx.store.get();
     const role = [a.role, `Du bist der Hintergrund-Agent „${a.name}“ und arbeitest selbstständig an genau einer Aufgabe, während der Nutzer weiter mit Soul spricht. Stelle keine Rückfragen, triff vernünftige Entscheidungen. Lege für eigene Dateien ein eigenes Projekt an. Dein letzter Text ist dein Bericht an Soul: was du erledigt hast, wo die Ergebnisse liegen, was offen ist.`, profile && profile.instructions].filter(Boolean).join('\n');
-    const packs = new Set([...guessPacks(a.task + ' ' + a.role).filter((p) => p !== 'agents'), ...((profile && profile.packs) || [])]);
+    const packs = new Set([...guessPacks(a.task + ' ' + a.role).filter((p) => p !== 'agents' && p !== 'models'), ...((profile && profile.packs) || [])]);
     const allow = new Set(Object.values(PACKS).flatMap((p) => p.tools).filter((t) => !FORBIDDEN.has(t)));
     const conv = { id: a.id, messages: [], packs, system: systemPrompt(settings, { name: a.name, instructions: role }), usage: {}, todos: [] };
     const agentCtx = Object.assign(Object.create(ctx), { projects: own });

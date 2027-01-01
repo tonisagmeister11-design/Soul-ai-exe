@@ -53,6 +53,15 @@ function lab([r, g, b]) {
 /** The field that looks most like the wanted colour. */
 function nearest(rgb, palette) { const a = lab(rgb); let best = null, d = Infinity; for (const p of palette) { const q = lab(p.rgb), e = (a[0] - q[0]) ** 2 + (a[1] - q[1]) ** 2 + (a[2] - q[2]) ** 2; if (e < d) { d = e; best = p; } } return best; }
 
+const far = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+/** Gives every wanted colour a field. Two clearly different colours do not end up in the same field when another one fits almost as well, otherwise a door vanishes in its wall. Returns { pick: Map, same: [[rgb, rgb], …] }. */
+function assign(wanted, palette) {
+  const list = new Map(); for (const c of wanted) list.set(c.join(), c); const pick = new Map(), same = [], order = [...list.values()].map((c) => ({ c, fits: palette.map((p) => ({ p, d: far(c, p.rgb) })).sort((a, b) => a.d - b.d) })).filter((o) => o.fits.length).sort((a, b) => a.fits[0].d - b.fits[0].d);
+  const clash = (c, p) => order.find((o) => pick.get(o.c.join()) === p && far(o.c, c) > 9);
+  for (const { c, fits } of order) { const f = fits.find((x) => x.d <= fits[0].d + 32 && !clash(c, x.p)) || fits[0], other = clash(c, f.p); if (other) same.push([other.c, c]); pick.set(c.join(), f.p); }
+  return { pick, same };
+}
+
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 /** Where Soul's small window covers the least of what is being worked on. */
 function freeCorner(area, avoid, sizes = [[380, 488], [340, 380], [320, 300]], gap = 12) {
@@ -60,4 +69,4 @@ function freeCorner(area, avoid, sizes = [[380, 488], [340, 380], [320, 300]], g
   for (const [w, h] of sizes) for (const [r, d] of [[1, 1], [1, 0], [0, 1], [0, 0]]) { const box = { x: r ? area.x + area.w - w - gap : area.x + gap, y: d ? area.y + area.h - h - gap : area.y + gap, w, h }, cost = avoid ? overlap(box, avoid) : 0; if (!best || cost < best.cost) best = { ...box, cost }; if (!cost) return best; }
   return best;
 }
-module.exports = { findCanvas, findPalette, nearest, overlap, freeCorner };
+module.exports = { findCanvas, findPalette, nearest, assign, overlap, freeCorner };

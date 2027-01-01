@@ -96,7 +96,7 @@ test('every tool belongs to exactly one pack and has a valid definition', () => 
 });
 test('tool packs follow the request', () => {
   const g = (t) => packs.guessPacks(t);
-  assert.ok(g('Öffne Paint und male ein Haus').includes('pc')); assert.ok(g('Öffne auf YouTube den Kanal von TV').includes('browser')); assert.ok(g('Erstelle 5 Agents').includes('agents')); assert.ok(g('Bau mir ein 3D-Modell').includes('design3d')); assert.ok(g('komprimiere die EXE').includes('build')); assert.deepEqual(g('Wie geht es dir?'), []);
+  assert.ok(g('Öffne Paint und male ein Haus').includes('pc')); assert.ok(g('Öffne auf YouTube den Kanal von TV').includes('browser')); assert.ok(packs.BASE.includes('agents'), 'starting agents must not change the tool list'); assert.ok(g('Erstelle 3 Modelle, die im Hintergrund arbeiten').includes('models')); assert.ok(g('lösche das Modell Koch').includes('models')); assert.ok(!g('Bau mir ein 3D Modell und mach ein 3D-Modell').includes('models')); assert.ok(g('Bau mir ein 3D-Modell').includes('design3d')); assert.ok(g('komprimiere die EXE').includes('build')); assert.deepEqual(g('Wie geht es dir?'), []);
 });
 test('slightly wrong tool input is repaired, really wrong input is refused', async () => {
   const reg = buildRegistry(), { p, dir } = perms({ permissions: P.ACCESS.standard }, async () => true), ctx = { perms: p, conv: {}, signal: new AbortController().signal, progress() {}, projects: { active: () => ({ path: dir }) }, recordChange() {}, store: { get: () => ({ workspaceDir: dir }) } };
@@ -157,7 +157,7 @@ test('drawing area and colour palette are found in a picture of the screen', () 
 });
 test('what the model has already read stays the same from one step to the next', () => {
   const { asSent, toolDefs } = require('../src/main/agent/loop'), { BASE, guessPacks } = require('../src/main/agent/toolpacks'), reg = buildRegistry(), names = (t) => toolDefs(reg, new Set([...BASE, ...guessPacks(t)])).map((x) => x.function.name);
-  assert.deepEqual(names('Hallo, wie geht es dir?'), names('Öffne auf YouTube den Kanal von Gronkh')); assert.deepEqual(names('Hallo'), names('Öffne Paint und male ein Haus')); assert.ok(names('Programmiere ein Spiel').includes('show_preview')); assert.ok(names('Hallo').length < 28); const base = names('Hallo'); for (const q of ['Programmiere ein Spiel', 'Modelliere eine 3D-Rakete', 'Erstelle 2 Agenten']) assert.deepEqual(names(q).slice(0, base.length), base, 'more tools are only added at the end');
+  assert.deepEqual(names('Hallo, wie geht es dir?'), names('Öffne auf YouTube den Kanal von Gronkh')); assert.deepEqual(names('Hallo'), names('Öffne Paint und male ein Haus')); assert.deepEqual(names('Hallo'), names('Starte einen Agenten im Hintergrund, der ein Gedicht schreibt')); assert.ok(names('Programmiere ein Spiel').includes('show_preview')); assert.ok(names('Hallo').length <= 28, 'a short list keeps small models on track'); const base = names('Hallo'); for (const q of ['Programmiere ein Spiel', 'Modelliere eine 3D-Rakete', 'Erstelle 2 Agenten']) assert.deepEqual(names(q).slice(0, base.length), base, 'more tools are only added at the end');
   const m = [{ role: 'user', content: 'Hallo' }, { role: 'assistant', content: 'x' }, { role: 'user', content: '[Selbstkontrolle] Prüfe.' }], s = asSent(m); assert.equal(s[0], m[0]); assert.match(s[2].content, /^<tool_response>\n\[Selbstkontrolle\] Prüfe\.\n<\/tool_response>$/); assert.equal(m[2].content, '[Selbstkontrolle] Prüfe.');
 });
 test('a repeated project name in a path means the project, except when deleting', async () => {
@@ -239,4 +239,14 @@ test('3D edits that do not fit the broken draft are applied to the last version 
   fs.writeFileSync(path.join(dir, 'models3d.json'), JSON.stringify({ m1: { id: 'm1', name: 'Rakete', versions: [{ version: 1, dir: v1 }] } })); const run = buildRegistry().get('model3d_code').run, e1 = { old_text: 'fenster(2.5)', new_text: 'fenster(1.2)' };
   await assert.rejects(run({ name: 'Rakete', model_id: 'm1', edits: [e1, { old_text: 'flosse();', new_text: 'flosse();\nflosse();' }] }, ctx), /doppelt/); // now the draft is broken
   await assert.rejects(run({ name: 'Rakete', model_id: 'm1', edits: [e1] }, ctx), /doppelt/); assert.equal(seen[1], 'fenster(1.2);\nflosse();'); // the same edit again, without the wrong one
+});
+test('different colours stay different in a small palette, a door does not vanish in its wall', () => {
+  const { assign } = require('../src/main/canvas'), pal = [[0, 0, 0], [127, 127, 127], [136, 0, 21], [237, 28, 36], [255, 127, 39], [255, 255, 255], [185, 122, 87], [255, 201, 14]].map((rgb) => ({ rgb })), at = (a, c) => a.pick.get(c.join()).rgb;
+  const wall = [160, 82, 45], door = [92, 58, 33], a = assign([wall, door, wall, [255, 215, 0]], pal); assert.deepEqual(at(a, wall), [185, 122, 87]); assert.notDeepEqual(at(a, door), at(a, wall)); assert.deepEqual(a.same, []);
+  const whites = assign([[250, 250, 250], [255, 255, 255]], pal); assert.deepEqual(at(whites, [250, 250, 250]), [255, 255, 255]); assert.deepEqual(whites.same, []); // hardly different, may share
+  assert.equal(assign([[0, 0, 255], [0, 200, 0]], [{ rgb: [0, 0, 0] }]).same.length, 1); assert.equal(assign([[1, 2, 3]], []).pick.size, 0);
+});
+test('ctrl+s is not reported as saved while the title still has its star', async () => {
+  const run = buildRegistry().get('keyboard').run, ctx = (title) => ({ perms: { require: async () => {}, log() {} }, pcLock: { take() {} }, ui: { compact() {} }, actor: 'soul', signal: null, pc: { call: async (m) => (m === 'active' ? { title, process: 'notepad', pid: 1, handle: 1 } : m === 'windows' ? [] : {}) } });
+  assert.match((await run({ keys: 'ctrl+s' }, ctx('*Untitled - Notepad'))).text, /noch NICHT gespeichert/); assert.match((await run({ keys: 'ctrl+s' }, ctx('Save As'))).text, /steht damit noch nicht fest/); assert.doesNotMatch((await run({ keys: 'enter' }, ctx('*Untitled - Notepad'))).text, /gespeichert/);
 });
