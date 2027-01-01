@@ -64,6 +64,6 @@ function line(c, m) {
 function head(c) {
   const par = c.parents.filter((x) => x && !['java.lang.Object', 'java.lang.Record'].includes(x) && !x.startsWith('java.lang.Enum')), isC = c.kind === 'class', ext = isC && c.sup !== 'java.lang.Object' ? par.shift() : null;
   const w = WORDS.filter(([b]) => c.access & b && !(b === 0x400 && c.kind !== 'class') && !(b === 0x10 && c.kind !== 'class')).map(([, x]) => x);
-  return short(`${w.join(' ')} ${c.kind} ${c.name.slice(c.name.lastIndexOf('.') + 1).replace(/\$/g, '.')}${c.tp}${ext ? ' extends ' + ext : ''}${par.length ? (c.kind === 'interface' ? ' extends ' : ' implements ') + par.join(', ') : ''}`);
+  return short(`${w.join(' ')} ${c.kind} ${c.name.slice(c.name.lastIndexOf('.') + 1).replace(/\$/g, '.')}${c.tp}${ext ? ' extends ' + ext : ''}${par.length ? (c.kind === 'interface' ? ' extends ' : ' implements ') + par.join(', ') : ''}`).replace(/\$/g, '.');
 }
 module.exports = { parseClass, visible, line, head, short };
