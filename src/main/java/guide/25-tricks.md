@@ -1,6 +1,6 @@
 # Spieler, Gegner und Welt beeinflussen: Feuer, Blitz, Heilen, Teleportieren, Fliegen
 für: fabric neoforge
-wörter: brand feuer anzünden brennen treffer blitz lightning einschlagen heilen heal sättigen teleportieren teleport beamen fliegen flug fly reiten einfrieren frost kälte leuchten glühen umriss titel nachricht beschwören erscheinen spawnen blockieren abbauen blick anvisieren zielen fähigkeit magie stab kraft feuerball fire burn strike summon
+wörter: brand feuer anzünden brennen blitz lightning einschlagen heilen heal sättigen teleportieren teleport beamen fliegen flug fly reiten einfrieren frost kälte leuchten glühen umriss titel nachricht beschwören erscheinen spawnen blockieren abbauen blick anvisieren zielen fähigkeit magie stab kraft feuerball fire burn strike summon teleportiert unsichtbar
 Alles hier läuft auf dem Server (`level instanceof ServerLevel`). Aufrufen kann man es aus `Item.use`, `Item.useOn`, `Item.hurtEnemy`, einem Ereignis, einem Befehl oder einem Paket vom Tastendruck. Eine Abklingzeit verhindert Dauerfeuer: `player.getCooldowns().addCooldown(stack, 20)`.
 
 ```java beide/Tricks.java

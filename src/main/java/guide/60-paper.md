@@ -1,7 +1,7 @@
 # Paper-Plugins: Aufbau, Ereignisse, Zeitgeber
 für: paper
 kern: ja
-wörter: plugin paper spigot bukkit server ereignis event listener scheduler aufgabe timer folia permission rechte
+wörter: plugin paper spigot bukkit server ereignis event listener scheduler aufgabe timer folia permission rechte beitreten join spieler
 Ein Plugin läuft nur auf dem Server. Spieler brauchen nichts zu installieren, dafür sind keine neuen Blöcke, Gegenstände oder Modelle möglich. Man verkleidet vorhandene: normaler Gegenstand mit Name, Beschreibung, Verzauberungsglanz und eigenen Daten. Ein Ressourcenpaket kann ihm über `ItemMeta.setItemModel` ein eigenes Aussehen geben.
 
 `src/main/resources/plugin.yml`: `name`, `version`, `main` (volle Klasse), `api-version: '26.4'`, `permissions`. Befehle werden im Code angemeldet, nicht hier.

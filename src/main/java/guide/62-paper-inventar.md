@@ -1,6 +1,6 @@
 # Paper: Menüs aus Kisten
 für: paper
-wörter: menü gui inventar kiste shop klick auswahl inventoryholder fenster
+wörter: menü gui inventar kiste shop klick auswahl inventoryholder fenster laden kaufen
 Das Fenster ist eine Kiste mit 9 bis 54 Plätzen. Der eigene `InventoryHolder` erkennt es wieder, niemals am Titel erkennen.
 
 ```java paper/Menue.java

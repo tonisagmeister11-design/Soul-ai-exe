@@ -35,7 +35,7 @@ test('teach: about Minecraft every brain gets the chapters, each one once', () =
 });
 test('teach: knows loader and version of the open project', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-mc-')); fs.writeFileSync(path.join(dir, 'build.gradle'), "plugins { id 'net.neoforged.moddev' version '2' }"); fs.writeFileSync(path.join(dir, 'gradle.properties'), 'minecraft_version=27.1\n'); assert.deepEqual(T.projectOf(dir), { kind: 'neoforge', version: '27.1' });
-  const t = T.minecraftFor('füge ein Erz hinzu', { folder: dir }); assert.match(t, /DeferredRegister/); assert.match(t, /Dein Projekt ist für 27\.1, geprüft ist alles hier für/); fs.rmSync(dir, { recursive: true, force: true });
+  const t = T.minecraftFor('füge ein Erz hinzu', { folder: dir }); assert.match(t, /DeferredRegister/); assert.match(t, /## Blöcke anlegen/); assert.doesNotMatch(t, /## Minecraft Launcher/); assert.match(t, /Dein Projekt ist für 27\.1, geprüft ist alles hier für/); fs.rmSync(dir, { recursive: true, force: true });
 });
 test('teach: reaches main chat, agents and the code workspace', () => {
   const ctx = { store: { get: () => ({ workspaceDir: '/w', access: 'standard' }) }, projects: { active: () => null }, memory: { relevantFor: () => [] } };
@@ -112,4 +112,45 @@ test('minecraft 1.8.9: project frame and the chapters that go with it', () => {
   const client = G.forPrompt('Programmiere mir einen Client für 1.8.9 mit FPS und CPS', {}), sword = G.forPrompt('Schwert für 1.8.9', {}); assert.ok(client.titles.some((t) => /eigener Client/.test(t))); assert.ok(!sword.titles.some((t) => /eigener Client/.test(t))); assert.match(sword.text, /onItemRightClick/);
   for (const [q, t] of [['Kiste mit Inventar für 1.7.10', /TileEntity/], ['Gegner mit KI für 1.12.2', /Wesen/], ['Maschine mit Strom für 1.20.1', /Maschine/], ['Boss für 1.20.1 mit forge', /Wesen/], ['Mod für 1.12.2: eigenes Paket zum Server senden', /Netzwerk/]]) assert.ok((G.forPrompt(q, {}) || { titles: [] }).titles.some((x) => t.test(x)), q);
   assert.doesNotMatch(sword.text, /cpw\.mods/);
+});
+
+test('minecraft guide: whole requests bring the right chapters along by themselves', () => {
+  const missed = []; for (const [text, want] of [
+    ['Programmiere eine Fabric-Mod für die neueste Minecraft-Version mit dem Namen Rubin: ein Rubinschwert mit eigener Textur, das Gegner beim Treffer in Brand setzt. Baue sie, bis die fertige JAR da ist. Einen Server musst du nicht starten.', 'werkzeuge'],
+    ['Mach mir eine Minecraft-Mod mit einem Ofen, der doppelt so schnell schmilzt', 'blockentity'],
+    ['Ich will eine Mod mit einem Boss, der Feuerbälle schießt', 'wesen'],
+    ['Programmiere eine Mod mit neuem Erz, das in der Welt vorkommt, und einer Rüstung daraus', 'weltgenerierung,werkzeuge'],
+    ['Mach mir einen Stab für Minecraft, der Blitze schießt', 'tricks'],
+    ['Mod mit einem neuen Biom', 'strukturen-dimensionen,weltgenerierung'],
+    ['Mod: eine Taste, die mich 10 Blöcke nach vorn teleportiert', 'tasten-hud,tricks'],
+    ['Programmiere mir einen eigenen Minecraft Client mit FPS Anzeige und Zoom', 'client-bauen'],
+    ['Schreib ein Paper-Plugin mit /sethome und /home', 'paper-befehle'],
+    ['Ich will einen neuen Trank in Minecraft, der unsichtbar macht', 'effekte'],
+    ['Programmiere einen Rucksack für Minecraft, den man öffnen kann', 'menue'],
+    ['Minecraft Mod mit einer Pistole', 'geschosse'],
+    ['Mach eine Mod mit einer Kiste, die doppelt so groß ist', 'menue,blockentity'],
+    ['Programmiere eine Mod mit einem Apfel, der einen fliegen lässt', 'essen'],
+    ['Mod, bei der Kühe auch Diamanten fallen lassen', 'beute'],
+    ['Erstelle eine Mod mit einem Block, der leuchtet wenn man draufsteht', 'blockverhalten,bloecke'],
+    ['Mach ein Datapack, das ein neues Rezept für Diamanten hat', 'rezepte'],
+    ['Mod mit einem Hund, der für mich kämpft', 'wesen'],
+    ['Mod mit einer neuen Dimension und einem Portal', 'strukturen-dimensionen'],
+    ['Programmiere eine Mod mit Dornen-Verzauberung für Schwerter', 'effekte'],
+    ['Mach aus meiner Mod eine Version für die neueste Minecraft Version', 'umstellen'],
+    ['Mod mit Autos, in die man einsteigen kann', 'wesen'],
+    ['Mein Plugin soll Spielern beim Beitreten ein Item geben', 'paper'],
+    ['Paper Plugin mit einem Shop-Menü und Geld', 'paper-inventar,paper-daten'],
+  ]) for (const budget of [14000, 9000]) { const got = (G.forPrompt(text, { budget }) || { titles: [] }).titles.map((t) => G.all().find((x) => x.title === t).id), l = want.split(','); if (!(budget > 10000 ? l.every((x) => got.includes(x)) : l.some((x) => got.includes(x)))) missed.push(`${budget} ${text.slice(0, 60)} -> ${got}`); }
+  assert.ok(missed.length <= 1, missed.join('\n')); // a tight budget has room for one chapter only
+});
+
+test('pixel_image: shapes with coordinates, forgiving rows, and a picture the brain can read', async () => {
+  const { draw, square, pixelTool } = require('../src/main/tools/pixel'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-px-')), t = pixelTool(() => dir, async () => {}), ctx = { perms: { checkPath: async (p) => path.resolve(dir, p), log() {} } }, run = (i) => t.run(t.schema.parse(i), ctx), at = 'assets/a/textures/item/s.png';
+  const r = await run({ path: at, shapes: [{ type: 'line', at: [4, 11], to: [13, 2], width: 2, color: '#e0115f' }], outline: '#300010' }); assert.match(r.text, /16x16/); assert.match(r.text, /abba/); assert.equal(fs.readFileSync(path.join(dir, at)).readUInt32BE(16), 16);
+  await assert.rejects(run({ path: at, rows: ['................', '..cc................', '.cccccc...........'], palette: { c: '#c00' } }), /nur 3 Zeilen[\s\S]*shapes/); await assert.rejects(run({ path: at }), /shapes/); await assert.rejects(run({ path: at, shapes: [{ type: 'pixel', at: [40, 40], color: '#fff' }] }), /leer/);
+  assert.match((await run({ path: at, rows: Array.from({ length: 16 }, (_, i) => '.'.repeat(i) + 'cc'), palette: { c: '#c00' } })).text, /16x16[\s\S]*eingepasst/); assert.equal(square(['ab', 'a']).length, 16); assert.equal(draw(8, [{ type: 'noise', at: [0, 0], to: [7, 7], colors: ['#111', '#222'] }]).filter(Boolean).length, 64); fs.rmSync(dir, { recursive: true, force: true });
+});
+test('resources check: items that are made but never registered', () => {
+  const { checkResources } = require('../src/main/java/check'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-reg-')), w = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); }; w('src/main/resources/fabric.mod.json', '{"id":"a"}');
+  w('src/main/java/a/A.java', 'class A { static Item X = new Item(new Item.Properties().setId(K)); }'); assert.match(checkResources(dir).join(), /nirgends angemeldet/); w('src/main/java/a/A.java', 'class A { static Item X = Registry.register(R, K, new Item(new Item.Properties().setId(K))); }'); assert.doesNotMatch(checkResources(dir).join(), /angemeldet/); fs.rmSync(dir, { recursive: true, force: true });
 });

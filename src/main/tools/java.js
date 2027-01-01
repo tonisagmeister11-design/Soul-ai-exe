@@ -4,16 +4,16 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const zlib = require('zlib');
 const crypto = require('crypto');
 const { z } = require('zod/v4');
 const files = require('./files');
 const { runStep, spawnCmd, resolveCmd, findJavaMain, inspectArtifact } = require('./build');
-const { readZip, crc32 } = require('../zip');
+const { readZip } = require('../zip');
 const S = require('../java/setup');
 const P = require('../java/project');
 const { ClassIndex, explainErrors } = require('../java');
 const { checkResources } = require('../java/check');
+const { png, color, pixelTool } = require('./pixel');
 
 const WIN = process.platform === 'win32', { projectDir, trackBefore, trimOutput, killTree } = files;
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
@@ -96,9 +96,6 @@ async function serve(ctx, p, jdk, commands, limit) {
   } finally { ctx.signal.removeEventListener('abort', stop); if (ended === null) stop(); }
 }
 
-/** Small pictures from characters, as used for textures. */
-function png(w, h, rgba) { const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4, 'latin1'); d.copy(b, 8); b.writeUInt32BE(crc32(b.subarray(4, 8 + d.length)), 8 + d.length); return b; }, ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 6; const raw = Buffer.alloc((w * 4 + 1) * h); for (let y = 0; y < h; y++) rgba.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4); return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]); }
-function color(c) { const s = String(c).trim(); if (/^(transparent|none|)$/i.test(s)) return [0, 0, 0, 0]; const m = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(s); if (!m) throw new Error(`Die Farbe ${s} verstehe ich nicht. Schreibe sie als #rrggbb.`); let x = m[1]; if (x.length < 6) x = [...x].map((y) => y + y).join(''); if (x.length === 6) x += 'ff'; return [0, 2, 4, 6].map((i) => parseInt(x.slice(i, i + 2), 16)); }
 
 const list = (title, l) => (l.length ? `\n${title}:\n${l.map((x) => '- ' + x.replace(/\$/g, '.')).join('\n')}` : '');
 /** For a name that does not exist: what it is called today, similar classes, members with that name or its words. Empty if nothing fits. */
@@ -184,17 +181,7 @@ function tools() {
       schema: z.object({ version: z.union([z.literal(21), z.literal(25)]).optional().describe('leer = nur nachsehen') }),
       async run(inp, ctx) { const have = S.jdks(ctx.tools); if (inp.version && !have.some((j) => j.version === inp.version)) { const j = await S.installJdk(ctx, inp.version); return { text: `Java ${j.version} ist eingerichtet: ${j.home}` }; } return { text: have.length ? 'Vorhanden:\n' + have.map((j) => `- Java ${j.version}: ${j.home}`).join('\n') : 'Auf diesem PC ist noch kein Java zum Programmieren. Mit version 25 richtest du es ein.' }; },
     },
-    {
-      name: 'pixel_image', kind: 'design', mutating: true,
-      description: 'Malt ein kleines PNG aus Zeichen, zum Beispiel eine 16x16-Textur für Minecraft. rows: eine Zeichenkette je Bildzeile, jedes Zeichen ein Pixel. palette: Farbe je Zeichen, "." ist durchsichtig.',
-      schema: z.object({ path: z.string().describe('endet auf .png'), rows: z.array(z.string()).min(1).max(128), palette: z.record(z.string(), z.string()).describe('z. B. {"a":"#7a0014","b":"#e0115f"}') }),
-      async run(inp, ctx) {
-        const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx)); if (!/\.png$/i.test(abs)) throw new Error('Der Dateiname muss auf .png enden.'); const rows = inp.rows.map((r) => [...r]), h = rows.length, w = Math.max(...rows.map((r) => r.length)); if (w > 128) throw new Error('Höchstens 128 Pixel breit.'); const uneven = rows.map((r, i) => [i + 1, r.length]).filter(([, n]) => n !== w); if (uneven.length) throw new Error(`Alle Zeilen müssen gleich lang sein (${w} Zeichen). Abweichend: ${uneven.slice(0, 8).map(([i, n]) => `Zeile ${i} hat ${n}`).join(', ')}`);
-        const pal = new Map([['.', [0, 0, 0, 0]], [' ', [0, 0, 0, 0]], ...Object.entries(inp.palette).map(([k, c]) => [k, color(c)])]), px = Buffer.alloc(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = pal.get(rows[y][x]); if (!c) throw new Error(`Für das Zeichen „${rows[y][x]}“ (Zeile ${y + 1}) fehlt die Farbe in palette.`); px.set(c, (y * w + x) * 4); }
-        const data = png(w, h, px); if (ctx.perms.approvePlan) await ctx.perms.approvePlan({ title: 'Bild speichern', detail: abs }); await trackBefore(ctx, abs); await fsp.mkdir(path.dirname(abs), { recursive: true }); await fsp.writeFile(abs, data); ctx.perms.log({ type: 'file-write', path: abs, bytes: data.length });
-        return { text: `${w}x${h} Pixel gespeichert: ${abs}`, display: { type: 'pixel', path: abs, width: w, height: h, url: 'data:image/png;base64,' + data.toString('base64') } };
-      },
-    },
+    pixelTool(projectDir, trackBefore),
   ];
 }
 /** Runs the finished program and shows what it prints. */

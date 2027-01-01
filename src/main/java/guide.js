@@ -8,7 +8,7 @@ const DIR = path.join(__dirname, 'guide');
 const LOADERS = ['fabric', 'neoforge', 'forge', 'paper', 'datapack'];
 const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
 const plain = (t) => String(t).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
-const STOP = new Set('und oder der die das den dem des ein eine einen einem einer eines mit fuer von vom zum zur bei beim auf aus ist sind soll sollen wird werden kann koennen mir mich dir ich du er sie es wir ihr wie was wer bitte mach mache machen erstelle erstellen bau baue schreib schreibe programmiere neue neuen neues neuer minecraft mod mods plugin plugins version fabric neoforge forge paper spigot bukkit java the and for with that this auch noch dann wenn nicht mein meine meinen meiner eigene eigener eigenes eigenen hat haben gibt geben immer alle alles ganz einfach jetzt setzen setze setzt lassen laesst moechte will wollen gerade etwas dass damit sich nach ueber unter'.split(' '));
+const STOP = new Set('und oder der die das den dem des ein eine einen einem einer eines mit fuer von vom zum zur bei beim auf aus ist sind soll sollen wird werden kann koennen mir mich dir ich du er sie es wir ihr wie was wer bitte mach mache machen erstelle erstellen bau baue schreib schreibe programmiere neue neuen neues neuer minecraft mod mods plugin plugins version fabric neoforge forge paper spigot bukkit java the and for with that this auch noch dann wenn nicht mein meine meinen meiner eigene eigener eigenes eigenen hat haben gibt geben immer alle alles ganz einfach jetzt setzen setze setzt lassen laesst moechte will wollen gerade etwas dass damit sich nach ueber unter fuege hinzu dazu soll sowie bitte mehr weitere weiteren'.split(' '));
 const words = (t) => [...new Set(plain(t).replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^a-z0-9.]+/).map((w) => w.replace(/^\.+|\.+$/g, '')).filter((w) => w.length > 2 && !STOP.has(w)))];
 
 let chapters = null;
@@ -25,14 +25,21 @@ const contents = () => all().map((c) => `- ${c.title}`).join('\n');
 
 const alike = (a, b) => a === b || (a.length > 3 && b.length > 3 && (a.startsWith(b) || b.startsWith(a) || (a.length > 5 && b.length > 5 && (a.includes(b) || b.includes(a)))));
 const part = (w, k) => k.length > 3 && w.length > k.length && (w.endsWith(k) || w.replace(/(e|en|er|n|s)$/, '').endsWith(k)); // Rubinschwert is about a Schwert
-function score(c, q, ids = []) { let n = 0; for (const i of ids) if (c.code_.includes(i)) n += 5; for (const w of q) { if (c.keys.some((k) => k === w)) n += 5; else if (c.keys.some((k) => part(w, k))) n += 4.5; else if (c.keys.some((k) => alike(k, w))) n += 3; if (c.title_.some((k) => alike(k, w))) n += 3; if (c.names.has(w)) n += 1; else if (w.length > 4 && c.text_.includes(w)) n += 0.7; } return n; }
+const stem = (w) => { const x = w.replace(/(?:ungen|ung|end|test|ten|est|en|er|es|em|et|st|e|n|s|t)$/, ''); return x.length > 3 ? x : w; }; // teleportieren = teleportiert
+let common = null; // in how many chapters a word is a keyword: "server" says little, "schwert" a lot
+const weight = (c, k) => { if (c.version) return 1; if (!common) { common = new Map(); for (const x of all()) if (!x.version) for (const w of new Set(x.keys.map(stem))) common.set(w, (common.get(w) || 0) + 1); } return 1 / (1 + 0.35 * ((common.get(stem(k)) || 1) - 1)); };
+function score(c, q, ids = []) {
+  let n = 0; for (const i of ids) if (c.code_.includes(i)) n += 5;
+  for (const w of q) { const t = stem(w); let best = 0; for (const k of c.keys) { const v = k === w || stem(k) === t ? 5 : part(w, k) ? 4.5 : alike(k, w) ? 3 : 0; if (v) best = Math.max(best, v * weight(c, k)); } n += best; if (c.title_.some((k) => alike(k, w) || stem(k) === t)) n += best ? 1.5 : 3; if (c.names.has(w)) n += 1; else if (w.length > 4 && c.text_.includes(w)) n += 0.7; }
+  return n;
+}
 const fitting = (c, loader) => !loader || !c.loaders.length || c.loaders.includes(loader) || (loader === 'forge' && c.loaders.includes('neoforge'));
 
 const ANCIENT = '1.12.2'; // up to here nearly nothing of today's code works, only chapters about those versions help
 /** How well a chapter suits loader and version: 0 never, 1 fully. */
 function suits(c, loader, version) {
   if (c.version) return !version ? 0.3 : cmp(version, c.version.from) >= 0 && cmp(version, c.version.to) <= 0 ? (fitting(c, loader) ? 1.6 : 0) : 0;
-  return (fitting(c, loader) ? 1 : 0.25) * (version && cmp(version, ANCIENT) <= 0 && loader !== 'paper' ? 0.25 : 1);
+  if (!loader && c.loaders.length === 1 && c.loaders[0] === 'paper') return 0.4; return (fitting(c, loader) ? 1 : 0.25) * (version && cmp(version, ANCIENT) <= 0 && loader !== 'paper' ? 0.25 : 1);
 }
 
 /** Shared examples name what was registered like on Fabric. On NeoForge that is a holder, the thing itself comes from get(). */
@@ -51,14 +58,14 @@ const versionOf = (t) => (/\b(1\.\d{1,2}(?:\.\d{1,2})?|2[6-9]\.\d(?:\.\d)?)\b/.e
 const loaderOf = (t) => LOADERS.find((l) => new RegExp('\\b' + l, 'i').test(t)) || (/\b(spigot|bukkit|plugins?)\b/i.test(t) ? 'paper' : /datenpaket/i.test(t) ? 'datapack' : '');
 
 /** The chapters that fit a topic, best first, as long as they fit into the budget (characters). */
-function find(topic, { loader = '', version = '', budget = 14000, max = 3, min = 3, skip = [], own = false } = {}) {
+function find(topic, { loader = '', version = '', budget = 14000, max = 3, min = 2.5, skip = [], own = false } = {}) {
   const q = words(topic).filter((w) => !/^[\d.]+$/.test(w)), ids = String(topic).match(/\b[a-zA-Z]+[a-z][A-Z]\w*\b/g) || []; version = version || versionOf(topic); loader = loader || loaderOf(topic);
   const hits = all().filter((c) => !skip.includes(c.title) && (!own || c.version)).map((c) => ({ c, n: (score(c, q, ids) + (c.version && version ? 2.5 : 0)) * suits(c, loader, version) })).filter((x) => x.n >= min).sort((a, b) => b.n - a.n), out = []; let room = budget;
-  for (const { c, n } of hits.slice(0, max)) { if (out.length && n < hits[0].n * 0.45) break; const text = render(c, { loader, version }); if (text.length > room) { if (out.length) continue; const cut = text.slice(0, room), end = cut.lastIndexOf('\n```\n'); out.push({ title: c.title, text: `${end > room / 3 ? cut.slice(0, end + 4) : cut}\n(gekürzt, ganz mit minecraft_guide)` }); break; } room -= text.length; out.push({ title: c.title, text }); }
+  for (const { c, n } of hits.slice(0, max)) { if (out.length && n < hits[0].n * 0.3) break; const text = render(c, { loader, version }); if (text.length > room) { if (out.length) continue; const cut = text.slice(0, room), end = cut.lastIndexOf('\n```\n'); out.push({ title: c.title, text: `${end > room / 3 ? cut.slice(0, end + 4) : cut}\n(gekürzt, ganz mit minecraft_guide)` }); break; } room -= text.length; out.push({ title: c.title, text }); }
   return out;
 }
 
-const ABOUT = /minecraft|\bmods?\b|modding|\bfabric\b|\b(neo)?forge\b|\bpaper(mc)?\b|\bspigot\b|\bbukkit\b|datapack|datenpaket|resource ?pack|ressourcenpaket|\bcreeper|redstone|enderman|nether\b/i;
+const ABOUT = /minecraft|\bmods?\b|modding|\bfabric\b|\b(neo)?forge\b|\bpaper(mc)?\b|\bspigot\b|\bbukkit\b|datapack|datenpaket|resource ?pack|ressourcenpaket|\bcreeper|redstone|enderman|nether\b|\bplugin\b.*\bspielern?\b|\bspielern?\b.*\bplugin\b/i;
 /** "ein Schwert für 1.12.2": a version of the game together with something from the game */
 const VERSIONED = /\b(1\.(7\.10|8(\.\d)?|12(\.\d)?|1[3-9](\.\d)?|2[01](\.\d+)?)|2[6-9]\.\d(\.\d)?)\b/, THINGS = /schwert|spitzhacke|werkzeug|rüstung|\bblock|\bitems?\b|gegenst[aä]nd|\bmobs?\b|gegner|\berze?\b|rezept|biom|verzauber|trank|tränke|\bclient\b|kiste|truhe|inventar|\bofen\b|maschine|monster|\bboss\b|dimension|\bhud\b|partikel|spieler|redstone|\bwelt\b/i;
 const isMinecraft = (text) => { const t = String(text || ''); return ABOUT.test(t) || (VERSIONED.test(t) && THINGS.test(t)); };
@@ -70,10 +77,10 @@ const playing = (text) => PLAYS.test(text) && !MAKES.test(text);
 function forPrompt(text, { kind = '', version = '', shown = [], budget = 9000 } = {}) {
   const play = all().find((c) => c.file === '70-spielen.md'); if (playing(text)) return shown.includes(play.title) ? null : { titles: [play.title], text: 'MINECRAFT-WISSEN (geprüft, gilt mehr als deine Erinnerung)\n\n' + render(play) };
   const game = ['fabric', 'neoforge', 'forge', 'paper'].includes(kind); if (!game && !shown.length && !isMinecraft(text)) return null;
-  const loader = game ? kind : loaderOf(text), ver = version || versionOf(text), one = (c) => c.loaders.length === 1, own = !!ver && all().some((c) => c.version && suits(c, loader, ver)), L = [], titles = [];
+  text = String(text).replace(/[^.!?\n]*\b(?:musst|brauchst|sollst) du (?:\S+ ){0,3}(?:nicht|kein\w*)\b[^.!?\n]*/gi, ' '); const loader = game ? kind : loaderOf(text), ver = version || versionOf(text), one = (c) => c.loaders.length === 1, own = !!ver && all().some((c) => c.version && suits(c, loader, ver)), L = [], titles = [];
   const basics = all().filter((c) => c.core && !shown.includes(c.title) && fitting(c, loader) && (c.version ? ver && suits(c, loader, ver) : !one(c) || c.loaders[0] === loader)).map((c) => ({ title: c.title, text: render(c, { loader, version: ver }) }));
   let room = budget; for (const c of basics) { L.push(c.text); titles.push(c.title); room -= c.text.length; }
-  for (const c of find(text, { loader, version: ver, budget: Math.max(own ? budget * (budget < 10000 ? 0.5 : 0.7) : 2500, room), max: own ? 1 : 2, min: own ? 7 : 3, skip: [...shown, ...titles], own })) { L.push(c.text); titles.push(c.title); } if (!L.length || (!game && !isMinecraft(text) && titles.length === basics.length)) return null;
+  for (const c of find(text, { loader, version: ver, budget: Math.max(own ? budget * (budget < 10000 ? 0.5 : 0.7) : 2500, room), max: own ? 1 : 3, min: own ? 7 : 2.5, skip: [...shown, ...titles, ...(PLAYS.test(text) ? [] : [play.title])], own })) { L.push(c.text); titles.push(c.title); } if (!L.length || (!game && !isMinecraft(text) && titles.length === basics.length)) return null;
   const head = ['MINECRAFT-WISSEN (geprüft, gilt mehr als deine Erinnerung)']; if (ver && cmp(ver, CHECKED) > 0) head.push(`Dein Projekt ist für ${ver}, geprüft ist alles hier für ${CHECKED}. Was sich geändert hat, zeigt minecraft_lookup mit compare_with "${CHECKED}".`);
   if (basics.length) L.push(`Weitere Kapitel öffnest du mit minecraft_guide: ${all().filter((c) => !c.core && (own ? c.version && suits(c, loader, ver) : !c.version) && fitting(c, loader) && !titles.includes(c.title)).map((c) => c.title).join(', ')}.`); return { titles, text: [...head, ...L].join('\n\n') };
 }

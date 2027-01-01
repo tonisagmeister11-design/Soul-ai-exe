@@ -1,6 +1,6 @@
 # Gegenstände (Items) anlegen
 für: fabric neoforge
-wörter: item gegenstand registrieren registrierung anmelden erz-edelstein kreativmenü tab itemgroup rarity stapel modell textur aussehen sprachdatei übersetzung name
+wörter: item gegenstand registrieren registrierung anmelden edelstein kreativmenü tab itemgroup rarity stapel modell textur aussehen sprachdatei übersetzung name
 Ein Gegenstand ist ein einziges `Item`-Objekt im Register `BuiltInRegistries.ITEM`. Was Spieler in der Hand halten, ist ein `ItemStack`: Verweis auf das Item, Anzahl und Komponenten (Daten). Eigene Werte gehören deshalb nie als Feld in die Item-Klasse, sondern in Komponenten des Stapels.
 
 Seit 1.21.2 muss die ID schon in den Properties stehen (`setId`), sonst stürzt das Spiel beim Start mit „Item id not set“ ab.
@@ -72,7 +72,7 @@ public class StabItem extends Item {
 Dazu gehören immer diese Dateien, sonst sieht man lila-schwarze Würfel oder rohe Namen:
 - `assets/<id>/items/rubin.json`: `{"model":{"type":"minecraft:model","model":"<id>:item/rubin"}}`
 - `assets/<id>/models/item/rubin.json`: `{"parent":"minecraft:item/generated","textures":{"layer0":"<id>:item/rubin"}}`, Werkzeuge mit `minecraft:item/handheld`
-- `assets/<id>/textures/item/rubin.png`, 16x16
+- `assets/<id>/textures/item/rubin.png`, 16x16. Mit `pixel_image` und `shapes` malen: erst große Flächen, dann hellere und dunklere Töne derselben Farbe für Licht (oben links) und Schatten, zuletzt `outline` in einem sehr dunklen Ton. Werkzeuge liegen schräg, Griff unten links, Spitze oben rechts. Blöcke füllen das ganze Bild, `noise` mit drei ähnlichen Grautönen ergibt Stein
 - `assets/<id>/lang/en_us.json` und `de_de.json`: `{"item.<id>.rubin":"Rubin"}`
 
 ältere:

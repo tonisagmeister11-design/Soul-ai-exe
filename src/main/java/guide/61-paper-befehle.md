@@ -1,6 +1,6 @@
 # Paper: Befehle mit Vorschlägen
 für: paper
-wörter: befehl command kommando brigadier argument vorschlag tab rechte permission basiccommand
+wörter: befehl command kommando brigadier argument vorschlag tab rechte permission basiccommand home sethome warp spawn
 Kleine Befehle: `BasicCommand` und `registerCommand`. Mit Argumenten, die das Spiel selbst prüft und vorschlägt: Brigadier.
 
 ```java paper/MenueBefehl.java

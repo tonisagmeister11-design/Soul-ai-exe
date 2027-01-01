@@ -1,6 +1,6 @@
 # Blockzustände, Form und Verhalten
 für: fabric neoforge
-wörter: blockstate zustand property richtung facing drehen form shape kollision rechtsklick redstone signal nachbar tick wachsen pflanze wasserlogged platzieren
+wörter: blockstate zustand property richtung facing drehen form shape kollision rechtsklick redstone signal nachbar tick wachsen pflanze wasserlogged platzieren draufsteht betreten schalter knopf hebel
 Ein Zustand ist eine feste Kombination aus Properties (`BooleanProperty`, `IntegerProperty`, `EnumProperty`). Alle Kombinationen werden beim Start erzeugt, deshalb nur wenige Werte nehmen; für Zahlen, Text oder Inventar gibt es Block-Entities.
 
 ```java beide/LampenBlock.java

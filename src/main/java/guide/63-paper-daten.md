@@ -1,6 +1,6 @@
 # Paper: eigene Gegenstände, Rezepte, Daten speichern
 für: paper
-wörter: speichern daten config pdc persistentdatacontainer namespacedkey gegenstand item rezept datei sqlite spielerdaten
+wörter: speichern daten config pdc persistentdatacontainer namespacedkey gegenstand item rezept datei sqlite spielerdaten geld konto punkte
 Eigene Gegenstände erkennt man an unsichtbaren Daten (`PersistentDataContainer`), nie am Namen: den kann jeder im Amboss vergeben.
 
 ```java paper/Zauberstab.java

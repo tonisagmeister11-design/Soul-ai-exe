@@ -1,6 +1,6 @@
 # Geschosse und Wurfgegenstände
 für: fabric neoforge
-wörter: geschoss projektil projectile werfen schneeball pfeil rakete kugel schießen waffe pistole gewehr gun feuerball wurf
+wörter: geschoss projektil projectile werfen schneeball pfeil rakete kugel schießen waffe pistole gewehr gun feuerball wurf feuerbälle schießt granate bogen
 `ThrowableItemProjectile` ist der einfachste Weg: Flugbahn, Treffer und Aussehen kommen vom Spiel. Für Pfeile `AbstractArrow`, für gerade fliegende Kugeln `AbstractHurtingProjectile`.
 
 ```java beide/EisKugel.java
