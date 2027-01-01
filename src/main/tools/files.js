@@ -117,7 +117,7 @@ function shellSpawn(command, cwd) {
   if (process.platform === 'win32') {
     if (/\bjavac?\b/i.test(command)) { env.JDK_JAVAC_OPTIONS = '-encoding UTF-8 ' + (env.JDK_JAVAC_OPTIONS || ''); env.JDK_JAVA_OPTIONS = '-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 ' + (env.JDK_JAVA_OPTIONS || ''); } // sources are UTF-8, older Java reads them as Windows-1252
     const pre = '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $ProgressPreference="SilentlyContinue"; ';
-    return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', pre + command], { cwd, windowsHide: true, env });
+    return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `${pre}${command}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 } }`], { cwd, windowsHide: true, env }); // without this every failure would be code 1
   }
   return spawn('bash', ['-lc', command], { cwd, env, detached: true }); // own process group, so that everything it started can be ended with it
 }
