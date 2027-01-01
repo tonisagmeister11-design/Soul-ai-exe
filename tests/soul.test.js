@@ -225,3 +225,11 @@ test('after a cancelled request the next one waits until its place in the engine
   setTimeout(() => c.abort(), 80); await assert.rejects(first); assert.equal((await chat(ep, {})).text, 'ok'); assert.equal(second, 3); await chat(ep, {}); assert.equal(polls, 3, 'ohne Abbruch wird nicht gefragt');
   srv.closeAllConnections(); srv.close();
 });
+test('an edit that leaves out lines while quoting still lands where it belongs, an unclear one does not', () => {
+  const { swap } = require('../src/main/tools/files'), src = 'const a = make();\na.position.set(1, 1, 0);\nscene.add(a);\n\nconst b = make();\n  b.position.set(2, 1, 0);\nscene.add(b);\n';
+  const go = (o, n) => swap(src, { old_text: o, new_text: n }, 'fehlt');
+  assert.equal(go('const a = make();\na.position.set(1, 1, 0);\n\nconst b = make();\nb.position.set(2, 1, 0);', 'const a = make();\na.position.set(1, 5, 0);\n\nconst b = make();\nb.position.set(2, 5, 0);'), src.replace('1, 1, 0', '1, 5, 0').replace('2, 1, 0', '2, 5, 0'));
+  assert.throws(() => go('b.position.set(2, 1, 0);\na.position.set(1, 1, 0);', 'b.position.set(9, 1, 0);\na.position.set(9, 1, 0);'), /fehlt/, 'andere Reihenfolge');
+  assert.throws(() => go('const a = make();\nscene.add(c);', 'const a = make();\nscene.add(d);'), /fehlt/);
+  assert.throws(() => swap('q.add(part1);\ny();\nq.add(part1);\ne();\nz();', { old_text: 'q.add(part1);\nz();', new_text: 'q.add(part2);\nz();' }, 'fehlt'), /fehlt/, 'nicht eindeutig');
+});

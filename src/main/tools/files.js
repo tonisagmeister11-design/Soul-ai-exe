@@ -72,9 +72,19 @@ const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return
 function swap(src, { old_text: a, new_text: b, replace_all: all }, missing) {
   if (!a) return src + (src && !src.endsWith('\n') ? '\n' : '') + b;
   const n = src.split(a).length - 1;
-  if (n === 0) { const at = looseFind(src, a); if (!at) throw new Error(missing); return src.slice(0, at[0]) + b + src.slice(at[1]); }
+  if (n === 0) { const at = looseFind(src, a); if (!at) { const lined = byLines(src, a, b); if (lined === null) throw new Error(missing); return lined; } return src.slice(0, at[0]) + b + src.slice(at[1]); }
   if (n > 1 && !all) throw new Error(`old_text kommt ${n}-mal vor. Gib mehr Zeilen drumherum an oder setze replace_all.`);
   return all ? src.split(a).join(b) : src.replace(a, () => b);
+}
+/** Small models leave out lines when they quote a longer passage. If old and new differ only inside single lines, all quoted lines are there in the same order, and each changed line exists just once, it is clear what is meant. */
+function byLines(src, a, b) {
+  const norm = (l) => l.trim().replace(/\s+/g, ' '), old = a.replace(/\r/g, '').split('\n'), neu = b.replace(/\r/g, '').split('\n'), lines = src.split('\n'), put = []; if (old.length !== neu.length || old.length < 2) return null; let at = -1;
+  for (let k = 0; k < old.length; k++) {
+    const want = norm(old[k]); if (!want) { if (norm(neu[k])) return null; continue; }
+    do at++; while (at < lines.length && norm(lines[at]) !== want); if (at >= lines.length) return null;
+    if (want !== norm(neu[k])) { if (want.length < 8 || lines.filter((l) => norm(l) === want).length !== 1) return null; put.push([at, /^\s*/.exec(lines[at])[0] + neu[k].trim() + (lines[at].endsWith('\r') ? '\r' : '')]); }
+  }
+  if (!put.length) return null; for (const [i, l] of put) lines[i] = l; return lines.join('\n');
 }
 /** Find old_text even when only indentation or line endings differ. Returns [start, end] or null. */
 function looseFind(src, old) {
