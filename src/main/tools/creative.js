@@ -154,15 +154,15 @@ function tools() {
       description: 'Zeichnet eine Vektorgrafik (Logo, Icon, Illustration, Poster, Oberfläche) aus deinem eigenen SVG-Code, speichert sie und zeigt dir das Ergebnis als Bild.',
       schema: z.object({ title: z.string(), svg: z.string().describe('vollständiges <svg> mit viewBox') }),
       async run(inp, ctx) {
-        const svg = sanitizeSvg(inp.svg);
+        let svg = sanitizeSvg(inp.svg);
         const file = path.join(projectDir(ctx), 'designs', safeName(inp.title).replace(/\s+/g, '_') + '.svg');
         await ctx.perms.checkPath(file, 'write');
         await fsp.mkdir(path.dirname(file), { recursive: true });
+        const r = ctx.workshop ? await ctx.workshop.svgImage(svg).catch((e) => ({ error: e.message })) : null; if (r && r.clean) svg = r.clean;
         await fsp.writeFile(file, svg, 'utf8');
         const p = ctx.projects.active(); if (p) ctx.projects.addArtifact(p.id, { kind: 'design', name: inp.title, path: file });
         const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(svg) || [0, 1024, 1024];
         const display = { type: 'design', title: inp.title, path: file, svg, width: Math.round(+vb[1]), height: Math.round(+vb[2]) }, text = `Grafik gespeichert: ${file}. So sieht sie aus. Verbessere sie, wenn etwas nicht stimmt.`;
-        const r = ctx.workshop ? await ctx.workshop.svgImage(svg).catch((e) => ({ error: e.message })) : null;
         if (r && r.error) throw new Error('Das SVG lässt sich nicht darstellen: ' + r.error);
         const { withImage } = require('./index'); return { content: r ? withImage(r.image, text) : text, text, display };
       },

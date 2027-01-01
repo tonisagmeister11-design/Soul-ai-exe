@@ -165,7 +165,7 @@ function tools() {
           }
         } finally { ctx.ui.through(false); }
         ctx.perms.log({ type: 'draw', strokes: done }); await wait(250);
-        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. Prüfe am Bild, ob es dem Auftrag entspricht. Zum Verbessern nur die fehlenden Teile zeichnen; soll alles neu, vorher das Bild leeren (ctrl+a, delete, danach den Pinsel wieder anklicken).`, display = { type: 'drawing', svg: r.clean, strokes: done };
+        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. ${r.shapes && r.shapes.length ? `\nSo sitzen die Flächen:\n${r.shapes.join('\n')}\n` : ''}Vergleiche Liste und Bild mit dem echten Vorbild: Steht etwas auf dem Kopf, fehlt etwas, verdeckt sich etwas? Zum Verbessern nur die betroffenen Teile neu zeichnen, was später kommt, übermalt das Frühere (mit Weiß lässt sich etwas wegmalen).`, display = { type: 'drawing', svg: r.clean, strokes: done };
         try { const a = ctx.screen.toRel(box.x, box.y), b = ctx.screen.toRel(box.x + box.w, box.y + box.h), shot = await ctx.screen.capture({ hideSoul: true, region: [...a, ...b] }), { withImage } = require('./index'); return { content: withImage(shot.base64, text), text, display }; } catch { return { text, display }; }
       },
     },
