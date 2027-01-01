@@ -29,6 +29,12 @@ async function old() {
   write(d, 'src/main/java/de/alt/Schwert.java', 'package de.alt;\n\nimport net.minecraft.entity.EntityLivingBase;\nimport net.minecraft.item.ItemStack;\nimport net.minecraft.item.ItemSword;\n\npublic class Schwert extends ItemSword {\n\tpublic Schwert() { super(ToolMaterial.DIAMOND); }\n\t@Override public boolean hitEntity(ItemStack s, EntityLivingBase ziel, EntityLivingBase von) { ziel.setFire(4); return super.hitEntity(s, ziel, von); }\n}\n');
   assert.match(await use(d, 'java_build', {}), /altes_spiel-1\.0\.0\.jar/); assert.match(await use(d, 'java_api', { query: 'Item.onItemRightClick' }), /EnumHand/);
 }
+/** 1.8.9 goes through yet another plugin. A small client of one's own, as people build them for that version. */
+async function client() {
+  const d = path.join(base, 'Mein Client'); await use(d, 'java_project', { kind: 'forge', name: 'Mein Client', minecraft_version: '1.8.9', package: 'de.meins' });
+  write(d, 'src/main/java/de/meins/Anzeige.java', 'package de.meins;\n\nimport net.minecraft.client.Minecraft;\nimport net.minecraftforge.client.event.RenderGameOverlayEvent;\nimport net.minecraftforge.fml.common.eventhandler.SubscribeEvent;\n\npublic class Anzeige {\n\t@SubscribeEvent public void male(RenderGameOverlayEvent.Text e) { Minecraft.getMinecraft().fontRendererObj.drawStringWithShadow(Minecraft.getDebugFPS() + " FPS", 4, 4, 0xFFFFFF); }\n}\n');
+  assert.match(await use(d, 'java_build', {}), /mein_client-1\.0\.0\.jar/); assert.match(await use(d, 'java_api', { query: 'ScaledResolution' }), /getScaledWidth/);
+}
 async function server() {
   const d = path.join(base, 'Server Test'); for (const f of ['gradlew', 'gradlew.bat']) { fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(__dirname, '../../resources/gradle-wrapper', f), path.join(d, f)); } fs.chmodSync(path.join(d, 'gradlew'), 0o755); fs.mkdirSync(path.join(d, 'gradle/wrapper'), { recursive: true }); fs.copyFileSync(path.join(__dirname, '../../resources/gradle-wrapper/gradle-wrapper.jar'), path.join(d, 'gradle/wrapper/gradle-wrapper.jar'));
   const P = require('../../src/main/java/project'), frame = P.files('programm', { junit: '6.1.3', java: 25 }, { name: 'x', names: P.names({ name: 'xserver' }) }).files; write(d, 'gradle/wrapper/gradle-wrapper.properties', frame['gradle/wrapper/gradle-wrapper.properties']);
@@ -38,5 +44,5 @@ async function server() {
 }
 (async () => {
   log('Ordner', base); const c = ctx(base), had = S.jdks(tools).length; await T.java_setup.run({ version: 25 }, c); const j = S.jdks(tools); assert.ok(j.some((x) => x.version === 25), 'JDK 25'); assert.ok(had || asked.some((a) => /Java/.test(a)), 'asks before installing'); log('Java:', j.map((x) => x.home).join());
-  const r = await Promise.allSettled([mod(), server()]); r.push(...(await Promise.allSettled([program()])), ...(await Promise.allSettled([old()]))); let bad = 0; for (const [i, x] of r.entries()) { log(['Mod', 'Server', 'Programm', 'Alte Version'][i], x.status === 'fulfilled' ? 'in Ordnung' : 'FEHLER'); if (x.status === 'rejected') { bad++; console.error(x.reason); } } if (bad) throw new Error(`${bad} von 4 Teilen fehlgeschlagen`);
+  const r = await Promise.allSettled([mod(), server()]); r.push(...(await Promise.allSettled([program()])), ...(await Promise.allSettled([old()])), ...(await Promise.allSettled([client()]))); let bad = 0; for (const [i, x] of r.entries()) { log(['Mod', 'Server', 'Programm', 'Alte Version', 'Client 1.8.9'][i], x.status === 'fulfilled' ? 'in Ordnung' : 'FEHLER'); if (x.status === 'rejected') { bad++; console.error(x.reason); } } if (bad) throw new Error(`${bad} von 5 Teilen fehlgeschlagen`);
 })().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
