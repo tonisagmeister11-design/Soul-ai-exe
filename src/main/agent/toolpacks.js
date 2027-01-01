@@ -4,7 +4,7 @@
 const PACKS = {
   core: { label: 'Grundlagen', tools: ['load_tools', 'open', 'project_open', 'list_files', 'read_file', 'write_file', 'edit_file', 'run_command', 'web_search', 'web_read', 'todo_write', 'memory_save'] },
   code: { label: 'Programmieren: suchen, mehrfach bearbeiten, Git, Server starten, Vorschau testen', tools: ['glob_files', 'grep_search', 'multi_edit', 'show_preview', 'start_process', 'process_control', 'git', 'delete_path', 'file_versions'] },
-  java: { label: 'Java und Minecraft: Lehrbuch, Mod oder Plugin anlegen, Klassen jeder Version nachschlagen, bauen, testen, auf neue Versionen umstellen', tools: ['java_project', 'minecraft_guide', 'java_api', 'minecraft_lookup', 'java_build', 'java_setup', 'pixel_image'] },
+  java: { label: 'Java und Minecraft: Lehrbuch, Mod oder Plugin anlegen, Klassen jeder Version nachschlagen, bauen, testen, auf neue Versionen umstellen', tools: ['java_project', 'minecraft_guide', 'java_api', 'minecraft_lookup', 'java_build', 'minecraft_upgrade', 'java_setup', 'pixel_image'] },
   build: { label: 'Programme bauen: Compiler installieren, EXE/JAR erstellen, EXE komprimieren, ZIP', tools: ['detect_toolchains', 'install_toolchain', 'build_executable', 'compress_exe', 'create_archive', 'extract_archive'] },
   pc: { label: 'PC bedienen: Bildschirm sehen, Maus, Tastatur, zeichnen, Fenster', tools: ['screen_look', 'mouse', 'keyboard', 'draw', 'window', 'system_info'] },
   browser: { label: 'Webseiten wie ein Mensch bedienen: öffnen, lesen, klicken, tippen, scrollen', tools: ['browser_open', 'browser_look', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back'] },
