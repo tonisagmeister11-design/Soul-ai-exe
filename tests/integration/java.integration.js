@@ -1,7 +1,7 @@
 'use strict';
 // Java for real: downloads the JDK, builds a program and a Fabric mod, looks up Minecraft classes, and drives a game server.
 // The server is a stand-in of a few lines: agreeing to Mojang's licence terms is up to the user, not to a test.
-// node tests/integration/java.integration.js [folder]      needs internet, about 5 minutes the first time
+// node tests/integration/java.integration.js [folder]      needs internet, about 8 minutes the first time
 const assert = require('assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 const T = Object.fromEntries(require('../../src/main/tools/java').tools().map((t) => [t.name, t])), S = require('../../src/main/java/setup'), base = process.argv[2] ? path.resolve(process.argv[2]) : fs.mkdtempSync(path.join(os.tmpdir(), 'Soul Java ü-')), tools = path.join(base, 'tools'), t0 = Date.now();
@@ -23,6 +23,12 @@ async function mod() {
   const f = path.join(d, 'src/main/java/de/rubin/Rubin.java'), good = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, good.replace(/public class/, 'class Falsch { net.minecraft.world.item.Item x; Identifier id; void y() { x.hurtEnemi(); } }\n\npublic class')); const t = await use(d, 'java_build', {}, true); assert.match(t, /hurtEnemy/); assert.match(t, /import net\.minecraft\.\S*Identifier;/);
   fs.writeFileSync(f, good); await use(d, 'pixel_image', { path: 'src/main/resources/assets/rubin/textures/item/rubin.png', rows: ['.rr.', 'rRRr', 'rRRr', '.rr.'], palette: { r: '#900020', R: '#ff3050' } }); assert.match(await use(d, 'java_build', {}), /rubin-1\.0\.0\.jar/);
 }
+/** An old game: Gradle on Java 25, the mod on Java 8, both found in Soul's own folder, whatever that folder is called. */
+async function old() {
+  const d = path.join(base, 'Altes Spiel'); await use(d, 'java_project', { kind: 'forge', name: 'Altes Spiel', minecraft_version: '1.12.2', package: 'de.alt' });
+  write(d, 'src/main/java/de/alt/Schwert.java', 'package de.alt;\n\nimport net.minecraft.entity.EntityLivingBase;\nimport net.minecraft.item.ItemStack;\nimport net.minecraft.item.ItemSword;\n\npublic class Schwert extends ItemSword {\n\tpublic Schwert() { super(ToolMaterial.DIAMOND); }\n\t@Override public boolean hitEntity(ItemStack s, EntityLivingBase ziel, EntityLivingBase von) { ziel.setFire(4); return super.hitEntity(s, ziel, von); }\n}\n');
+  assert.match(await use(d, 'java_build', {}), /altes_spiel-1\.0\.0\.jar/); assert.match(await use(d, 'java_api', { query: 'Item.onItemRightClick' }), /EnumHand/);
+}
 async function server() {
   const d = path.join(base, 'Server Test'); for (const f of ['gradlew', 'gradlew.bat']) { fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(__dirname, '../../resources/gradle-wrapper', f), path.join(d, f)); } fs.chmodSync(path.join(d, 'gradlew'), 0o755); fs.mkdirSync(path.join(d, 'gradle/wrapper'), { recursive: true }); fs.copyFileSync(path.join(__dirname, '../../resources/gradle-wrapper/gradle-wrapper.jar'), path.join(d, 'gradle/wrapper/gradle-wrapper.jar'));
   const P = require('../../src/main/java/project'), frame = P.files('programm', { junit: '6.1.3', java: 25 }, { name: 'x', names: P.names({ name: 'xserver' }) }).files; write(d, 'gradle/wrapper/gradle-wrapper.properties', frame['gradle/wrapper/gradle-wrapper.properties']);
@@ -32,5 +38,5 @@ async function server() {
 }
 (async () => {
   log('Ordner', base); const c = ctx(base), had = S.jdks(tools).length; await T.java_setup.run({ version: 25 }, c); const j = S.jdks(tools); assert.ok(j.some((x) => x.version === 25), 'JDK 25'); assert.ok(had || asked.some((a) => /Java/.test(a)), 'asks before installing'); log('Java:', j.map((x) => x.home).join());
-  const r = await Promise.allSettled([mod(), server()]); r.push(...(await Promise.allSettled([program()]))); let bad = 0; for (const [i, x] of r.entries()) { log(['Mod', 'Server', 'Programm'][i], x.status === 'fulfilled' ? 'in Ordnung' : 'FEHLER'); if (x.status === 'rejected') { bad++; console.error(x.reason); } } if (bad) throw new Error(`${bad} von 3 Teilen fehlgeschlagen`);
+  const r = await Promise.allSettled([mod(), server()]); r.push(...(await Promise.allSettled([program()])), ...(await Promise.allSettled([old()]))); let bad = 0; for (const [i, x] of r.entries()) { log(['Mod', 'Server', 'Programm', 'Alte Version'][i], x.status === 'fulfilled' ? 'in Ordnung' : 'FEHLER'); if (x.status === 'rejected') { bad++; console.error(x.reason); } } if (bad) throw new Error(`${bad} von 4 Teilen fehlgeschlagen`);
 })().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

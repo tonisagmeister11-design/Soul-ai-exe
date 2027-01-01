@@ -396,3 +396,6 @@ test('a save window without a file name is recognised, the same agent is started
   const a = { name: 'WinterGedicht', task: 'Schreibe ein kurzes Gedicht über den Winter in die Datei gedicht.txt im Arbeitsordner.' }, b = { name: 'wintergedicht', task: 'Schreibe ein kurzes, poetisches Gedicht über den Winter in einer Datei namens gedicht.txt im Arbeitsordner, mindestens 4 Strophen.' };
   assert.deepEqual(distinct([a, b]), [a]); assert.equal(distinct([a, { ...b, name: 'Kritiker' }]).length, 2); assert.equal(distinct([{ name: 'Texter', task: 'Schreibe die Startseite index.html für das Café' }, { name: 'Texter', task: 'Recherchiere Preise anderer Läden und lege eine Tabelle an' }]).length, 2);
 });
+test('every tool is described to the user in plain words', () => {
+  const s = fs.readFileSync(path.join(__dirname, '../src/renderer/js/steps.js'), 'utf8'); assert.deepEqual(buildRegistry().definitions().map((d) => d.function.name).filter((n) => !new RegExp('\\b' + n + ': \\[').test(s)), []);
+});
