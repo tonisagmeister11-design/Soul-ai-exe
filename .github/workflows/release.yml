@@ -71,12 +71,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
 
-      - name: Java und Minecraft-Werkzeuge wirklich benutzen
-        if: github.ref != 'refs/heads/main'
-        run: node tests/integration/java.integration.js
-        continue-on-error: true
-        timeout-minutes: 20
-
       - name: Lokale KI-Engine (llama.cpp) holen
         run: npm run fetch:llama
         env:
@@ -133,3 +127,17 @@ jobs:
           files: |
             release/Soul-*-Setup.exe
             release/SHA256SUMS.txt
+
+  # beside the big job, so that its result is there after a few minutes
+  java:
+    if: github.ref != 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Java und Minecraft-Werkzeuge wirklich benutzen
+        run: node tests/integration/java.integration.js
