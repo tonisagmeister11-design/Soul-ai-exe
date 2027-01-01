@@ -233,3 +233,10 @@ test('an edit that leaves out lines while quoting still lands where it belongs, 
   assert.throws(() => go('const a = make();\nscene.add(c);', 'const a = make();\nscene.add(d);'), /fehlt/);
   assert.throws(() => swap('q.add(part1);\ny();\nq.add(part1);\ne();\nz();', { old_text: 'q.add(part1);\nz();', new_text: 'q.add(part2);\nz();' }, 'fehlt'), /fehlt/, 'nicht eindeutig');
 });
+test('3D edits that do not fit the broken draft are applied to the last version that worked', async () => {
+  const dir = tmp(), v1 = path.join(dir, 'models', 'Rakete', 'v1'), seen = []; fs.mkdirSync(v1, { recursive: true }); fs.writeFileSync(path.join(v1, 'model.js'), 'fenster(2.5);\nflosse();');
+  const ctx = { projects: { active: () => ({ id: 'p', path: dir }), addArtifact() {} }, perms: { checkPath: async (p) => p, log() {} }, progress() {}, signal: null, dataDir: dir, workshop: { model3d: async (code) => { seen.push(code); return { error: 'doppelt' }; } } };
+  fs.writeFileSync(path.join(dir, 'models3d.json'), JSON.stringify({ m1: { id: 'm1', name: 'Rakete', versions: [{ version: 1, dir: v1 }] } })); const run = buildRegistry().get('model3d_code').run, e1 = { old_text: 'fenster(2.5)', new_text: 'fenster(1.2)' };
+  await assert.rejects(run({ name: 'Rakete', model_id: 'm1', edits: [e1, { old_text: 'flosse();', new_text: 'flosse();\nflosse();' }] }, ctx), /doppelt/); // now the draft is broken
+  await assert.rejects(run({ name: 'Rakete', model_id: 'm1', edits: [e1] }, ctx), /doppelt/); assert.equal(seen[1], 'fenster(1.2);\nflosse();'); // the same edit again, without the wrong one
+});

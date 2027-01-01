@@ -130,9 +130,11 @@ function tools() {
         const reg = loadReg(ctx); if (inp.model_id && !reg[inp.model_id]) throw new Error('Unbekannte model_id. Vorhanden: ' + Object.keys(reg).filter((k) => !k.startsWith('__')).join(', '));
         const old = inp.model_id && reg[inp.model_id], edits = inp.edits || []; if (old) inp = { ...inp, name: old.name };
         if (!inp.code) {
-          const last = old && old.versions[old.versions.length - 1], file = [draftFile(ctx, safeName(inp.name)), last && path.join(last.dir, 'model.js')].find((f) => f && fs.existsSync(f));
-          if (!edits.length || !file) throw new Error(file ? 'Es fehlt code oder edits.' : `Zu "${inp.name}" gibt es noch keinen Code. Schicke ihn vollständig in code.`);
-          let src = await fsp.readFile(file, 'utf8'); edits.forEach((e, i) => { try { src = swap(src, e, 'old_text steht so nicht im Code, übernimm die Stelle genau.'); } catch (x) { throw new Error(`Änderung ${i + 1}: ${x.message} Es wurde nichts geändert.`); } });
+          const last = old && old.versions[old.versions.length - 1], files = [draftFile(ctx, safeName(inp.name)), last && path.join(last.dir, 'model.js')].filter((f) => f && fs.existsSync(f));
+          if (!edits.length || !files.length) throw new Error(files.length ? 'Es fehlt code oder edits.' : `Zu "${inp.name}" gibt es noch keinen Code. Schicke ihn vollständig in code.`);
+          // The saved draft with the mistake comes first. If the edits do not fit there, they are meant for the last version that worked.
+          let src = null, wrong = null; for (const f of files) { let t = await fsp.readFile(f, 'utf8'); try { edits.forEach((e, i) => { try { t = swap(t, e, 'old_text steht so nicht im Code, übernimm die Stelle genau.'); } catch (x) { throw new Error(`Änderung ${i + 1}: ${x.message} Es wurde nichts geändert.`); } }); src = t; break; } catch (x) { wrong ??= x; } }
+          if (src === null) throw wrong;
           inp = { ...inp, code: src };
         }
         return buildModel(ctx, inp, inp.model_id || 'm' + Date.now().toString(36), inp.model_id ? reg[inp.model_id].versions.length + 1 : 1);
