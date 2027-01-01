@@ -47,7 +47,8 @@ async function ensureJdk(ctx, want) { return findJdk(ctx.tools, want) || install
 /** Lets Soul's own Java be found by every command, unless the PC already has one. */
 function adopt(toolsDir) { const j = jdks(toolsDir).sort((a, b) => b.version - a.version)[0]; if (!j) return; if (!jdkVersion(process.env.JAVA_HOME || '')) process.env.JAVA_HOME = j.home; const has = (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, 'javac' + EXE))); if (!has) process.env.PATH = (process.env.PATH || '') + path.delimiter + path.join(j.home, 'bin'); }
 const UTF8 = '-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'; // otherwise umlauts arrive broken on Windows
-const javaEnv = (jdk) => ({ GRADLE_OPTS: [process.env.GRADLE_OPTS, UTF8].filter(Boolean).join(' '), JAVA_HOME: jdk.home, PATH: path.join(jdk.home, 'bin') + path.delimiter + (process.env.PATH || '') });
+const LOCALE = WIN || /utf-?8/i.test(process.env.LC_ALL || process.env.LC_CTYPE || process.env.LANG || '') ? {} : { LC_ALL: 'C.UTF-8' }; // without it Java cannot open folders with umlauts
+const javaEnv = (jdk) => ({ ...LOCALE, GRADLE_OPTS: [process.env.GRADLE_OPTS, UTF8].filter(Boolean).join(' '), JAVA_HOME: jdk.home, PATH: path.join(jdk.home, 'bin') + path.delimiter + (process.env.PATH || '') });
 
 async function viewer(ctx) { const dest = path.join(ctx.tools, `vineflower-${VIEWER.version}.jar`); if (!fs.existsSync(dest)) await downloadAll([{ url: `https://repo1.maven.org/maven2/org/vineflower/vineflower/${VIEWER.version}/vineflower-${VIEWER.version}.jar`, dest, size: VIEWER.size, sha256: VIEWER.sha256 }], { signal: ctx.signal }); return dest; }
 module.exports = { get, jdks, findJdk, ensureJdk, installJdk, adopt, javaEnv, viewer, jdkVersion, NEWEST };

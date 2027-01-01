@@ -112,3 +112,12 @@ test('unified diff', () => {
   assert.match(t, /-e\n\+E/); assert.match(t, /\+k/); assert.match(t, /@@ -2 \+2 @@/);
   assert.equal(unifiedDiff('same', 'same').hunks.length, 0);
 });
+
+test('java: finds the class to start, also with umlauts and in the short form', () => {
+  const { findJavaMain } = require('../src/main/tools/build'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-main-')), w = (n, t) => { const f = path.join(dir, n + '.java'); fs.writeFileSync(f, t); return f; };
+  const a = w('Höhe', 'package de.max.größen;\npublic class Höhe { public static void main(String[] a) {} }'), b = w('Kurz', 'void main() { IO.println("x"); }'), c = w('Teil', 'class Teil { int main(int x) { return x; } }'); assert.equal(findJavaMain([c, b, a]), 'de.max.größen.Höhe'); assert.equal(findJavaMain([c, b]), 'Kurz'); assert.equal(findJavaMain([c]), null); fs.rmSync(dir, { recursive: true, force: true });
+});
+test('tools: a list sent as text arrives as a list of texts', async () => {
+  const { ToolRegistry } = require('../src/main/tools'), { z } = require('zod/v4'); let got; const reg = new ToolRegistry([[{ name: 't', description: '', schema: z.object({ args: z.array(z.string()).optional() }), run: async (i) => { got = i.args; return { text: 'ok' }; } }]]);
+  for (const [sent, want] of [['[2]', ['2']], ['a, b', ['a', 'b']], [[1, 'x'], ['1', 'x']]]) { await reg.execute({ name: 't', input: { args: sent } }, { perms: { assertRunning() {}, log() {} }, progress() {}, signal: new AbortController().signal }); assert.deepEqual(got, want); }
+});

@@ -279,13 +279,11 @@ async function detectLanguage(dir) {
   if ((await walkFiles(dir, ['.cs'], 1)).length) return 'csharp';
   return null;
 }
+/** Class to start: the classic main first, then the short form newer Java allows. Names may contain umlauts. */
 function findJavaMain(files) {
-  for (const f of files) {
-    const src = fs.readFileSync(f, 'utf8');
-    if (/public\s+static\s+void\s+main\s*\(/.test(src)) {
-      const pkg = (/^\s*package\s+([\w.]+)\s*;/m.exec(src) || [])[1];
-      return (pkg ? pkg + '.' : '') + path.basename(f, '.java');
-    }
+  for (const re of [/public\s+static\s+(final\s+)?void\s+main\s*\(/, /^\s*(static\s+)?void\s+main\s*\(/m]) for (const f of files) {
+    const src = fs.readFileSync(f, 'utf8'); if (!re.test(src)) continue;
+    const pkg = (/^\s*package\s+([\p{L}\p{N}_$.]+)\s*;/mu.exec(src) || [])[1]; return (pkg ? pkg + '.' : '') + path.basename(f, '.java');
   }
   return null;
 }

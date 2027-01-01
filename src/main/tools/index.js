@@ -42,7 +42,7 @@ class ToolRegistry {
     const tool = this.tools.get(call.name);
     if (!tool) return { content: `Dieses Werkzeug gibt es nicht: ${call.name}`, isError: true };
     let parsed = tool.schema.safeParse(call.input);
-    if (!parsed.success) { const fixed = repair(call.input, parsed.error.issues); if (fixed) parsed = tool.schema.safeParse(fixed); }
+    for (let i = 0, now = call.input; i < 3 && !parsed.success; i++) { now = repair(now, parsed.error.issues); if (!now) break; parsed = tool.schema.safeParse(now); } // "[2]" becomes [2] and then ["2"]
     if (!parsed.success) {
       const issues = parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`).join('; ');
       return { content: `Ungültige Eingabe für ${call.name}: ${issues}`, isError: true };

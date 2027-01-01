@@ -110,6 +110,7 @@ function trimOutput(s, max = 30000) {
 function shellSpawn(command, cwd) {
   const env = { PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', ...process.env };
   if (process.platform === 'win32') {
+    if (/\bjavac?\b/i.test(command)) { env.JDK_JAVAC_OPTIONS = '-encoding UTF-8 ' + (env.JDK_JAVAC_OPTIONS || ''); env.JDK_JAVA_OPTIONS = '-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 ' + (env.JDK_JAVA_OPTIONS || ''); } // sources are UTF-8, older Java reads them as Windows-1252
     const pre = '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $ProgressPreference="SilentlyContinue"; ';
     return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', pre + command], { cwd, windowsHide: true, env });
   }
@@ -304,13 +305,13 @@ function tools() {
           const timer = setTimeout(() => { out += '\n[Timeout – Prozess beendet]'; killTree(child); }, (inp.timeout_sec || 120) * 1000);
           const onAbort = () => { out += '\n[Abgebrochen]'; killTree(child); };
           ctx.signal.addEventListener('abort', onAbort, { once: true });
-          const onData = (stream) => (d) => { const s = d.toString('utf8'); out += s; ctx.progress({ phase: 'output', stream, chunk: s }); };
+          child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8'); const onData = (stream) => (s) => { out += s; ctx.progress({ phase: 'output', stream, chunk: s }); };
           child.stdout.on('data', onData('stdout'));
           child.stderr.on('data', onData('stderr'));
           child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, failed: true, out: out + '\nDer Befehl konnte nicht gestartet werden: ' + e.message }); });
           child.on('close', (code) => { clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); resolve({ code, out }); });
         });
-        const text = trimOutput(res.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, ''));
+        const text = trimOutput(res.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/^NOTE: Picked up JDK_\w+:.*\r?\n/gm, ''));
         return { text: `Exit-Code: ${res.code}\n${text || '(keine Ausgabe)'}`, isError: !!res.failed, display: { type: 'terminal', command: inp.command, cwd, code: res.code, output: text.slice(-12000) } };
       },
     },
