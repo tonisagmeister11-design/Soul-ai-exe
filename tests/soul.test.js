@@ -262,3 +262,7 @@ test('an agent repeats its work only when the user wants that, and made-up model
   for (const t of ['Ein Agent soll alle 10 Minuten nach neuen Mails sehen', 'Überwache den Ordner', 'schau jede Stunde nach', 'jeden Morgen', 'mach das täglich', 'regelmäßig prüfen']) assert.equal((await go(t)).every, 10, t);
   assert.equal((await go('los', [{ name: 'Koch' }])).model, 'gpt-4o-mini'); // with own models the manager says which ones there are
 });
+test('parts that got lost while changing a 3D model are named, a new colour is no loss', () => {
+  const { lostParts } = require('../src/main/tools/creative'); assert.match(lostParts({ Box: 4, Cone: 1 }, { Box: 2, Cone: 1 }), /fehlen: 2-mal Box\./);
+  for (const [a, b] of [[{ Box: 4 }, { Box: 4 }], [{ Box: 4 }, { Sphere: 5 }], [undefined, { Box: 1 }], [{ Box: 2 }, null]]) assert.equal(lostParts(a, b), '');
+});

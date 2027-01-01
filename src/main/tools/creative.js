@@ -27,7 +27,12 @@ function verifyFile(format, buf) {
 /** What the measuring found out, in words a small model can act on. */
 function fitText(fit) {
   if (!fit) return ''; const l = fit.loose || []; const same = new Map(); for (const x of l) same.set(x.text, (same.get(x.text) || 0) + 1);
-  return `${fit.list ? '\nTeile:\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${[...same].slice(0, 8).map(([t, n]) => (n > 1 ? `${n}-mal ` : '') + t).join('; ')}${same.size > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: korrigiere die Positionen genau um diese Werte und rufe model3d_code mit model_id und edits erneut auf.` : ''}${list(fit.buried, 'NICHT zu sehen, weil es im Inneren steckt. Soll es sichtbar sein, schiebe es über die Grenzen des anderen Teils hinaus')}${list(fit.stacked, 'Mehrere gleiche Teile an genau derselben Stelle, sollten sie verteilt sein')}`;
+  return `${fit.list ? '\nTeile:\n' + fit.list : ''}${l.length ? `\nACHTUNG: ${l.length} ${l.length === 1 ? 'Gruppe schwebt' : 'Gruppen schweben'} frei und ${l.length === 1 ? 'berührt' : 'berühren'} den Hauptkörper (${fit.main}) nicht: ${[...same].slice(0, 8).map(([t, n]) => (n > 1 ? `${n}-mal ` : '') + t).join('; ')}${same.size > 8 ? ' …' : ''}. Wenn das zusammengehört, ist das Modell noch falsch: ändere genau diese Positionen und sonst nichts, rufe model3d_code dafür mit model_id und edits auf.` : ''}${list(fit.buried, 'NICHT zu sehen, weil es im Inneren steckt. Soll es sichtbar sein, schiebe es genau so weit')}${list(fit.stacked, 'Mehrere gleiche Teile an genau derselben Stelle, sollten sie verteilt sein')}`;
+}
+/** What got lost while the model was being changed. Only counts parts, a new colour is no loss. */
+function lostParts(before, now) {
+  const sum = (c) => Object.values(c).reduce((a, b) => a + b, 0); if (!before || !now || sum(now) >= sum(before)) return '';
+  const l = Object.entries(before).map(([k, v]) => [k, v - (now[k] || 0)]).filter(([, d]) => d > 0); return l.length ? `\nGegenüber der vorigen Version fehlen: ${l.slice(0, 6).map(([k, d]) => `${d}-mal ${k}`).join(', ')}${l.length > 6 ? ' …' : ''}. War das keine Absicht, füge sie mit edits wieder ein.` : '';
 }
 const list = (l, title) => (l && l.length ? `\n${title}: ${l.slice(0, 6).join('; ')}${l.length > 6 ? ' …' : ''}.` : '');
 
@@ -52,11 +57,11 @@ async function buildModel(ctx, inp, modelId, version) {
     const back = await fsp.readFile(file), problem = verifyFile(fmt, back); files.push({ format: fmt, path: file, size: back.length, verified: !problem, problem });
   }
   await fsp.writeFile(path.join(dir, 'preview.jpg'), Buffer.from(r.preview, 'base64'));
-  const reg = loadReg(ctx); reg[modelId] = reg[modelId] || { id: modelId, name, versions: [] };
-  reg[modelId].versions.push({ version, dir, files, stats: r.stats, ts: Date.now() }); saveReg(ctx, reg);
+  const reg = loadReg(ctx); reg[modelId] = reg[modelId] || { id: modelId, name, versions: [] }; const last = reg[modelId].versions[reg[modelId].versions.length - 1], count = r.fit && r.fit.count;
+  reg[modelId].versions.push({ version, dir, files, stats: r.stats, count, ts: Date.now() }); saveReg(ctx, reg);
   const p = ctx.projects.active(); if (p) ctx.projects.addArtifact(p.id, { kind: '3d', name, path: dir });
   ctx.perms.log({ type: 'model3d', modelId, version, files: files.map((f) => f.path) });
-  const s = r.stats, text = `3D-Modell "${name}" (ID ${modelId}, Version ${version}): ${s.meshes} Teile, ${s.triangles} Dreiecke, Größe ${s.size.join(' × ')} m, Unterkante bei y=${s.minY}.${fitText(r.fit)}${r.warnings.length ? '\nHinweise: ' + r.warnings.join('; ') : ''}\nDateien: ${files.map((f) => `${f.path} ${f.verified ? '(geprüft)' : '(FEHLER: ' + f.problem + ')'}`).join(', ')}\nDas Bild zeigt vorne, Seite, hinten und oben. Vergleiche es Teil für Teil mit dem echten Vorbild: Sitzt jedes Teil auf der richtigen Höhe und Seite, stimmt die Größe, fehlt etwas? Was nicht stimmt, verbesserst du mit model_id und edits, sonst bist du fertig.`;
+  const s = r.stats, text = `3D-Modell "${name}" (ID ${modelId}, Version ${version}): ${s.meshes} Teile, ${s.triangles} Dreiecke, Größe ${s.size.join(' × ')} m, Unterkante bei y=${s.minY}.${fitText(r.fit)}${lostParts(last && last.count, count)}${r.warnings.length ? '\nHinweise: ' + r.warnings.join('; ') : ''}\nDateien: ${files.map((f) => `${f.path} ${f.verified ? '(geprüft)' : '(FEHLER: ' + f.problem + ')'}`).join(', ')}\nDas Bild zeigt vorne, Seite, hinten und oben. Vergleiche es Teil für Teil mit dem echten Vorbild: Sitzt jedes Teil auf der richtigen Höhe und Seite, stimmt die Größe, fehlt etwas? Was nicht stimmt, verbesserst du mit model_id und edits, sonst bist du fertig.`;
   const { withImage } = require('./index');
   return { content: withImage(r.preview, text), text, display: { type: 'model3d', modelId, version, files, stats: s, name, code: inp.code.slice(0, 60000), preview: r.poster || 'data:image/jpeg;base64,' + r.preview } };
 }
@@ -242,4 +247,4 @@ function tools() {
   ];
 }
 
-module.exports = { hasBlender, tools, sanitizeSvg, verifyFile, blueprintMarkdown };
+module.exports = { lostParts, hasBlender, tools, sanitizeSvg, verifyFile, blueprintMarkdown };
