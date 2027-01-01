@@ -176,3 +176,9 @@ test('writing a Java file tells at once which imports do not exist in this versi
   assert.equal(await importNote(f, code), '', 'without known libraries it stays quiet'); fs.mkdirSync(path.join(dir, '.soul')); const key = crypto.createHash('sha1').update(Array(6).fill('').join('\0')).digest('hex'); fs.writeFileSync(path.join(dir, '.soul', 'java-classpath.json'), JSON.stringify({ key, jars: [jar] }));
   const t = await importNote(f, code); assert.match(t, /block\.tags\.BlockTags → richtig ist net\.minecraft\.tags\.BlockTags/); assert.match(t, /- net\.minecraft\.world\.item\.Gibtsnicht/); assert.equal(t.trim().split('\n').length, 3, t); fs.rmSync(dir, { recursive: true, force: true });
 });
+test('a source folder instead of the project: the build file above it counts', async () => {
+  const { look } = require('../src/main/tools/java'), dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'soul-up-'))), src = path.join(dir, 'mod', 'src', 'main', 'java'), ctx = (d) => ({ projects: { active: () => ({ path: d }) }, store: { get: () => ({ workspaceDir: d }) }, conv: {}, perms: { checkPath: async (p, k, b) => path.resolve(b, p) } });
+  fs.mkdirSync(src, { recursive: true }); fs.writeFileSync(path.join(dir, 'mod', 'build.gradle'), "plugins { id 'net.fabricmc.fabric-loom' }"); fs.writeFileSync(path.join(src, 'A.java'), 'class A {}'); const root = path.join(dir, 'mod');
+  for (const f of ['src/main/java', 'src', 'src/main/java/A.java', undefined, '.']) { const p = await look(ctx(root), f); assert.equal(p.dir, root, String(f)); assert.equal(p.kind, 'fabric'); } assert.equal((await look(ctx(dir))).dir, root); await assert.rejects(look(ctx(dir), 'gibtsnicht'), /gibt es nicht/);
+  fs.mkdirSync(path.join(dir, 'solo', 'x'), { recursive: true }); assert.equal((await look(ctx(path.join(dir, 'solo')), 'x')).dir, path.join(dir, 'solo', 'x'), 'never looks above the open folder'); fs.rmSync(dir, { recursive: true, force: true });
+});
