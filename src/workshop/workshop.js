@@ -48,8 +48,8 @@ function strip(code) { // the usual scaffolding small models add although the en
 
 /** Measures how the parts fit together: a list with positions, and groups of parts that touch nothing else. Pictures alone hide such mistakes. */
 function assembly(scene, whole) {
-  const n = (v) => +v.toFixed(2), f = (v) => [v.x, v.y, v.z].map(n).join('/'), parts = [], eps = Math.max(...whole.toArray()) * 0.012;
-  scene.traverse((o) => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return; const c = [].concat(o.material)[0], up = []; for (let p = o; p && p !== scene; p = p.parent) if (p.name) up.push(p.name); parts.push({ o, b, label: `${up[0] || o.geometry.type.replace('Geometry', '')}${c && c.color ? ' #' + c.color.getHexString() : ''}`, c: b.getCenter(new THREE.Vector3()), s: b.getSize(new THREE.Vector3()) }); });
+  const n = (v) => +v.toFixed(2), f = (v) => [v.x, v.y, v.z].map(n).join('/'), parts = [], nothing = [], eps = Math.max(...whole.toArray()) * 0.012;
+  scene.traverse((o) => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return; if (b.getSize(new THREE.Vector3()).length() < 1e-6) { nothing.push(o); return; } const c = [].concat(o.material)[0], up = []; for (let p = o; p && p !== scene; p = p.parent) if (p.name) up.push(p.name); parts.push({ o, b, label: `${up[0] || o.geometry.type.replace('Geometry', '')}${c && c.color ? ' #' + c.color.getHexString() : ''}`, c: b.getCenter(new THREE.Vector3()), s: b.getSize(new THREE.Vector3()) }); });
   if (parts.length > 1500) return { list: '', loose: [], buried: [], stacked: [], count: null };
   const root = parts.map((_, i) => i), find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; }, big = parts.map((p) => p.b.clone().expandByScalar(eps / 2));
   // Boxes that overlap are only a hint: what counts is the distance between the surfaces themselves.
@@ -102,7 +102,7 @@ function assembly(scene, whole) {
   };
   const same = new Map(); for (const p of parts) { const k = p.label.split(' #')[0] + pose(p) + f(p.s); if (!same.has(k)) same.set(k, []); same.get(k).push(p); }
   const list = [...same.values()].slice(0, 16).map((l) => `${l[0].label}${l.length > 1 ? ' ×' + l.length : ''}: ${l.every((p) => n(p.b.min.y) === n(l[0].b.min.y)) ? `von y=${n(l[0].b.min.y)} bis y=${n(l[0].b.max.y)}, Mitte x/z ${l.slice(0, 4).map((p) => n(p.c.x) + '/' + n(p.c.z)).join(' und ')}` : `Mitte x/y/z ${l.slice(0, 4).map((p) => f(p.c)).join(' und ')}`}, Größe ${f(l[0].s)}${pose(l[0])}`).join('\n');
-  return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, buried, stacked, count, main: `von y=${n(main.min.y)} bis y=${n(main.max.y)}` };
+  return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, buried, stacked, count, nothing: nothing.length ? `${nothing.length}-mal ${[...new Set(nothing.map((o) => `${o.geometry.type}(${Object.values(o.geometry.parameters || {}).filter((v) => typeof v !== 'object').map((v) => (typeof v === 'number' ? n(v) : v)).join(', ')})`))].slice(0, 3).join(' und ')}` : '', main: `von y=${n(main.min.y)} bis y=${n(main.max.y)}` };
 }
 /** "const window = …" for a window of a house or rocket hides the browser's own object: say so, instead of letting the model guess. */
 function nameHint(msg) { const m = /Cannot access '(\w+)' before initialization/.exec(msg || ''); return !m ? '' : m[1] in window ? `. Du hast ein eigenes Teil "${m[1]}" genannt, so heißt aber schon etwas Eingebautes. Benenne nur dein Teil um, zum Beispiel "${m[1]}Teil", und lass den übrigen Code gleich` : `. "${m[1]}" wird benutzt, bevor es angelegt ist. Verschiebe die Anlage nach oben`; }
@@ -116,7 +116,10 @@ function forgotten(src) {
 }
 window.runModel = async (code, formats) => {
   const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; let src = strip(code); const simplex = new SimplexNoise({ random: rng(7) }); let result;
+  const seg = (v) => (typeof v === 'number' && v >= 1 ? v : undefined);
   const extra = {
+    ConeGeometry: class extends THREE.ConeGeometry { constructor(r, h, s, hs, ...rest) { super(r, h, seg(s), seg(hs), ...rest); } },
+    CylinderGeometry: class extends THREE.CylinderGeometry { constructor(a, b, h, s, hs, ...rest) { super(a, b, h, seg(s), seg(hs), ...rest); } },
     RoundedBoxGeometry, ConvexGeometry, ParametricGeometry, CSG, BufferGeometryUtils, Brush, Evaluator, SUBTRACTION, ADDITION, INTERSECTION, mergeGeometries: BufferGeometryUtils.mergeGeometries,
     TextGeometry: function (text, o = {}) { return new TextGeometry(String(text), { font: new FontLoader().parse(fontJson), size: 0.1, depth: 0.02, ...o, ...(o.height && !o.depth ? { depth: o.height } : {}) }); },
   };
