@@ -95,7 +95,7 @@ class Agent {
           log: (e) => this.ctx.perms.log({ type: 'tool', ...e }),
           makeCtx: (c) => this.ctx.makeToolCtx({ ...c, ...frame.ctx, toolId: c.id, conv: live, actor: 'main', recordChange: (x) => this.recordChange(x) }),
         });
-      } finally { Object.assign(conv, live, { packs: [...packs], planMode: false }); H.settle(conv.messages, !this.speed || this.speed < 15); conv.lastContextTokens = H.estimate(conv.messages) + 3500; conv.lastCount = conv.messages.length; }
+      } finally { Object.assign(conv, live, { packs: [...packs], planMode: false, title: conv.title }, conv.mode ? { mode: conv.mode } : {}); /* title and mode may have been changed by the user meanwhile */ H.settle(conv.messages, !this.speed || this.speed < 15); conv.lastContextTokens = H.estimate(conv.messages) + 3500; conv.lastCount = conv.messages.length; }
       this.finishChanges(conv);
       this.emit('turn_end', { convId: conv.id, ok: true });
     } catch (e) {

@@ -113,12 +113,12 @@ function shellSpawn(command, cwd) {
     const pre = '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $ProgressPreference="SilentlyContinue"; ';
     return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', pre + command], { cwd, windowsHide: true, env });
   }
-  return spawn('bash', ['-lc', command], { cwd, env });
+  return spawn('bash', ['-lc', command], { cwd, env, detached: true }); // own process group, so that everything it started can be ended with it
 }
 function killTree(child) {
   if (!child || child.exitCode !== null) return;
   if (process.platform === 'win32') spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
-  else try { child.kill('SIGTERM'); } catch {}
+  else try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch {} }
 }
 
 // ---------- static preview server ----------

@@ -36,7 +36,8 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini 
 
 - **PC bedienen:** Programme öffnen, Bildschirm ansehen, klicken, tippen, Fenster verwalten, mit der Maus zeichnen („öffne Paint und male …“)
 - **Internet bedienen:** Webseiten in einem eigenen Browser öffnen, suchen, lesen, klicken. Zum Beispiel einen YouTube-Kanal finden und bei mehreren Treffern vergleichen.
-- **Programmieren:** Projekte anlegen, Code schreiben, testen, Fehler suchen, Git. Es gibt keine fertigen Vorlagen, Soul schreibt jeden Code selbst.
+- **Programmieren:** Projekte anlegen, Code schreiben, testen, Fehler suchen, Git. Es gibt keine fertigen Vorlagen, Soul schreibt jeden Code selbst. Dafür gibt es eine eigene Umgebung: [Soul Code](#soul-code)
+- **Java und Minecraft-Mods:** Programme, Fabric- und NeoForge-Mods und Paper-Plugins, siehe [unten](#java-und-minecraft)
 - **Programme bauen:** Java, Kotlin, Python, C#, C/C++, Rust, Go, Zig, Nim, Swift, Lua, Ruby, JavaScript, TypeScript und mehr. Fehlende Compiler installiert Soul nach Rückfrage. EXE-Dateien lassen sich mit UPX verkleinern.
 - **3D:** Modelle per Code bauen und als GLB, OBJ oder STL exportieren, auf Wunsch mit Blender. Mit Mini, Basis und Plus bleiben die Modelle einfach, und Teile können falsch sitzen
 - **Agenten:** mehrere Helfer arbeiten gleichzeitig im Hintergrund, auch nach Zeitplan
@@ -45,6 +46,30 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini 
 - **401 Skills:** Fachanleitungen für 3D, Spiele und Engines aus freien GitHub-Projekten, siehe [Herkunft](skills/ATTRIBUTION.md)
 - **Selbstkontrolle:** fertige Arbeit wird von einem unabhängigen zweiten Durchgang geprüft, bei gefundenen Fehlern bessert Soul nach. Die Prüfung findet nicht alles und irrt sich manchmal (abschaltbar)
 - **Stimme:** hören und sprechen direkt auf dem PC
+
+## Soul Code
+
+Der Knopf `</>` links öffnet die Programmier-Umgebung. Du wählst einen Ordner und sagst, was passieren soll. Soul liest den Code, ändert Dateien, baut, testet und bessert nach.
+
+- **Änderungen:** jede geänderte Zeile dieser Sitzung oder seit dem letzten Commit, einzeln zurücksetzbar
+- **Editor, Terminal, Vorschau** und eine Suche über alle Dateien. Soul weiß, was du gerade offen und markiert hast.
+- **Drei Freigaben**, umschaltbar mit `Umschalt+Tab`: *Erst fragen* (du siehst jede Änderung vorher und kannst sagen, was anders sein soll), *Ändern erlaubt*, *Nur planen*
+- **Zurückspulen:** zweimal `Esc` oder `/rewind` setzt Dateien, Gespräch oder beides auf einen früheren Punkt zurück. Was Befehle verändert haben, bleibt.
+- **Kürzel:** `@datei` gibt eine Datei mit, `!befehl` führt etwas im Terminal aus, `# regel` merkt sich eine Regel für das Projekt. `/help` zeigt alle Befehle, darunter `/init`, `/plan`, `/review`, `/test`, `/fix` und `/commit`.
+- **Eigene Befehle:** Textdateien in `.soul/commands`. Hinweise zum Projekt stehen in `SOUL.md` (auch `AGENTS.md` und `CLAUDE.md` werden gelesen).
+
+Du kannst weiterschreiben, während Soul arbeitet. Es liest die Nachricht beim nächsten Schritt.
+
+## Java und Minecraft
+
+Soul richtet Java (Eclipse Temurin) und Gradle selbst ein und fragt vorher. Welche Versionen von Minecraft, Fabric, NeoForge oder Paper zusammenpassen, schaut es live nach.
+
+- **Echte Namen statt Raten:** Minecraft ändert sich mit jeder Version. Soul schlägt Klassen und Methoden in den Dateien nach, mit denen die Mod wirklich gebaut wird, auf Wunsch auch im lesbar gemachten Quelltext.
+- **Fehler verstehen:** Zu Fehlern des Compilers bekommt Soul dazu, was es stattdessen gibt. Fehlende Texturen und Modelle findet es vor dem Start.
+- **Wirklich testen:** Soul startet einen Minecraft-Server mit der Mod, schickt Befehle und liest das Protokoll. Dafür musst du der Minecraft-EULA zustimmen. Aussehen und Gefühl im Spiel prüfst du selbst.
+- **Texturen** malt Soul als Pixelbild.
+
+Vorgefertigt ist nur das Gerüst des Projekts. Was die Mod tut, programmiert Soul selbst, und das gelingt umso besser, je größer das Gehirn ist.
 
 ## Sicherheit
 
@@ -56,7 +81,7 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini 
 
 ## Tasten
 
-`Enter` senden · `Umschalt+Enter` neue Zeile · `Strg+Leertaste` Mikrofon · `Strg+N` neues Gespräch · `Esc` abbrechen · `Strg+Alt+Q` Not-Aus · `/plan` erst planen, dann arbeiten · `/init` Projekt kennenlernen
+`Enter` senden · `Umschalt+Enter` neue Zeile · `Strg+Leertaste` Mikrofon · `Strg+N` neues Gespräch · `Esc` abbrechen · `Strg+Alt+Q` Not-Aus · `/plan` erst planen, dann arbeiten · `/init` Projekt kennenlernen. Die Tasten von Soul Code zeigt dort `/help`.
 
 ## Selbst bauen
 
@@ -70,4 +95,6 @@ Installer unter Windows (braucht NSIS): `npm run fetch:llama`, dann `npm run dis
 
 ## Verwendete freie Projekte
 
-[llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) · Qwen-Modelle (Apache-2.0, GGUF von Unsloth) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) · Whisper (MIT) · Supertonic 3 (Modell unter OpenRAIL-M) · Electron, Three.js (MIT) · Schriften Unbounded, Instrument Sans, JetBrains Mono (OFL)
+[llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) · Qwen-Modelle (Apache-2.0, GGUF von Unsloth) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) · Whisper (MIT) · Supertonic 3 (Modell unter OpenRAIL-M) · Electron, Three.js, CodeMirror (MIT) · Gradle Wrapper (Apache-2.0) · Schriften Unbounded, Instrument Sans, JetBrains Mono (OFL)
+
+Erst bei Bedarf geladen: [Eclipse Temurin](https://adoptium.net) (GPLv2 mit Classpath-Ausnahme), Gradle (Apache-2.0), [Vineflower](https://github.com/Vineflower/vineflower) (Apache-2.0). Soul ist kein offizielles Minecraft-Produkt und nicht mit Mojang oder Microsoft verbunden.

@@ -71,6 +71,12 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
 
+      - name: Java und Minecraft-Werkzeuge wirklich benutzen
+        if: github.ref != 'refs/heads/main'
+        run: node tests/integration/java.integration.js
+        continue-on-error: true
+        timeout-minutes: 20
+
       - name: Lokale KI-Engine (llama.cpp) holen
         run: npm run fetch:llama
         env:

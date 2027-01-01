@@ -17,7 +17,7 @@ const MODES = ['ask', 'edit', 'plan'];
 const DIM = new Set(['node_modules', '__pycache__', '.venv', 'venv', 'dist', 'build', '.next', '.gradle', 'target', '.idea', '.vscode', 'out', 'bin', 'obj', '.cache', 'run', '.soul']);
 const IMAGE = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.bmp': 'image/bmp' };
 /** Commands that only look. In the mode "ask first" they run without a question, anything chained or redirected does not count. */
-const HARMLESS = /^\s*(git (status|diff|log|show|branch)( [\w./=-]+)*|(ls|dir|pwd|Get-ChildItem|Get-Location)( [\w./\\*-]+)*|(node|npm|python3?|py|java|javac|gradle|\.\/gradlew|\.\\gradlew(\.bat)?|cargo|go|dotnet|git) (--version|-v|-version|version))\s*$/i;
+const HARMLESS = /^\s*(git (status|diff|log|show)( (?!--(output|ext-diff|textconv|no-index)\b)[\w./=~^:-]+)*|git branch( (-a|-r|-v|-vv|--list|--all|--show-current))*|(ls|dir|pwd|Get-ChildItem|Get-Location)( [\w./\\*-]+)*|(node|npm|python3?|py|java|javac|gradle|\.\/gradlew|\.\\gradlew(\.bat)?|cargo|go|dotnet|git) (--version|-v|-version|version))\s*$/i;
 
 class CodeSpace {
   constructor(svc) {
