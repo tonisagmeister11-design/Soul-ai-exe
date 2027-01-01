@@ -52,6 +52,15 @@ async function index(ctx, p, jdk, { quiet = false } = {}) {
   }
   const ix = await ClassIndex.load(jars); loaded.clear(); loaded.set(p.dir, { key, index: ix }); return ix;
 }
+const LIBS = /^(net\.(minecraft|fabricmc|neoforged|minecraftforge)|com\.mojang|org\.bukkit|io\.papermc)\./;
+/** Right after a Java file is written: imports that do not exist in this version of the game. Only when the libraries are known already, it must not cost time. */
+async function importNote(file, text) {
+  try {
+    let dir = path.dirname(file); while (!fs.existsSync(path.join(dir, '.soul', 'java-classpath.json'))) { const up = path.dirname(dir); if (up === dir) return ''; dir = up; } const all = [...new Set([...String(text).matchAll(/^\s*import\s+(static\s+)?([\w.]+)\s*;/gm)].map((m) => (m[1] ? m[2].split('.').slice(0, -1).join('.') : m[2])))].filter((n) => LIBS.test(n)); if (!all.length) return '';
+    const ix = await index(null, { dir }, null, { quiet: true }); if (!ix) return ''; const bad = all.filter((n) => !ix.lookup(n).length); if (!bad.length) return '';
+    return `\nDiese Importe gibt es in deiner Version nicht, bitte gleich ändern:\n${bad.slice(0, 8).map((n) => { const s = n.split('.').pop(), ex = ix.exact(s), l = ex.length ? ex : ix.similar(s, 9).filter((x) => LIBS.test(x)); return `- ${n}${l.length ? ` → ${ex.length ? 'richtig ist' : 'ähnlich sind'} ${l.slice(0, 3).map((x) => x.replace(/\$/g, '.')).join(', ')}` : ''}`; }).join('\n')}`;
+  } catch { return ''; }
+}
 /** Names of the classes in the JDK itself, from its source archive. */
 let jdkNames = null;
 async function jdkClass(jdk, name) { if (!jdkNames || jdkNames.home !== jdk.home) { const m = new Map(); try { for (const e of readZip(await fsp.readFile(path.join(jdk.home, 'lib', 'src.zip')))) { const x = /^[\w.]+\/((?:java|javax)\/.+)\.java$/.exec(e.name); if (!x) continue; const full = x[1].replace(/\//g, '.'), s = full.slice(full.lastIndexOf('.') + 1); m.set(full, e); if (!m.has(s)) m.set(s, e); } } catch {} jdkNames = { home: jdk.home, m }; } const e = jdkNames.m.get(name); return e ? { full: e.name.replace(/^[^/]+\//, '').slice(0, -5).replace(/\//g, '.'), e } : null; }
@@ -191,4 +200,4 @@ function tools() {
 async function play(ctx, cmd, args, cwd, env, inp) { const t0 = Date.now(), child = spawnCmd(cmd, args, { cwd, env: { ...process.env, ...env } }); let out = '', over = false; const add = (d) => { const s = d.toString('utf8'); out = (out + s).slice(-200000); ctx.progress({ phase: 'output', stream: 'stdout', chunk: s }); }; child.stdout.on('data', add); child.stderr.on('data', add); child.stdin.on('error', () => {}); child.stdin.end(inp.input || ''); const stop = () => killTree(child); ctx.signal.addEventListener('abort', stop, { once: true });
   const code = await new Promise((ok) => { const t = setTimeout(() => { over = true; stop(); }, (inp.timeout_sec || 60) * 1000); child.on('error', (e) => { out += e.message; clearTimeout(t); ok(-1); }); child.on('exit', (c) => setTimeout(() => { clearTimeout(t); ok(c === null ? -1 : c); }, 150)); }); ctx.signal.removeEventListener('abort', stop); if (ctx.signal.aborted) throw Object.assign(new Error('Abgebrochen'), { name: 'AbortError' });
   const text = `${over ? `Nach ${inp.timeout_sec || 60} s beendet. Programme mit Fenster oder Endlosschleife startest du mit start_process.` : `Beendet mit Code ${code} (${Math.round((Date.now() - t0) / 1000)} s).`}\nAusgabe:\n${trimOutput(out, 9000) || '(keine)'}`; return { text, isError: !over && code !== 0, display: { type: 'terminal', command: 'Java-Programm', code, output: out.slice(-6000) } }; }
-module.exports = { tools, png, color, trouble, look, bodyOf, NETWORK, missing, noMember };
+module.exports = { tools, png, color, importNote, trouble, look, bodyOf, NETWORK, missing, noMember };

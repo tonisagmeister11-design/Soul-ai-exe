@@ -8,7 +8,7 @@ Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt 
 
 ### Neu in 1.2.1
 - **Soul Code öffnet sich von selbst**, wenn du darauf klickst, während Soul noch antwortet. Vorher passierte dann nichts
-- **Bessere Hilfe bei Baufehlern:** Klappt ein Mod-Bau nicht, bekommt das Gehirn geprüfte Zeilen aus dem Handbuch gezeigt, die es richtig machen
+- **Bessere Hilfe bei Baufehlern:** Klappt ein Mod-Bau nicht, bekommt das Gehirn geprüfte Zeilen aus dem Handbuch gezeigt, die es richtig machen. Minecraft-Klassen, die es in deiner Version nicht gibt, meldet Soul ihm schon beim Speichern
 - **Mehr Fehler vor dem Spielstart gefunden:** Rezepte am falschen Ort, kaputte oder nicht quadratische Texturen
 - Programme mit Umlauten im Namen lassen sich ohne Umweg als Java-Projekt anlegen
 - Auf langsamen PCs wartet Soul, bis das Fenster eines gestarteten Programms wirklich da ist

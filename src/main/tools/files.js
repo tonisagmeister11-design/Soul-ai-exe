@@ -67,6 +67,7 @@ function syntaxProblem(file, text) {
   }
   return '';
 }
+const importNote = (file, text) => (/\.java$/i.test(file) ? require('./java').importNote(file, text) : ''); // java.js needs this file too, so it is loaded late
 const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return e ? `\nAchtung, Syntaxfehler: ${e}. Bitte gleich beheben.` : ''; };
 
 /** Replaces one passage. An empty old_text appends; small differences in spacing are forgiven. */
@@ -244,7 +245,7 @@ function tools() {
         const r = path.relative(projectDir(ctx), abs);
         const d = old !== null ? unifiedDiff(old, inp.content) : null;
         ctx.perms.log({ type: 'file-write', path: abs, bytes: Buffer.byteLength(inp.content), backup });
-        return { text: `${existed ? 'Aktualisiert' : 'Erstellt'}: ${abs} (${lines} Zeilen${d ? `, +${d.added} / -${d.removed}` : ''})${backup ? ', alte Version gesichert' : ''}${syntaxNote(abs, inp.content)}`, display: { type: 'file-write', path: abs, rel: r, lines, existed: !!existed, language: path.extname(abs).slice(1), diff: d ? diffText(d, r).slice(0, 60000) : null, added: d ? d.added : lines, removed: d ? d.removed : 0 } };
+        return { text: `${existed ? 'Aktualisiert' : 'Erstellt'}: ${abs} (${lines} Zeilen${d ? `, +${d.added} / -${d.removed}` : ''})${backup ? ', alte Version gesichert' : ''}${syntaxNote(abs, inp.content)}${await importNote(abs, inp.content)}`, display: { type: 'file-write', path: abs, rel: r, lines, existed: !!existed, language: path.extname(abs).slice(1), diff: d ? diffText(d, r).slice(0, 60000) : null, added: d ? d.added : lines, removed: d ? d.removed : 0 } };
       },
     },
     {
@@ -261,7 +262,7 @@ function tools() {
         ctx.perms.log({ type: 'file-edit', path: abs, replacements: inp.replace_all ? n : 1 });
         const r = path.relative(projectDir(ctx), abs);
         const d = unifiedDiff(src, out);
-        return { text: `Bearbeitet: ${abs} (${inp.replace_all ? n + ' Ersetzungen, ' : ''}+${d.added} / -${d.removed} Zeilen)${syntaxNote(abs, out)}`, display: { type: 'file-diff', path: abs, rel: r, diff: diffText(d, r).slice(0, 60000), added: d.added, removed: d.removed } };
+        return { text: `Bearbeitet: ${abs} (${inp.replace_all ? n + ' Ersetzungen, ' : ''}+${d.added} / -${d.removed} Zeilen)${syntaxNote(abs, out)}${await importNote(abs, out)}`, display: { type: 'file-diff', path: abs, rel: r, diff: diffText(d, r).slice(0, 60000), added: d.added, removed: d.removed } };
       },
     },
     {
