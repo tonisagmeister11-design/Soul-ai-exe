@@ -92,11 +92,11 @@ function example(lines, { loader = '', version = '' } = {}) {
   const parts = fits.flatMap((c) => c.parts.filter((p) => p.lang === 'java' && p.code && (!p.loader || p.loader === 'beide' || !loader || p.loader === loader))), best = [];
   for (const line of lines) {
     const want = [...idents(line)].filter((w) => known.has(w)); let top = null;
-    for (const p of parts) for (const [i, l] of p.code.split('\n').entries()) { if (/[,(+|&.]\s*$/.test(l)) continue; const has = idents(l), n = want.filter((w) => has.has(w)).reduce((s, w) => s + 1 / Math.sqrt(known.get(w)), 0) - has.size * 0.004; if (n > 0.45 && (!top || n > top.n)) top = { n, p, i }; }
+    for (const p of parts) for (const [i, l] of p.code.split('\n').entries()) { if (/[,(+|&.]\s*$|^\s*(import|package|public class|@)/.test(l)) continue; const has = idents(l), n = want.filter((w) => has.has(w)).reduce((s, w) => s + 1 / Math.sqrt(known.get(w)), 0) - has.size * 0.015; if (n > 0.45 && (!top || n > top.n)) top = { n, p, i }; }
     if (top && !best.some((x) => x.p === top.p && x.i === top.i)) best.push(top);
   }
   const found = new Map(), add = (p, i) => { if (!found.has(p)) found.set(p, new Set()); found.get(p).add(i); }; // constants and small helper methods the line needs come along
-  for (const { p, i } of best.sort((x, y) => y.n - x.n).slice(0, 3)) {
+  for (const { p, i } of best.sort((x, y) => y.n - x.n).filter((x) => x.n > best[0].n * 0.5).slice(0, 3)) {
     add(p, i); const code = p.code.split('\n'); if (/^\t\t/.test(code[i])) { let a = i, b = i; while (a > 0 && !/^\t\S/.test(code[a])) a--; while (b < code.length - 1 && !/^\t}/.test(code[b])) b++; if (b - a < 9) for (let k = a; k <= b; k++) add(p, k); } /* inside a small method: all of it */ for (const w of code[i].match(/\b[A-Z][A-Z_]{2,}\b/g) || []) { const d = code.findIndex((l) => new RegExp(`\\bfinal\\b[^=]*\\b${w}\\s*=`).test(l)); if (d >= 0) add(p, d); }
     for (const [, owner, name] of code[i].matchAll(/(?:\b([A-Z]\w+)\.|(?<![.\w]))([a-z]\w+)\(/g)) { const q = owner ? parts.find((x) => x.file === owner + '.java') : p; if (!q) continue; const l = q.code.split('\n'), d = l.findIndex((x) => new RegExp(`^\\s*(?:public |private )?static .*\\b${name}\\(.*\\{\\s*$`).test(x)); if (d < 0) continue; const ind = /^\s*/.exec(l[d])[0], e = l.findIndex((x, k) => k > d && x.startsWith(ind + '}')); if (e > d && e - d < 9) for (let k = d; k <= e; k++) add(q, k); }
   }
