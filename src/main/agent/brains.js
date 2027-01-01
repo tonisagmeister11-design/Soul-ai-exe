@@ -26,6 +26,8 @@ class Brains {
     const brain = { heretic: !!on }, missing = !this.engine.installed(want); if (active && !missing) brain.base = want; else if (active && !on && here.special) brain.base = 'auto';
     this.store.update({ brain }); return { want, missing, changed: this.mainBase() !== now };
   }
+  /** How many tokens the brain that answers can hold; the smallest size Soul ever uses as long as it has not started. */
+  ctxSize() { const r = this.engine.running && this.engine.running.get(this.baseFor(this.activeProfile())); return (r && r.ctx) || Number(process.env.SOUL_ENGINE_URL && process.env.SOUL_ENGINE_CTX) || 16384; }
   label(profile) { const b = catalog.get(this.baseFor(profile)); return profile ? profile.name : b ? b.name : 'Soul'; }
   status() {
     const p = this.activeProfile(), base = this.baseFor(p), b = catalog.get(base), run = this.engine.running.get(base);

@@ -1,6 +1,6 @@
 # Essen, Trinken und Benutzen
 für: fabric neoforge
-wörter: essen food nahrung trank trinken apfel sättigung hunger consumable brennstoff kompost
+wörter: essen food nahrung trinken apfel sättigung hunger consumable brennstoff kompost
 Essen besteht seit 1.21.2 aus zwei Komponenten: `FoodProperties` (Hunger, Sättigung) und `Consumable` (Dauer, Geräusch, Animation, Wirkungen). Ein Hungerpunkt ist eine halbe Keule. Sättigung = Hunger × Faktor × 2.
 
 ```java fabric/ModFood.java

@@ -33,7 +33,8 @@ class ClassIndex {
     name = name.replace(/\//g, '.').replace(/\.(class|java)$/, ''); if (this.byName.has(name)) return [name]; const parts = name.split('.'), last = parts[parts.length - 1].split('$').pop(), l = this.bySimple.get(last) || [];
     const want = name.replace(/\$/g, '.'); return l.filter((f) => { const d = f.replace(/\$/g, '.'); return d === want || d.endsWith('.' + want); });
   }
-  rank(l) { const w = (f) => (/^net\.minecraft\.(world|core|resources|network|server|client)/.test(f) ? 0 : /^(net\.(minecraft|fabricmc|neoforged)|org\.bukkit|io\.papermc|com\.mojang)/.test(f) ? 1 : 2) + (/\.(impl|internal|mixin)\./.test(f) ? 4 : 0) + (f.includes('$') ? 0.5 : 0) + f.length / 1000; return [...l].sort((a, b) => w(a) - w(b)); }
+  // the game first, its client and generator classes a little later, inner classes behind real ones: "Block" is the block, not BiomeCache.Block
+  rank(l) { const w = (f) => (/^net\.minecraft\./.test(f) ? (/^net\.minecraft\.(client|data|gametest|util\.datafix)\./.test(f) ? 0.3 : 0) : /^(net\.(fabricmc|neoforged|minecraftforge)|cpw\.mods|org\.bukkit|io\.papermc|com\.mojang)/.test(f) ? 1 : 2) + (/\.(impl|internal|mixin)\./.test(f) ? 4 : 0) + (f.includes('$') ? 0.5 : 0) + f.length / 1000; return [...l].sort((a, b) => w(a) - w(b)); }
   /** Exact name; classes of helper libraries only if nothing else has that name. */
   exact(name) { const l = this.rank(this.bySimple.get(name) || []), own = l.filter((f) => !/^(org\.(intellij|jetbrains|apache)|com\.sun|javax)\./.test(f)); return own.length ? own : l; }
   similar(name, max = 8) {

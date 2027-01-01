@@ -68,7 +68,8 @@ class GameIndex extends ClassIndex {
     return ix;
   }
   parse(full) {
-    const r = this.byName.get(full); if (!r || !this.names || r.raw === undefined) return super.parse(full); if (this.cache.has(full)) return this.cache.get(full); let c = null;
+    const r = this.byName.get(full); if (!r || !this.names || (r.raw === undefined && !/^(net\.minecraftforge|cpw\.mods)\./.test(full))) return super.parse(full); if (this.cache.has(full)) return this.cache.get(full); let c = null;
+    if (r.raw === undefined) { try { c = parseClass(r.e.read(), (n) => this.names.cls.get(n)); } catch {} this.cache.set(full, c); return c; } // Forge's own classes name the game's classes the scrambled way
     try {
       c = parseClass(r.e.read(), (n) => this.names.cls.get(n)); const plain = (d) => { const p = []; let i = 0; const t = () => { let a = ''; while (d[i] === '[') { a += '[]'; i++; } if (d[i] === 'L') { const e = d.indexOf(';', i), n = d.slice(i + 1, e); i = e + 1; return (this.names.cls.get(n) || n).replace(/[/$]/g, '.') + a; } return { B: 'byte', C: 'char', D: 'double', F: 'float', I: 'int', J: 'long', S: 'short', Z: 'boolean', V: 'void' }[d[i++]] + a; }; if (d[0] !== '(') return { type: t() }; i = 1; while (d[i] !== ')') p.push(t()); i++; return { params: p, ret: t() }; };
       for (const m of [...c.fields, ...c.methods]) { if (m.name[0] === '<') continue; m.raw = plain(m.desc); const srg = this.names.srg && this.names.srg(r.raw, m), to = this.names.member(full, m, r.raw); if (m.params && srg) { let slot = m.access & 8 ? 0 : 1; m.names = m.params.map((t) => { const n = this.names.param(srg, 0, slot); slot += t === 'long' || t === 'double' ? 2 : 1; return n; }); } if (to) m.name = to; }

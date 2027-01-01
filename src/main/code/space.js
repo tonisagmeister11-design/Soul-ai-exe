@@ -11,6 +11,7 @@ const { walk, runGit } = require('../tools/code');
 const { unifiedDiff } = require('../diff');
 const { Terminal } = require('./terminal');
 const commands = require('./commands');
+const { minecraftFor } = require('../java/teach');
 const { codePrompt, codeContext, instructions, facts, NOTES } = require('./prompt');
 
 const MODES = ['ask', 'edit', 'plan'];
@@ -68,9 +69,9 @@ class CodeSpace {
   /** Every tool except the ones that would leave the open folder behind. */
   allowed(registry) { return this._allow || (this._allow = new Set([...registry.tools.keys()].filter((n) => !['project_open', 'list_projects'].includes(n)))); }
   system(conv, profile) { return codePrompt(this.s.store.get(), profile, conv.folder); }
-  async context(conv, text, { open, skills, agents }) {
+  async context(conv, text, { open, skills, agents, ctx }) {
     const notes = [...(conv.notes || [])]; conv.notes = []; if (this.edited.size) { notes.push(`Seit deiner letzten Antwort hat der Nutzer selbst geändert: ${[...this.edited].slice(0, 20).join(', ')}. Lies diese Dateien neu, bevor du sie bearbeitest.`); this.edited.clear(); }
-    return codeContext({ folder: conv.folder, mode: conv.mode, git: await this.git(conv.folder), notes, open, memories: this.s.memory.relevantFor(text, 3), skills, agents });
+    return codeContext({ folder: conv.folder, mode: conv.mode, git: await this.git(conv.folder), notes, open, memories: this.s.memory.relevantFor(text, 3), skills, agents, minecraft: minecraftFor(text, { folder: conv.folder, messages: conv.messages, ctx }) });
   }
   /** The chosen mode can only make things stricter than Soul's general access, never looser. */
   permsFor(conv) {

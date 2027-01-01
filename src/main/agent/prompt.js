@@ -54,7 +54,7 @@ const justAsking = (text) => needsLookup(text) || !!askedTerm(text);
 function pastYear(text, now = new Date()) { const y = (String(text).match(/(?<!\d)20\d\d(?!\d)/g) || []).map(Number).filter((n) => n < now.getFullYear()); return y.length ? ` Das Jahr ${Math.max(...y)} ist schon vorbei, was damals stattfinden sollte, ist also entschieden.` : ''; }
 
 /** Per-turn context, appended to the user message instead of changing the system prompt. */
-function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], agents = '' } = {}) {
+function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], agents = '', minecraft = '' } = {}) {
   const s = ctx.store.get(), prj = ctx.projects.active(), mems = ctx.memory.relevantFor(userText, 5);
   const lines = [
     `Zeit: ${new Date().toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })}`,
@@ -69,6 +69,7 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   const term = askedTerm(userText); if (term) lines.push(`Kennst du „${term}“ sicher, antworte sofort. Sonst suche nur nach diesem Wort, ohne eigene Vermutungen in die Suche zu schreiben.`);
   if (agents) lines.push('Laufende Agenten: ' + agents);
   const instr = projectInstructions(prj); if (instr) lines.push('Projektanweisungen (SOUL.md):', instr);
+  if (minecraft) lines.push(minecraft);
   if (planMode) lines.push('PLANMODUS: Erst nur lesen und suchen, dann mit present_plan einen Plan vorlegen. Vor der Freigabe nichts ändern.');
   return `<kontext>\n${lines.join('\n')}\n</kontext>`;
 }

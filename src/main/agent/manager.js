@@ -6,6 +6,7 @@ const { runLoop, Cancelled } = require('./loop');
 const { systemPrompt, contextBlock } = require('./prompt');
 const { guessPacks, PACKS } = require('./toolpacks');
 const { readJson, writeJsonAtomic } = require('../store');
+const { minecraftFor } = require('../java/teach');
 
 const MAX_ACTIVE = 12, MAX_KEEP = 60;
 const FORBIDDEN = new Set(['agents_start', 'model_delete', 'switch_model', 'present_plan']); // agents do not start more agents or switch the user's brain
@@ -57,7 +58,7 @@ class AgentManager {
     const allow = new Set(Object.values(PACKS).flatMap((p) => p.tools).filter((t) => !FORBIDDEN.has(t)));
     const conv = { id: a.id, messages: [], packs, system: systemPrompt(settings, { name: a.name, instructions: role }), usage: {}, todos: [] };
     const agentCtx = Object.assign(Object.create(ctx), { projects: own });
-    conv.messages.push({ role: 'user', content: contextBlock(agentCtx, a.task, { skills: ctx.skills.suggest(a.task, profile), knowledge: ctx.knowledge.forPrompt(a.task, profile) }) + '\n\nDeine Aufgabe:\n' + a.task });
+    conv.messages.push({ role: 'user', content: contextBlock(agentCtx, a.task, { skills: ctx.skills.suggest(a.task, profile), knowledge: ctx.knowledge.forPrompt(a.task, profile), minecraft: minecraftFor(a.task, { folder: (own.active() || {}).path, ctx: ctx.brains.ctxSize ? ctx.brains.ctxSize() : undefined }) }) + '\n\nDeine Aufgabe:\n' + a.task });
     let lastEmit = 0; const soft = () => { const n = Date.now(); if (n - lastEmit > 400) { lastEmit = n; this.changed(a); } };
     let text = '';
     const sink = {

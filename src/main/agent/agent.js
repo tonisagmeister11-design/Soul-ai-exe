@@ -6,6 +6,7 @@ const { thinkingBudget, thinkingParams } = require('../brain/thinking');
 const { systemPrompt, contextBlock, justAsking } = require('./prompt');
 const { guessPacks, BASE } = require('./toolpacks');
 const H = require('./history');
+const { minecraftFor } = require('../java/teach');
 
 class Agent {
   constructor(ctx) { this.ctx = ctx; this.abort = null; this.busy = false; this.speed = 0; this.queue = []; }
@@ -71,7 +72,7 @@ class Agent {
       this.turnId = 't' + Date.now().toString(36); this.turnChanges = new Map();
 
       const q = opts.auto ? '' : said, skills = this.ctx.skills.suggest(q, profile);
-      const block = frame.code ? await frame.code.context(conv, q, { open: opts.open, skills, agents: this.ctx.manager.brief() }) : contextBlock(this.ctx, q, { planMode: conv.planMode, skills, knowledge: this.ctx.knowledge.forPrompt(q, profile), agents: this.ctx.manager.brief() });
+      const block = frame.code ? await frame.code.context(conv, q, { open: opts.open, skills, agents: this.ctx.manager.brief(), ctx: brains.ctxSize() }) : contextBlock(this.ctx, q, { planMode: conv.planMode, skills, knowledge: this.ctx.knowledge.forPrompt(q, profile), agents: this.ctx.manager.brief(), minecraft: justAsking(q) ? '' : minecraftFor(q, { folder: (this.ctx.projects.active() || {}).path, messages: conv.messages, ctx: brains.ctxSize() }) });
       const text = [block, ...attachments.filter((a) => a.kind === 'text').map((a) => `<datei name="${a.name}">\n${a.text}\n</datei>`), userText].join('\n\n');
       const images = attachments.filter((a) => a.kind === 'image');
       conv.messages.push({ role: 'user', content: images.length ? [...images.map((a) => ({ type: 'image_url', image_url: { url: `data:${a.mediaType};base64,${a.data}` } })), { type: 'text', text }] : text, turn: this.turnId });

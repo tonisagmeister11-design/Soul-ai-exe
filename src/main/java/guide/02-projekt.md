@@ -73,7 +73,7 @@ Den genauen Inhalt einer Spieldatei zeigt `minecraft_lookup`, zum Beispiel `{"qu
 Bauen: `java_build` mit build, server (echter Testserver), client (Spiel öffnen). Das fertige JAR liegt in `build/libs` und kommt in den Ordner `mods`, bei Fabric zusammen mit der Fabric API.
 
 ältere:
-- 1.20.6: Ordner in der Mehrzahl: `recipes`, `loot_tables`, `advancements`, `tags/items`, `tags/blocks`, `structures`, `functions`. Ab 1.21 in der Einzahl
 - 1.21.10: `Identifier` heißt `ResourceLocation`
+- 1.20.6: Ordner in der Mehrzahl: `recipes`, `loot_tables`, `advancements`, `tags/items`, `tags/blocks`, `structures`, `functions`. Ab 1.21 in der Einzahl
 - 1.20.1: Forge liest `META-INF/mods.toml` statt `neoforge.mods.toml`
 - 1.12.2: `mcmod.info`, Sprache als `en_us.lang`, Rezepte unter `assets/<id>/recipes`; vor 1.12 Rezepte nur im Code mit `GameRegistry`
