@@ -18,7 +18,7 @@ function registerIpc(svc, ui) {
   const brainInfo = async (force) => {
     const hw = await svc.engine.hardware(force), rec = catalog.recommend(hw), cfg = svc.store.get().brain;
     return { hw, recommended: rec, selected: cfg.base, dir: svc.engine.modelsDir, status: svc.brains.status(), download: svc.engine.download ? { id: svc.engine.download.id, ...svc.engine.download.progress } : null,
-      bases: catalog.BASES.map((b) => ({ id: b.id, name: b.name, engine: b.engine, license: b.license, note: b.note, stars: b.stars, needRam: b.needRam, nativeCtx: b.nativeCtx, bytes: catalog.totalBytes(b), installed: svc.engine.installed(b.id), fits: catalog.fits(b, hw), partial: partial(b) })), voice: svc.voice.status() };
+      bases: catalog.offered((id) => svc.engine.installed(id)).map((b) => ({ id: b.id, name: b.name, engine: b.engine, license: b.license, note: b.note, stars: b.stars, needRam: b.needRam, needVram: b.needVram || 0, score: b.score || 0, warn: b.warn || '', nativeCtx: b.nativeCtx, bytes: catalog.totalBytes(b), installed: svc.engine.installed(b.id), slow: catalog.slow(b, hw), fits: catalog.fits(b, hw), partial: partial(b) })), voice: svc.voice.status() };
   };
   const partial = (b) => { let n = 0; for (const f of b.files) { const p = svc.engine.fileFor(b, f); for (const x of [p, p + '.part']) try { n += fs.statSync(x).size; } catch {} } return n; };
   const notBusy = () => { if (svc.agent.busy) throw new Error('Bitte zuerst die laufende Aufgabe beenden.'); };

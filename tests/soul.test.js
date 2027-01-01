@@ -10,6 +10,8 @@ const P = require('../src/main/permissions');
 const catalog = require('../src/main/brain/catalog');
 const { downloadAll } = require('../src/main/brain/downloader');
 const { parseDevices, pickContext } = require('../src/main/brain/engine');
+const { thinkingBudget, thinkingParams, sampling } = require('../src/main/brain/thinking');
+const { Brains } = require('../src/main/agent/brains');
 const { parsePartial } = require('../src/main/brain/partial-json');
 const packs = require('../src/main/agent/toolpacks');
 const H = require('../src/main/agent/history');
@@ -37,15 +39,48 @@ test('no cloud AI service, no API key anywhere in the program', () => {
 
 // ------------------------------------------------------------------ brain
 test('every model file is pinned to a revision, size and checksum', () => {
-  for (const b of catalog.BASES) { assert.match(b.rev, /^[0-9a-f]{40}$/); for (const f of b.files) { assert.match(f.sha256, /^[0-9a-f]{64}$/); assert.ok(f.size > 1e8); assert.ok(catalog.fileUrl(b, f).startsWith('https://huggingface.co/')); } }
+  for (const b of catalog.BASES) { assert.match(b.rev, /^[0-9a-f]{40}$/); for (const f of b.files) { assert.match(f.sha256, /^[0-9a-f]{64}$/); assert.ok(f.size > 1e6); assert.ok(['model', 'part', 'table', 'vision'].includes(f.role)); assert.ok(catalog.fileUrl(b, f).startsWith('https://huggingface.co/')); } }
 });
 test('recommends a brain that fits the machine', () => {
   assert.equal(catalog.recommend({ ramGB: 4, vramGB: 0 }), 'soul-mini');
   assert.equal(catalog.recommend({ ramGB: 8, vramGB: 0 }), 'soul-basis');
-  assert.equal(catalog.recommend({ ramGB: 16, vramGB: 8 }), 'soul-plus');
-  assert.equal(catalog.recommend({ ramGB: 32, vramGB: 12 }), 'soul-max');
+  assert.equal(catalog.recommend({ ramGB: 15.8, vramGB: 6 }), 'soul-plus');
+  assert.equal(catalog.recommend({ ramGB: 16, vramGB: 8 }), 'soul-pro');
+  assert.equal(catalog.recommend({ ramGB: 32, vramGB: 0 }), 'soul-pro');
+  assert.equal(catalog.recommend({ ramGB: 32, vramGB: 12 }), 'soul-ultra-2');
+  assert.equal(catalog.recommend({ ramGB: 128, vramGB: 24 }), 'soul-max-2');
   for (const ramGB of [6, 8, 16, 24, 32, 64]) assert.ok(catalog.fits(catalog.get(catalog.recommend({ ramGB, vramGB: 0 })), { ramGB, vramGB: 0 }), ramGB + ' GB');
   assert.equal(catalog.resolve('nimm Soul Plus'), 'soul-plus'); assert.equal(catalog.resolve('das stärkste', { ramGB: 8 }), 'soul-basis'); assert.equal(catalog.resolve('irgendwas'), null);
+  assert.equal(catalog.resolve('das stärkste', { ramGB: 32, vramGB: 0 }), 'soul-pro'); assert.equal(catalog.resolve('das stärkste', { ramGB: 32, vramGB: 16 }), 'soul-ultra-2');
+  assert.equal(catalog.resolve('Soul Ultra'), 'soul-ultra-2'); assert.equal(catalog.resolve('nimm max'), 'soul-max-2'); assert.equal(catalog.resolve('soul-ultra'), 'soul-ultra');
+});
+test('earlier brains stay usable but are only offered to those who have them', () => {
+  assert.ok(catalog.get('soul-max') && catalog.get('soul-ultra')); assert.ok(!catalog.offered().some((b) => b.old));
+  assert.deepEqual(catalog.offered().map((b) => b.name), ['Soul Mini', 'Soul Basis', 'Soul Plus', 'Soul Pro', 'Soul Ultra', 'Soul Max', 'Heretic']);
+  assert.ok(catalog.offered((id) => id === 'soul-max').some((b) => b.id === 'soul-max'));
+});
+test('Heretic is a tier of its own that only the user can choose', () => {
+  const h = catalog.get('soul-heretic'); assert.ok(h.special && /18|Erwachsene/.test(h.warn)); assert.equal(catalog.resolve('nimm Heretic'), 'soul-heretic');
+  for (const ramGB of [4, 8, 16, 32, 64, 128]) for (const vramGB of [0, 6, 8, 12, 16, 24, 48]) { assert.notEqual(catalog.recommend({ ramGB, vramGB }), 'soul-heretic'); assert.notEqual(catalog.resolve('das beste', { ramGB, vramGB }), 'soul-heretic'); }
+  const brains = (ids) => new Brains({ engine: { installedIds: () => ids }, store: { get: () => ({ brain: { base: 'auto' } }) } }).mainBase();
+  assert.equal(brains(['soul-basis', 'soul-heretic']), 'soul-basis'); assert.equal(brains(['soul-heretic']), 'soul-heretic');
+});
+test('every brain gets only thinking levels its template knows, and the level stays the same while the budget varies', () => {
+  const known = { 'soul-pro': ['low', 'high', 'xhigh'], 'soul-ultra': ['low', 'high', 'xhigh'], 'soul-max': ['low', 'high', 'xhigh'], 'soul-ultra-2': ['low', 'medium', 'high', 'xhigh'], 'soul-max-2': ['low', 'high', 'max'], 'soul-heretic': ['low', 'medium', 'xhigh'] };
+  for (const b of catalog.BASES) for (const fast of [false, true]) for (const set of ['auto', 'off', 'short', 'normal', 'deep', 'max']) {
+    const ep = { base: b.id, fast }, budget = thinkingBudget(set, 20, fast), p = thinkingParams(ep, set, budget);
+    if (!known[b.id]) assert.equal(p.reasoning_effort, undefined); else if (set !== 'off' || b.alwaysThinks) assert.ok(known[b.id].includes(p.reasoning_effort), `${b.id} ${set} ${p.reasoning_effort}`);
+    assert.equal(p.chat_template_kwargs.enable_thinking, set !== 'off'); if (set === 'off') assert.ok(!p.reasoning_budget_tokens); else assert.equal(p.reasoning_budget_tokens, budget);
+  }
+  const u = { base: 'soul-ultra-2', fast: true }, level = (speed) => thinkingParams(u, 'auto', thinkingBudget('auto', speed, true)).reasoning_effort;
+  assert.equal(level(0), level(8)); assert.equal(level(8), level(60)); assert.notEqual(thinkingBudget('auto', 8, true), thinkingBudget('auto', 60, true));
+  assert.equal(thinkingParams(u, 'off', 0).reasoning_budget_tokens, 0); // this one cannot switch thinking off, so it gets no tokens for it
+  assert.equal(sampling(u, 0.6).top_k, 64); assert.equal(sampling(u, 0.3).temperature, 0.3); assert.equal(sampling({ base: 'soul-basis' }, 0.6).temperature, 0.6);
+});
+test('a long context never pushes a brain out of the graphics memory', () => {
+  const u = catalog.get('soul-ultra-2'), h = catalog.get('soul-heretic');
+  for (const [b, vramGB] of [[u, 12], [u, 16], [h, 16], [h, 24]]) { const ctx = pickContext(b, { ramGB: 64, vramGB }); assert.ok(ctx >= 32768); assert.ok(b.gpuGB + ctx * b.kvKB / 1e6 < vramGB, `${b.name} ${vramGB} GB: ${ctx}`); }
+  assert.ok(pickContext(u, { ramGB: 64, vramGB: 24 }) > pickContext(u, { ramGB: 64, vramGB: 12 }));
 });
 test('graphics cards: integrated ones do not count as extra memory', () => {
   const d = parseDevices('Available devices:\n  Vulkan0: NVIDIA GeForce RTX 4070 (12282 MiB, 11900 MiB free)\n  Vulkan1: Intel(R) UHD Graphics 770 (16000 MiB, 15000 MiB free)\n');

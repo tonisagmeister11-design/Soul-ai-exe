@@ -7,20 +7,26 @@ Persönlicher KI-Assistent für Windows. Soul läuft **vollständig auf deinem P
 ## Installation
 
 1. `Soul-1.1-Setup.exe` ausführen. Admin-Rechte sind nicht nötig. Der Installer ist nicht signiert, deshalb zeigt Windows beim ersten Mal eine Warnung: *Weitere Informationen → Trotzdem ausführen*.
-2. Soul starten. Es schaut sich deinen PC an und schlägt ein passendes Gehirn vor. Der Download passiert einmal (2 bis 38 GB, je nach Gehirn).
+2. Soul starten. Es schaut sich deinen PC an und schlägt ein passendes Gehirn vor. Der Download passiert einmal (2 bis 38 GB, je nach Gehirn; Soul Max 215 GB).
 3. Festlegen, wie viel Soul am PC darf.
 
 Eine ältere Version („SOUL AI“) wird ersetzt. Gespräche, Projekte und Erinnerungen bleiben.
 
 ## Welches Gehirn passt?
 
-| Gehirn | Modell | Download | Empfohlen ab |
-|---|---|---|---|
-| Soul Mini | Qwen3.5 2B | 2 GB | 5 GB RAM |
-| Soul Basis | Qwen3.5 4B | 3,6 GB | 8 GB RAM |
-| Soul Plus | Qwen3.5 9B | 6,9 GB | 8 GB Grafikspeicher oder 16 GB RAM |
-| Soul Ultra | Qwen4 35B-A3B (3 Bit) | 32 GB | 24 GB RAM |
-| Soul Max | Qwen4 35B-A3B (4 Bit) | 38 GB | 32 GB RAM |
+| Gehirn | Modell | Download | Empfohlen ab | Punkte* |
+|---|---|---|---|---|
+| Soul Mini | Qwen3.5 2B | 2 GB | 5 GB RAM, für sehr schwache Laptops | – |
+| Soul Basis | Qwen3.5 4B | 3,6 GB | 8 GB RAM | – |
+| Soul Plus | Qwen3.5 9B | 6,9 GB | 6 GB Grafikspeicher und 16 GB RAM | – |
+| Soul Pro | Qwen4 35B-A3B | 38 GB | 24 GB RAM, oder 16 GB RAM mit 8 GB Grafikspeicher | 24 |
+| Soul Ultra | Muse Glimmer 1.5 30B | 15 GB | 12 GB Grafikspeicher | 31 |
+| Soul Max | DeepSeek V4.1 Flash | 215 GB | 128 GB RAM und 12 GB Grafikspeicher | 39 |
+| Heretic | Qwen3.8 27B Heretic | 13 GB | 16 GB Grafikspeicher | – |
+
+\* Artificial Analysis Intelligence Index v5.1, Stand 1. Januar 2027, gemessen an den ungeschrumpften Originalen bei höchster Denkstufe. Soul nutzt verkleinerte Fassungen und denkt meist kürzer, im Alltag ist es also etwas weniger. Für die Gehirne ohne Zahl gibt es dort keinen aktuellen Messwert.
+
+**Soul Max** ist noch auf keinem passenden PC mit Soul getestet. **Heretic** ist ein Modell, dem fast alle Verweigerungen entfernt wurden. Es ist nur für Erwachsene, Soul fragt vor dem Download nach und wählt es nie von allein. Freigaben und Not-Aus gelten dort genauso. Wer schon ein Gehirn aus einer früheren Fassung geladen hat, kann es weiter benutzen.
 
 Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini reicht für Fragen; Programme bedienen und programmieren klappt erst ab Soul Basis brauchbar, größere Gehirne machen weniger Fehler. Ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. Grafikkarten von NVIDIA, AMD und Intel werden über Vulkan genutzt.
 

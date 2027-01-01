@@ -2,19 +2,13 @@
 // The agent loop shared by the main chat and every background agent:
 // model turn -> validated tool calls -> results -> next turn, with context budget, loop detection and self-check.
 const { chat, EngineError } = require('../brain/client');
+const { thinkingBudget, thinkingParams, sampling } = require('../brain/thinking');
 const H = require('./history');
 const { toolNames, packOf } = require('./toolpacks');
 const { review } = require('./review');
 const { unsupported, missingFiles } = require('./facts');
 
 class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name = 'AbortError'; } }
-
-const THINK = { off: 0, short: 400, normal: 1800, deep: 8000 };
-function thinkingBudget(setting, speed) {
-  if (setting && setting !== 'auto' && setting in THINK) return THINK[setting];
-  if (!speed) return THINK.short;
-  return speed < 12 ? THINK.short : speed < 30 ? THINK.normal : 4000;
-}
 
 /**
  * Notes from the program itself look like tool results to the model's chat template. As ordinary user messages they would
@@ -46,17 +40,16 @@ async function runLoop(o) {
     if (inbox.length) conv.messages.push({ role: 'user', content: inbox.join('\n\n') });
     const ep = await o.endpoint();
     const budget = Math.floor(ep.ctx * (o.share || 0.8));
-    const maxOut = Math.max(2048, Math.min(16384, Math.floor(budget * 0.45)));
+    const think = thinkingBudget(o.params.thinking, o.speed && o.speed(), ep.fast);
+    const maxOut = Math.max(2048, Math.min(think > 8000 ? 40000 : 16384, Math.floor(budget * 0.45)));
     await fitContext(o, ep, budget - maxOut);
 
     const msgId = 'a' + Date.now().toString(36) + step;
     sink.start({ msgId, step });
-    const think = thinkingBudget(o.params.thinking, o.speed && o.speed());
     const body = {
       messages: [{ role: 'system', content: conv.system }, ...asSent(conv.messages)],
       tools: toolDefs(registry, conv.packs, o.allow), parallel_tool_calls: true,
-      temperature: o.params.temperature ?? 0.6, top_p: 0.95, top_k: 20, min_p: 0.02, max_tokens: maxOut, cache_prompt: true,
-      chat_template_kwargs: { enable_thinking: think > 0 }, ...(think > 0 ? { reasoning_budget_tokens: think, reasoning_budget_message: '\nGenug überlegt, ich handle jetzt.\n' } : {}),
+      ...sampling(ep, o.params.temperature), max_tokens: maxOut, cache_prompt: true, ...thinkingParams(ep, o.params.thinking, Math.min(think, Math.floor(maxOut * 0.7))),
     };
     let r;
     try {
@@ -97,7 +90,7 @@ async function runLoop(o) {
       // Self-check: after something was written or built, a second, unbiased look at the result. Only a concrete problem sends Soul back to work.
       if (o.selfCheck && !stopping && made && checks < 2) {
         checks++; made = 0; sink.state('checking'); let problem = null;
-        try { problem = await review(ep, conv.messages, text, { signal, budget: thinkingBudget('auto', o.speed && o.speed()) }); } catch (e) { if (signal.aborted) throw new Cancelled(); }
+        try { problem = await review(ep, conv.messages, text, { signal, budget: thinkingBudget('auto', o.speed && o.speed(), ep.fast) }); } catch (e) { if (signal.aborted) throw new Cancelled(); }
         if (o.log) o.log({ tool: 'selbstkontrolle', ok: !problem, ms: 0, summary: problem || 'OK' });
         if (problem) {
           sink.notice('info', 'Selbstkontrolle: ' + problem.slice(0, 200));
@@ -178,11 +171,11 @@ async function summarize(o, ep, tailBudget) {
   const goal = lastUser ? (typeof lastUser.content === 'string' ? lastUser.content : lastUser.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n')).replace(/<kontext>[\s\S]*?<\/kontext>/, '').trim().slice(0, 3000) : '';
   let summary = '';
   try {
-    const r = await chat(ep, { messages: [{ role: 'system', content: 'Du schreibst Arbeitsnotizen. Fasse den Verlauf so zusammen, dass jemand die Arbeit nahtlos fortsetzen kann: Ziel, Entscheidungen, erstellte Dateien mit Pfaden, was funktioniert, was offen ist, wichtige Fakten. Höchstens 500 Wörter, nur die Notizen.' }, { role: 'user', content: H.render(old, Math.floor(ep.ctx * 1.4)) }], temperature: 0.2, max_tokens: 1600, chat_template_kwargs: { enable_thinking: false } }, { signal });
+    const r = await chat(ep, { messages: [{ role: 'system', content: 'Du schreibst Arbeitsnotizen. Fasse den Verlauf so zusammen, dass jemand die Arbeit nahtlos fortsetzen kann: Ziel, Entscheidungen, erstellte Dateien mit Pfaden, was funktioniert, was offen ist, wichtige Fakten. Höchstens 500 Wörter, nur die Notizen.' }, { role: 'user', content: H.render(old, Math.floor(ep.ctx * 1.4)) }], temperature: 0.2, max_tokens: 1600, ...thinkingParams(ep, 'off', 0) }, { signal });
     summary = r.text.trim();
   } catch (e) { if (signal.aborted) throw new Cancelled(); summary = H.render(old, 4000); }
   conv.messages = [{ role: 'user', content: `<bisheriger_verlauf>\n${summary}\n</bisheriger_verlauf>\n\nAktueller Auftrag des Nutzers:\n${goal}` }, ...tail];
   conv.compactions = (conv.compactions || 0) + 1; conv.lastContextTokens = 0;
 }
 
-module.exports = { runLoop, asSent, Cancelled, thinkingBudget, toolDefs, clip, textOf };
+module.exports = { runLoop, asSent, Cancelled, thinkingBudget, thinkingParams, sampling, toolDefs, clip, textOf };

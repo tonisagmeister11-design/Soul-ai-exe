@@ -42,7 +42,7 @@ const LFS = `uniform float uTime,uShow,uEnergy; uniform vec3 uC2,uC3; varying fl
 const glow = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }), q = g.createRadialGradient(128, 128, 0, 128, 128, 128); q.addColorStop(0, 'rgba(255,255,255,.7)'); q.addColorStop(0.2, 'rgba(255,255,255,.26)'); q.addColorStop(0.55, 'rgba(255,255,255,.06)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c); };
 const damp = (a, b, l, dt) => a + (b - a) * (1 - Math.exp(-l * dt));
 
-const DENSE = { code: 0.26, cursor: 0.3, gear: 0.36, eye: 0.65, team: 0.65, word: 0.8 };
+const DENSE = { code: 0.26, cursor: 0.3, gear: 0.36, eye: 0.65, team: 0.65 };
 export class Being {
   constructor(el, { reduced = false, quality = 'auto', onSatellites = null } = {}) {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'default' }), gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -105,13 +105,13 @@ export class Being {
   }
   loop(now) {
     requestAnimationFrame(this.loop); if (document.hidden || this.paused || this.lost) { this.last = now; return; }
-    const quiet = this.morphT >= 1 && this.mood !== 'speaking' && !this.intro && this.level < 0.02; const raw = (now - this.last) / 1000; if (this.soft ? raw < (quiet ? 0.12 : 0.045) : quiet && raw < (this.mood === 'standby' || this.mood === 'sleeping' ? 0.031 : 0.022)) return; // leave the machine to the brain
+    const quiet = this.morphT >= 1 && this.mood !== 'speaking' && this.level < 0.02; const raw = (now - this.last) / 1000; if (this.soft ? raw < (quiet ? 0.12 : 0.045) : quiet && raw < (this.mood === 'standby' || this.mood === 'sleeping' ? 0.031 : 0.022)) return; // leave the machine to the brain
     const dt = Math.min(raw, this.soft ? 0.15 : 0.05); this.last = now; this.t += dt; if (!quiet) this.tune(raw); this.soften(dt);
     const u = this.u, m = MOOD[this.mood], q = this.reduced ? 0.3 : 1; u.uTime.value = this.t;
     m.c.forEach((c, i) => u['uC' + (i + 1)].value.lerp(tmp.set(c), 1 - Math.exp(-3.2 * dt))); u.uEnergy.value = damp(u.uEnergy.value, m.e, 2.5, dt); u.uLevel.value = damp(u.uLevel.value, this.level, 16, dt); u.uSpeak.value = damp(u.uSpeak.value, this.speak, 18, dt);
     if (this.morphT < 1) { this.morphT = Math.min(1, this.morphT + dt / this.morphD); u.uMorph.value = this.morphT; }
     this.showLinks = damp(this.showLinks, this.cur === 'brain' && this.morphT > 0.62 ? 1 : 0, this.cur === 'brain' ? 1.6 : 9, dt); u.uShow.value = this.showLinks; this.net.visible = this.showLinks > 0.01;
-    const flat = ['word', 'code', 'cursor', 'eye', 'ring', 'gear'].includes(this.cur); this.spin += dt * (0.09 + m.e * 0.16) * q; const want = flat ? Math.sin(this.t * 0.5) * 0.32 : this.spin; let d = (want - this.body.rotation.y) % 6.2832; if (d > 3.1416) d -= 6.2832; if (d < -3.1416) d += 6.2832; this.body.rotation.y += d * (1 - Math.exp(-(flat ? 4 : 5) * dt));
+    const flat = ['code', 'cursor', 'eye', 'ring', 'gear'].includes(this.cur); this.spin += dt * (0.09 + m.e * 0.16) * q; const want = flat ? Math.sin(this.t * 0.5) * 0.32 : this.spin; let d = (want - this.body.rotation.y) % 6.2832; if (d > 3.1416) d -= 6.2832; if (d < -3.1416) d += 6.2832; this.body.rotation.y += d * (1 - Math.exp(-(flat ? 4 : 5) * dt));
     this.look[0] = damp(this.look[0], this.mouse[0], 2.4, dt); this.look[1] = damp(this.look[1], this.mouse[1], 2.4, dt); this.body.rotation.x = damp(this.body.rotation.x, (this.cur === 'galaxy' ? 0.5 : flat ? 0 : 0.12) + this.look[1] * 0.14 * q, 4, dt); this.root.rotation.y = this.look[0] * 0.16 * q;
     this.zoom = damp(this.zoom, this.zoomTo, 1.8, dt); this.cam.position.z = this.zoom; u.uFocus.value = this.zoom - 0.75;
     for (const k of ['x', 'y', 's']) this.pos[k] = damp(this.pos[k], this.goal[k], 3.4, dt); const hh = Math.tan(this.cam.fov * Math.PI / 360) * this.zoom, hw = hh * this.cam.aspect; this.root.position.set(this.pos.x * hw, this.pos.y * hh + Math.sin(this.t * 0.6) * 0.035 * q, 0); this.root.scale.setScalar(this.pos.s);
@@ -128,18 +128,6 @@ export class Being {
       if (this.onSatellites) { const v = p.clone().applyMatrix4(this.root.matrixWorld).project(this.cam); out.push({ id, x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, front: p.z > -0.2, k: s.k }); }
     }
     if (this.onSatellites && (out.length || this.hadSats)) { this.hadSats = out.length; this.onSatellites(out); }
-  }
-  /** Opening sequence. Resolves when the brain stands; skip() jumps to the end. */
-  playIntro({ onWord, onImplode, onBrain } = {}) {
-    let skipped = false, wake = null; const nap = (ms) => (skipped ? Promise.resolve() : new Promise((r) => { const t = setTimeout(r, ms); wake = () => { clearTimeout(t); r(); }; }));
-    const run = async () => {
-      this.intro = true; this.u.uBlur.value = 0.9; this.zoom = 5.2; this.zoomTo = 6.4; this.coreTo = 1; this.coreSize = 0.7; await nap(900);
-      if (!skipped) { this.burst(); this.coreSize = 2.4; this.morph('galaxy', 1.9); this.setMood('working'); this.zoomTo = 7.2; await nap(1750); this.coreTo = 0.25; }
-      if (!skipped) { if (onWord) onWord(); this.morph('word', 1.7); this.zoomTo = 5.7; this.setMood('thinking'); this.u.uBlur.value = 0.35; await nap(2500); }
-      if (!skipped) { this.morph('spark', 0.75); this.coreTo = 1; this.coreSize = 1.1; await nap(760); if (onImplode) onImplode(); this.burst(); this.coreSize = 4; }
-      this.coreTo = 0; this.u.uBlur.value = 0.55; this.zoomTo = 7.4; this.morph('brain', skipped ? 0.9 : 1.9); this.u.uHalo.value = 1; if (onBrain) onBrain(); await nap(1300); this.setMood('standby'); this.intro = false;
-    };
-    return { done: run(), skip: () => { skipped = true; if (wake) wake(); } };
   }
 }
 const tmp = new THREE.Color();

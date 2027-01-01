@@ -47,7 +47,7 @@ function tools() {
       schema: z.object({
         name: z.string(), instructions: z.string().describe('Ausführlich: Fachgebiet, Arbeitsweise, Stil, Regeln, Qualitätsmaßstab'),
         base: z.enum(['auto', ...catalog.BASES.map((b) => b.id)]).optional().describe('Basis-Gehirn, normal auto'), temperature: z.number().min(0).max(1.5).optional().describe('0.2 genau bis 1.0 kreativ'),
-        thinking: z.enum(['auto', 'off', 'short', 'normal', 'deep']).optional(), tool_packs: packs.optional(), skills: z.array(z.string()).optional().describe('Skill-IDs aus skill_search'), knowledge_folders: z.array(z.string()).optional().describe('Ordner oder Dateien, die es kennen soll'),
+        thinking: z.enum(['auto', 'off', 'short', 'normal', 'deep', 'max']).optional(), tool_packs: packs.optional(), skills: z.array(z.string()).optional().describe('Skill-IDs aus skill_search'), knowledge_folders: z.array(z.string()).optional().describe('Ordner oder Dateien, die es kennen soll'),
       }),
       async run(inp, ctx) {
         const skills = (inp.skills || []).filter((s) => ctx.skills.get(s)); const folders = [];

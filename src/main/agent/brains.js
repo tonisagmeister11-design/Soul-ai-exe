@@ -9,7 +9,7 @@ class Brains {
   mainBase() {
     const want = this.store.get().brain.base; if (process.env.SOUL_ENGINE_URL) return want && want !== 'auto' ? want : 'soul-basis';
     if (want && want !== 'auto' && this.engine.installed(want)) return want;
-    const have = this.engine.installedIds(); return have[have.length - 1] || null;
+    const have = this.engine.installedIds(), usual = have.filter((id) => !(catalog.get(id) || {}).special); return usual[usual.length - 1] || have[have.length - 1] || null; // Heretic only when it was chosen
   }
   baseFor(profile) { const b = profile && profile.base; return b && b !== 'auto' && this.engine.installed(b) ? b : this.mainBase(); }
   async endpoint(profile, { background = false } = {}) {

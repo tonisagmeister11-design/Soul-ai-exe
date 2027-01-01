@@ -1,4 +1,5 @@
 // The conversation: messages, the live work log and the results.
+import * as Logo from './logo.js';
 import { $, h, esc, num, took, icon, links, oops, base } from './ui.js';
 import { markdown, highlight } from './markdown.js';
 import { iconOf, sentence, remark, details, langOf } from './steps.js';
@@ -16,7 +17,7 @@ export class Chat {
   // ---- one answer
   begin(name) { const el = h(`<div class="soul">${name && name !== 'Soul' ? `<div class="by">${esc(name)}</div>` : ''}</div>`); this.add(el); this.turn = { el, work: null, steps: new Map(), n: 0, t0: Date.now(), text: null, think: null, last: null }; return this.turn; }
   t(name) { return this.turn || this.begin(name); }
-  dots(on, label) { const t = this.turn; if (!t) return; if (t.dots) { t.dots.remove(); t.dots = null; } if (on) { t.dots = h('<div class="dots"><i></i><i></i><i></i></div>'); if (label) t.dots.title = label; t.el.append(t.dots); this.down(); } }
+  dots(on, label) { const t = this.turn; if (!t) return; if (t.dots) { t.dots.remove(); t.dots = null; } if (on) { t.dots = h(`<div class="dots">${Logo.svg({ glow: false })}</div>`); Logo.animate(t.dots, document.body.classList.contains('reduced') ? 'rest' : 'think'); if (label) t.dots.title = label; t.el.append(t.dots); this.down(); } }
   work() {
     const t = this.t(); if (t.work) return t.work; this.endText(); const d = h('<details class="work live" open><summary><span>Arbeitet</span></summary><div></div></details>'); t.el.append(d); t.work = { el: d, list: d.lastChild, n: 0, t0: Date.now(), bad: 0 }; return t.work;
   }

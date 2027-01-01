@@ -2,6 +2,7 @@
 // Main chat agent: owns the visible conversation, turns loop events into UI events and tracks file changes for "undo".
 const { runLoop, Cancelled, toolDefs, asSent } = require('./loop');
 const { chat } = require('../brain/client');
+const { thinkingBudget, thinkingParams } = require('../brain/thinking');
 const { systemPrompt, contextBlock, justAsking } = require('./prompt');
 const { guessPacks, BASE } = require('./toolpacks');
 const H = require('./history');
@@ -16,8 +17,9 @@ class Agent {
     if (this.warming) this.warming.ctl.abort();
     const c = this.ctx.conv, past = (c && c.messages && c.messages.length && c.format === 2 && c.messages) || [], packs = new Set([...BASE, ...((c && c.packs) || []), ...((profile && profile.packs) || [])]);
     const system = (c && c.system && c.profileId === (profile ? profile.id : null) && c.system) || systemPrompt(this.ctx.store.get(), profile);
+    const chosen = this.ctx.store.get().brain.thinking, setting = profile && profile.thinking !== 'auto' ? profile.thinking : chosen; // the same level as the next turn, otherwise reading ahead would be in vain
     const own = this.warming = { ctl: new AbortController(), conv: c, packs, system, sink: null }, t0 = Date.now(); let over; own.done = new Promise((r) => { over = r; });
-    try { const r = await chat(ep, { messages: [{ role: 'system', content: system }, ...asSent(past), { role: 'user', content: 'Hallo' }], tools: toolDefs(this.ctx.registry, packs), max_tokens: 1, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }, { signal: own.ctl.signal, on: { progress: (p) => { if (own.sink) own.sink.progress(p); } } }); this.ctx.emit('brain-state', { state: 'warm', ms: Date.now() - t0, tokens: r.usage && r.usage.prompt_tokens }); return r; } finally { if (this.warming === own) this.warming = null; over(); }
+    try { const r = await chat(ep, { messages: [{ role: 'system', content: system }, ...asSent(past), { role: 'user', content: 'Hallo' }], tools: toolDefs(this.ctx.registry, packs), max_tokens: 1, cache_prompt: true, ...thinkingParams(ep, setting, thinkingBudget(setting, this.speed, ep.fast)) }, { signal: own.ctl.signal, on: { progress: (p) => { if (own.sink) own.sink.progress(p); } } }); this.ctx.emit('brain-state', { state: 'warm', ms: Date.now() - t0, tokens: r.usage && r.usage.prompt_tokens }); return r; } finally { if (this.warming === own) this.warming = null; over(); }
   }
   /**
    * A message arrives while Soul is still reading ahead. If it is reading exactly what this turn needs, let it finish: the

@@ -1,6 +1,7 @@
 // Soul's window: connects the being, the conversation, the side sheets and the voice with the main process.
 import { $, h, esc, num, bytes, base, icon, ask, toast, oops } from './ui.js';
 import { Being } from './being.js';
+import * as Logo from './logo.js';
 import { Chat } from './chat.js';
 import { Sheet, SHEETS, brainCard, accessPicker, voiceBox, progressText } from './sheets.js';
 import { Voice } from './voice.js';
@@ -16,17 +17,20 @@ class App {
   async boot() {
     this.init = await S.init(); this.settings = this.init.settings; this.brain = this.init.brain; this.voiceInfo = this.init.voice; this.conv = this.init.conversation; this.agents = new Map(this.init.agents.map((a) => [a.id, a])); this.atts = []; this.plan = false; this.busy = false; this.forms = []; this.dl = null;
     this.reduced(); setSfx(this.settings.ui.introSound); await Promise.all([document.fonts.load('800 40px Unbounded'), document.fonts.load('400 15px "Instrument Sans"')]);
-    try { this.being = new Being($('#stage'), { reduced: this.settings.ui.reducedMotion, quality: this.settings.ui.quality, onSatellites: (l) => this.labels(l) }); } catch (e) { console.warn('3D nicht verfügbar', e); this.being = new Proxy({}, { get: (_t, k) => (k === 'playIntro' ? () => ({ done: Promise.resolve(), skip() {} }) : () => {}), set: () => true }); body.classList.add('no3d'); }
-    this.chat = new Chat($('#log'), this); this.sheets = new Sheet(this); this.makeVoice(); this.wire(); S.on((ch, p) => { try { this.event(ch, p); } catch (e) { console.error(ch, e); } });
+    try { this.being = new Being($('#stage'), { reduced: this.settings.ui.reducedMotion, quality: this.settings.ui.quality, onSatellites: (l) => this.labels(l) }); } catch (e) { console.warn('3D nicht verfügbar', e); this.being = new Proxy({}, { get: () => () => {}, set: () => true }); body.classList.add('no3d'); }
+    Logo.ensureSprite(); $('#markLogo').innerHTML = Logo.mark(); this.chat = new Chat($('#log'), this); this.sheets = new Sheet(this); this.makeVoice(); this.wire(); S.on((ch, p) => { try { this.event(ch, p); } catch (e) { console.error(ch, e); } });
     this.show(this.conv); this.refreshBrain(); this.sats(); if (this.init.halted) this.halted(true); await this.intro(); if (!this.settings.ui.setupDone || !this.brain.base) this.setup();
   }
   reduced() { body.classList.toggle('reduced', !!this.settings.ui.reducedMotion); if (this.being) this.being.reduced = this.settings.ui.reducedMotion; }
 
+  /** The logo weaves itself out of golden threads and keeps flowing until everything is checked; then the window opens. */
   async intro() {
-    const list = $('#boot'), el = $('#intro'); this.bootLine = (r) => { const li = h(`<li class="${r.ok ? '' : 'bad'}"><b>${esc(r.label)}</b><span>${esc(r.detail)}</span><i>${r.ms > 0 ? num(r.ms) + ' ms' : ''}</i></li>`); list.append(li); };
-    const boot = S.boot().catch(oops); const end = () => { el.classList.add('gone'); body.classList.remove('booting'); setTimeout(() => el.remove(), 800); this.layout(); };
-    if (!this.settings.ui.introEnabled || this.settings.ui.reducedMotion) { this.being.morph('brain', 1.2); await boot; return end(); }
-    sfx.boot(); const run = this.being.playIntro({ onWord: () => sfx.title(), onImplode: () => { list.style.transition = 'opacity .3s'; list.style.opacity = 0; }, onBrain: () => { sfx.success(); end(); } }); const skip = (e) => { if (e.type === 'click' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); run.skip(); } }; $('#skip').onclick = skip; addEventListener('keydown', skip); await run.done; removeEventListener('keydown', skip); await boot;
+    const list = $('#boot'), el = $('#intro'), nap = (ms) => new Promise((r) => setTimeout(r, ms)); this.bootLine = (r) => { const li = h(`<li class="${r.ok ? '' : 'bad'}"><b>${esc(r.label)}</b><span>${esc(r.detail)}</span><i>${r.ms > 0 ? num(r.ms) + ' ms' : ''}</i></li>`); list.append(li); };
+    const still = !this.settings.ui.introEnabled || this.settings.ui.reducedMotion; $('#bootLogo').innerHTML = Logo.svg({ threads: !still }); const logo = Logo.animate($('#bootLogo'), still ? 'rest' : 'flow'); el.classList.add('on');
+    let skip; const skipped = new Promise((r) => { skip = (e) => { if (e.type === 'click' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); r(); } }; }); $('#skip').onclick = skip; addEventListener('keydown', skip);
+    if (!still) { logo.intro(); sfx.boot(); setTimeout(() => sfx.title(), 1300); } const boot = S.boot().catch(oops);
+    await Promise.race([Promise.all([boot, still || Promise.race([logo.ready.then(() => nap(1500)), nap(8000)])]), skipped]); removeEventListener('keydown', skip); if (!still) { logo.set('rest'); sfx.success(); }
+    this.being.morph('brain', 1.6); this.being.setMood('standby'); el.classList.add('gone'); body.classList.remove('booting'); setTimeout(() => { logo.stop(); el.remove(); }, 900); this.layout(); await boot;
   }
 
   // ---- layout and state

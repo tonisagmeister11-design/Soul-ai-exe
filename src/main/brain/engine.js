@@ -56,7 +56,9 @@ function pickContext(base, hw, wanted) {
   if (wanted && wanted > 0) return Math.min(wanted, base.nativeCtx);
   const spare = (hw.ramGB || 8) + (hw.vramGB || 0) - base.needRam;
   const steps = [[60, 262144], [28, 131072], [14, 98304], [7, 65536], [2, 49152]];
-  for (const [gb, ctx] of steps) if (spare >= gb) return Math.min(ctx, base.nativeCtx);
+  // Brains that live in the graphics memory must not be pushed out of it by a long context: that would make them many times slower.
+  const room = base.gpuGB && (hw.vramGB || 0) >= base.needVram ? (hw.vramGB - base.gpuGB - 0.9) * 1e6 / base.kvKB : Infinity;
+  for (const [gb, ctx] of steps) if (spare >= gb && ctx <= room) return Math.min(ctx, base.nativeCtx);
   return 32768;
 }
 
@@ -138,12 +140,14 @@ class Engine {
     const b = catalog.get(id), hw = await this.hardware(), s = this.settings();
     const port = await freePort(), key = crypto.randomBytes(18).toString('hex');
     const ctx = Math.max(16384, Math.round(pickContext(b, hw, s.contextTokens) / 2 ** attempt)), slots = Math.max(1, Math.min(8, s.parallelAgents || 4));
-    const model = this.fileFor(b, b.files.find((f) => f.role === 'model')), vision = b.files.find((f) => f.role === 'vision');
+    const model = this.fileFor(b, b.files.find((f) => f.role === 'model')), vision = b.files.find((f) => f.role === 'vision'), tables = b.files.filter((f) => f.role === 'table');
     const args = ['-m', model, '--host', '127.0.0.1', '--port', String(port), '--api-key', key, '--jinja', '--no-webui',
       '-c', String(ctx), '-np', String(slots), '-kvu', '--cache-ram', String(Math.min(4096, Math.round(hw.ramGB * 90))),
       '--image-max-tokens', '1600', '--spec-type', 'ngram-mod'];
+    if (tables.length) args.push('--ple', tables.map((f) => this.fileFor(b, f)).join(','));
     if (vision) args.push('--mmproj', this.fileFor(b, vision));
     if (s.useGpu === false || attempt >= 2) args.push('-ngl', '0', '--no-mmproj-offload');
+    else if (b.visionVram && hw.vramGB < b.visionVram) args.push('--no-mmproj-offload', '--fit-target', '512'); // the graphics memory is just enough for the thinking part
     if (s.useGpu === false || attempt >= 2 || !hw.vramGB) args.push('-b', '512'); // the processor reads in small bites, so stopping takes seconds instead of a minute and a half
     const th = threadPlan(hw, s.threads); args.push('-t', String(th.gen), '-tb', String(th.batch));
     fs.mkdirSync(this.logDir, { recursive: true });
@@ -167,7 +171,7 @@ class Engine {
       throw new Error(`${b.name} konnte nicht starten (${exited}). Wahrscheinlich reicht der Speicher nicht, ein kleineres Gehirn hilft. Letzte Meldung: ${tail.trim().split('\n').slice(-2).join(' ').slice(0, 300)}`);
     }
     entry.up = true;
-    const ep = { url, key, ctx, slots, base: id, vision: !!vision };
+    const ep = { url, key, ctx, slots, base: id, vision: !!vision, fast: s.useGpu !== false && attempt < 2 && hw.vramGB >= (b.needVram || 7) };
     try { const p = await (await fetch(url + '/props', { headers: { Authorization: 'Bearer ' + key } })).json(); const n = p.default_generation_settings && p.default_generation_settings.n_ctx; if (n) ep.ctx = n; } catch {}
     entry.ep = ep; this.note();
     this.emit('brain-state', { id, state: 'ready', name: b.name, engine: b.engine, ctx: ep.ctx, ms: Date.now() - t0 });
