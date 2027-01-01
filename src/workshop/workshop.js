@@ -141,9 +141,13 @@ window.runModel = async (code, formats) => {
   if (bad) warnings.push(`${bad} ungültige Koordinaten (NaN) wurden auf 0 gesetzt, prüfe die Berechnung`);
   scene.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
   if (!Number.isFinite(size.length()) || size.length() === 0) return { error: 'Das Modell hat keine Ausdehnung.' };
-  if (Math.abs(box.min.y) > size.y * 0.05 + 0.001) warnings.push(box.min.y > 0 ? `das Modell schwebt ${+box.min.y.toFixed(2)} über dem Boden` : `das Modell ragt ${+(-box.min.y).toFixed(2)} unter den Boden, hebe alles um diesen Wert an`);
   if (meshes === 1 && tris < 100) warnings.push('sehr einfach, mehr Details würden es deutlich besser machen');
-  const fit = assembly(scene, size); const { sheet: preview, poster } = await render4(scene, box);
+  const fit = assembly(scene, size), off = box.min.y; // measured where the code puts things, so that corrections fit the code
+  if (Math.abs(off) > size.y * 0.002) { // standing on the ground is no work for the model
+    scene.position.y -= off; scene.updateMatrixWorld(true); box.translate(new THREE.Vector3(0, -off, 0));
+    if (Math.abs(off) > size.y * 0.02) warnings.push(`das fertige Modell wurde automatisch um ${+Math.abs(off).toFixed(2)} ${off < 0 ? 'angehoben' : 'abgesenkt'} und steht auf dem Boden, daran musst du nichts ändern (die Werte oben sind die aus deinem Code)`);
+  }
+  const { sheet: preview, poster } = await render4(scene, box);
   // instanced meshes become normal ones so every format contains them
   const exp = scene.clone(true); const inst = []; exp.traverse((o) => { if (o.isInstancedMesh) inst.push(o); });
   for (const o of inst) { const g = new THREE.Group(); g.name = o.name || 'Kopien'; const m = new THREE.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); const c = new THREE.Mesh(o.geometry, o.material); m.decompose(c.position, c.quaternion, c.scale); g.add(c); } g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.scale.copy(o.scale); o.parent.add(g); o.removeFromParent(); }
