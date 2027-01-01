@@ -76,15 +76,22 @@ function assembly(scene, whole) {
   };
   for (const p of parts) { if (performance.now() > end) break; const q = parts.find((x) => x !== p && !clear(x.o.material) && x.b.intersectsBox(p.b) && x.s.length() > p.s.length() && inside(p, x) > 0.7); if (q) buried.push(`${p.label} bei ${f(p.c)} in ${q.label}`); }
   const spots = new Map(); for (const p of parts) { const k = p.label + f(p.c); spots.set(k, [...(spots.get(k) || []), p]); } for (const l of spots.values()) if (l.length > 1) stacked.push(`${l[0].label} ${l.length}-mal bei ${f(l[0].c)}`);
-  const same = new Map(); for (const p of parts) { const k = p.label.split(' #')[0] + f(p.s); if (!same.has(k)) same.set(k, []); same.get(k).push(p); }
-  const list = [...same.values()].slice(0, 16).map((l) => `${l[0].label}${l.length > 1 ? ' ×' + l.length : ''}: ${l.every((p) => n(p.b.min.y) === n(l[0].b.min.y)) ? `von y=${n(l[0].b.min.y)} bis y=${n(l[0].b.max.y)}, Mitte x/z ${l.slice(0, 4).map((p) => n(p.c.x) + '/' + n(p.c.z)).join(' und ')}` : `Mitte x/y/z ${l.slice(0, 4).map((p) => f(p.c)).join(' und ')}`}, Größe ${f(l[0].s)}`).join('\n');
+  // Which way a cylinder lies or a cone points, unless the shape itself was turned: a box around it does not tell.
+  const pose = ({ o }) => {
+    const g = o.geometry, kind = /^(Cylinder|Cone|Capsule)Geometry$/.exec(g.type), h = g.parameters && (g.parameters.height ?? g.parameters.length); if (!kind || !h || o.isInstancedMesh) return ''; if (!g.boundingBox) g.computeBoundingBox();
+    const t = g.boundingBox.max.y - g.boundingBox.min.y; if (Math.abs(t - h - (kind[1] === 'Capsule' ? 2 * (g.parameters.radius ?? 0) : 0)) > t * 0.02) return '';
+    const v = new THREE.Vector3(0, 1, 0).applyMatrix3(new THREE.Matrix3().setFromMatrix4(o.matrixWorld)).normalize(), a = ['x', 'y', 'z'].find((k) => Math.abs(v[k]) > 0.9), way = a && { x: ['rechts', 'links'], y: ['oben', 'unten'], z: ['vorne', 'hinten'] }[a][v[a] > 0 ? 0 : 1];
+    return kind[1] === 'Cone' ? `, Spitze zeigt ${way ? 'nach ' + way : 'schräg'}` : a === 'y' ? '' : a ? `, LIEGT waagerecht (${a === 'x' ? 'links-rechts' : 'vorne-hinten'})` : ', steht schräg';
+  };
+  const same = new Map(); for (const p of parts) { const k = p.label.split(' #')[0] + pose(p) + f(p.s); if (!same.has(k)) same.set(k, []); same.get(k).push(p); }
+  const list = [...same.values()].slice(0, 16).map((l) => `${l[0].label}${l.length > 1 ? ' ×' + l.length : ''}: ${l.every((p) => n(p.b.min.y) === n(l[0].b.min.y)) ? `von y=${n(l[0].b.min.y)} bis y=${n(l[0].b.max.y)}, Mitte x/z ${l.slice(0, 4).map((p) => n(p.c.x) + '/' + n(p.c.z)).join(' und ')}` : `Mitte x/y/z ${l.slice(0, 4).map((p) => f(p.c)).join(' und ')}`}, Größe ${f(l[0].s)}${pose(l[0])}`).join('\n');
   return { list: list + (same.size > 16 ? `\n… und ${same.size - 16} weitere` : ''), loose, buried, stacked, main: `von y=${n(main.min.y)} bis y=${n(main.max.y)}` };
 }
 /** "const window = …" for a window of a house or rocket hides the browser's own object: say so, instead of letting the model guess. */
 function nameHint(msg) { const m = /Cannot access '(\w+)' before initialization/.exec(msg || ''); return !m ? '' : m[1] in window ? `. Du hast ein eigenes Teil "${m[1]}" genannt, so heißt aber schon etwas Eingebautes. Benenne nur dein Teil um, zum Beispiel "${m[1]}Teil", und lass den übrigen Code gleich` : `. "${m[1]}" wird benutzt, bevor es angelegt ist. Verschiebe die Anlage nach oben`; }
 /** Parts that were built but never put into the scene, by the name they have in the code. A template that is cloned or returned does not count. */
 function forgotten(src) {
-  const out = []; for (const m of src.replace(/\/\/.*$/gm, '').matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*new\s+THREE\.(?:Group|Object3D|Mesh|InstancedMesh)\b/g)) {
+  const out = []; for (const m of src.replace(/\/\/.*$/gm, '').matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*new\s+(?:THREE\.)?(?:Group|Object3D|Mesh|InstancedMesh)\b/g)) {
     const uses = (src.match(new RegExp(`\\b${m[1]}\\b(?!\\s*\\.\\s*(?:add|position|rotation|scale|castShadow|receiveShadow|name|material|visible|lookAt|translate\\w|rotate\\w)\\b)`, 'g')) || []).length; // everything but changing the part itself
     if (uses < 2 && !out.includes(m[1])) out.push(m[1]);
   }
