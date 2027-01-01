@@ -47,6 +47,9 @@ function needsLookup(text, now = new Date()) {
   return /(^|[\s(])(aktuell\w*|derzeit\w*|momentan\w*|zurzeit|heute|gestern|morgen|dieses jahr|letzte[sn]? (jahr|woche|monat)|neue?ste[rnsm]?|kürzlich|nachrichten|news|wetter|aktienkurs|kurs|preis|kostet|kosten|kanzler\w*|bundeskanzler\w*|präsident\w*|weltmeister\w*|deutscher meister|tabellenführer)(?=[\s?!.,)]|$)/i.test(t);
 }
 
+/** Small brains know today's date and still call last year the future. */
+function pastYear(text, now = new Date()) { const y = (String(text).match(/(?<!\d)20\d\d(?!\d)/g) || []).map(Number).filter((n) => n < now.getFullYear()); return y.length ? ` Das Jahr ${Math.max(...y)} ist schon vorbei, was damals stattfinden sollte, ist also entschieden.` : ''; }
+
 /** Per-turn context, appended to the user message instead of changing the system prompt. */
 function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], agents = '' } = {}) {
   const s = ctx.store.get(), prj = ctx.projects.active(), mems = ctx.memory.relevantFor(userText, 5);
@@ -59,7 +62,7 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   if (knowledge.length) lines.push('Aus dem Wissensspeicher:', ...knowledge.map((k) => `- (${k.source}) ${k.text.replace(/\s+/g, ' ').slice(0, 320)}`));
   if (skills.length) lines.push('Passende Skills (mit skill_read öffnen): ' + skills.map((k) => `${k.id}: ${k.description.slice(0, 90)}`).join(' | '));
   if (/(^|\s)(öffne|starte|mach)\b.{0,60}\b(und|dann)\b.{0,30}\b(schreib|tipp|mal|zeichn|klick|such|spiel|stell|rechne)/i.test(userText) && !/programmier|skript|python|code|agent|youtube|webseite|website/i.test(userText)) lines.push('Der Nutzer meint ein Programm auf seinem PC: mit open starten, dann darin mit keyboard, mouse oder draw arbeiten und das Ergebnis ansehen. Dafür keine Dateien oder Programme schreiben.');
-  if (needsLookup(userText)) lines.push('Diese Frage betrifft etwas Aktuelles, dein eigenes Wissen dazu ist veraltet: zuerst web_search benutzen, dann antworten.');
+  if (needsLookup(userText)) lines.push('Diese Frage betrifft etwas Aktuelles, dein eigenes Wissen dazu ist veraltet: zuerst web_search benutzen, dann antworten.' + pastYear(userText));
   const term = askedTerm(userText); if (term) lines.push(`Kennst du „${term}“ sicher, antworte sofort. Sonst suche nur nach diesem Wort, ohne eigene Vermutungen in die Suche zu schreiben.`);
   if (agents) lines.push('Laufende Agenten: ' + agents);
   const instr = projectInstructions(prj); if (instr) lines.push('Projektanweisungen (SOUL.md):', instr);
@@ -67,4 +70,4 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   return `<kontext>\n${lines.join('\n')}\n</kontext>`;
 }
 
-module.exports = { systemPrompt, contextBlock, needsLookup };
+module.exports = { systemPrompt, contextBlock, needsLookup, pastYear };

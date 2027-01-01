@@ -21,6 +21,10 @@ function missingTerm(query, results, asked) {
   const words = asked ? [asked.toLowerCase()] : [...new Set(String(query).toLowerCase().split(/[^\p{L}\p{N}-]+/u).filter((w) => w.length > 3 && !FILLER.has(w)))]; if (words.length !== 1) return null;
   const plain = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), hay = plain(results.map((x) => `${x.title} ${x.snippet} ${x.url}`).join(' ')); return hay.includes(plain(words[0])) ? null : words[0];
 }
+/** The words that carry the question, and how many hits are really about it. Some engines answer „wer hat …“ with dictionary pages about „wer“. */
+const QUESTION = /^(wer|was|wann|wie|wo|wieso|warum|hat|haben|ist|sind|war|wurde|gerade|aktuell|kostet|viel|viele|welche[rsnm]?)$/;
+const keywords = (q) => [...new Set(String(q).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !FILLER.has(w) && !QUESTION.test(w)))];
+function fitting(query, results) { const k = keywords(query), need = Math.min(2, k.length); return !k.length ? results.length : results.filter((r) => { const t = `${r.title} ${r.snippet} ${r.url}`.toLowerCase(); return k.filter((w) => t.includes(w)).length >= need; }).length; }
 const ONLY = 'Nenne nur Angaben, die hier wirklich stehen. Daten, Zahlen und Namen, die hier nicht vorkommen, lässt du weg.';
 
 function tools() {
@@ -29,8 +33,8 @@ function tools() {
       name: 'web_search', kind: 'research', acts: false, description: 'Sucht im Internet und liefert Titel, Adresse und Kurztext der Treffer. Danach mit web_read die besten Seiten lesen.',
       schema: z.object({ query: z.string() }),
       async run(inp, ctx) {
-        await gate(ctx, 'Suche: ' + inp.query); const r = await ctx.browser.search(ctx.actor, inp.query, ctx.signal), asked = askedTerm(taskOf((ctx.conv && ctx.conv.messages) || []).text), lost = missingTerm(inp.query, r.results, asked);
-        return { text: `Treffer (${r.engine}):\n${r.results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet.slice(0, 260)}`).join('\n')}\n${lost ? `ACHTUNG: „${lost}“ kommt in keinem Treffer vor, das sind nur ähnliche Wörter. Sage klar, dass du dazu nichts gefunden hast, denke dir keine Bedeutung aus und frage, woher der Begriff kommt.${asked ? ' Suche nicht weiter, antworte jetzt.' : ''}` : ONLY}`, display: { type: 'research', query: inp.query, results: r.results.map((x) => ({ title: x.title, url: x.url })) } };
+        await gate(ctx, 'Suche: ' + inp.query); const r = await ctx.browser.search(ctx.actor, inp.query, ctx.signal, { fitting, keywords }), asked = askedTerm(taskOf((ctx.conv && ctx.conv.messages) || []).text), lost = missingTerm(inp.query, r.results, asked);
+        return { text: `Treffer (${r.engine}):\n${r.results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet.slice(0, 260)}`).join('\n')}\n${lost ? `ACHTUNG: „${lost}“ kommt in keinem Treffer vor, das sind nur ähnliche Wörter. Sage klar, dass du dazu nichts gefunden hast, denke dir keine Bedeutung aus und frage, woher der Begriff kommt.${asked ? ' Suche nicht weiter, antworte jetzt.' : ''}` : r.fits === false ? 'ACHTUNG: Diese Treffer passen nicht zur Suche und beweisen nichts. Suche noch einmal mit zwei bis vier anderen Stichwörtern, ohne Fragewörter.' : ONLY}`, display: { type: 'research', query: inp.query, results: r.results.map((x) => ({ title: x.title, url: x.url })) } };
       },
     },
     {
@@ -90,4 +94,4 @@ function tools() {
     { name: 'browser_back', kind: 'browser', description: 'Geht im Soul-Browser eine Seite zurück.', schema: z.object({}), async run(_i, ctx) { const e = current(ctx); await ctx.browser.back(e, ctx.signal); return after(ctx, e, 'Zurück'); } },
   ];
 }
-module.exports = { tools, missingTerm, PAY, SEND };
+module.exports = { tools, missingTerm, fitting, keywords, PAY, SEND };

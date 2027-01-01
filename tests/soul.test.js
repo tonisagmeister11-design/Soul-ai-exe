@@ -306,3 +306,11 @@ test('loop: an answer with invented dates is written again before the user gets 
   const a = await script([look, { text: 'Merz, seit 2021.' }, { text: 'Merz ist Kanzler.' }]), l = loopOpts(a.url, { registry: reg }); assert.equal(await runLoop(l.o), 'Merz ist Kanzler.'); a.s.close(); assert.equal(l.events.filter((e) => e[0] === 'discard').length, 1); assert.match(a.seen[2].messages.at(-1).content, /2021/);
   const b = await script([look, { text: 'Merz, seit 2021.' }]), m = loopOpts(b.url, { registry: reg }); assert.equal(await runLoop(m.o), 'Merz, seit 2021.'); b.s.close(); assert.equal(b.seen.length, 3, 'asked once, not forever'); assert.ok(m.events.some((e) => e[0] === 'notice' && /Nicht in den gefundenen Quellen: 2021/.test(e[2])));
 });
+test('search hits that are not about the question do not count', async () => {
+  const { fitting, keywords } = require('../src/main/tools/web'), { pastYear } = require('../src/main/agent/prompt'), hit = (title, snippet = '') => ({ title, snippet, url: 'https://x.de' }), q = 'wer hat die Fußball-WM 2026 gewonnen';
+  assert.deepEqual(keywords(q), ['fußball', '2026', 'gewonnen']); assert.equal(fitting(q, [hit('wer - Wiktionary'), hit('Wer (2013) - IMDb')]), 0); assert.equal(fitting(q, [hit('wer - Wiktionary'), hit('Fußball-Weltmeisterschaft 2026', 'Weltmeister wurde Spanien')]), 1); assert.equal(fitting('Skibidi Bedeutung', [hit('Was ist Skibidi?')]), 1);
+  const { SoulBrowser } = require('../src/main/browser'), b = Object.create(SoulBrowser.prototype), urls = []; let pages = [[hit('wer - Wiktionary')], [hit('Fußball-WM 2026: Spanien gewinnt')]]; Object.assign(b, { get: () => ({}), goto: async (_e, u) => { urls.push(u); }, run: async () => pages.shift() || [] });
+  const r = await b.search('main', q, null, { fitting, keywords }); assert.equal(r.engine, 'Bing'); assert.equal(r.fits, true); assert.match(decodeURIComponent(urls[1]), /q=fußball 2026 gewonnen$/);
+  pages = [[hit('wer - Wiktionary')], [], [hit('Wer? IMDb')]]; const p = await b.search('main', q, null, { fitting, keywords }); assert.equal(p.fits, false); assert.equal(p.results[0].title, 'wer - Wiktionary');
+  assert.match(pastYear('WM 2026?', new Date('2027-01-01')), /2026 ist schon vorbei/); assert.equal(pastYear('WM 2030?', new Date('2027-01-01')), '');
+});

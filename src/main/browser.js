@@ -131,14 +131,16 @@ class SoulBrowser {
 
   /** Research windows are reused, one per caller. */
   async article(actor, url, signal) { const e = this.get('r:' + actor) || this.create('r:' + actor); await this.goto(e, url, signal); return this.run(e, pageArticle); }
-  async search(actor, query, signal) {
-    const e = this.get('r:' + actor) || this.create('r:' + actor); const q = encodeURIComponent(query); const errors = [];
+  /** Tries the next engine when the hits are not about the question; if none fits, the first ones are returned marked as such. */
+  async search(actor, query, signal, { fitting = () => 1, keywords = () => [] } = {}) {
+    const e = this.get('r:' + actor) || this.create('r:' + actor); const q = encodeURIComponent(query), key = keywords(query), lean = key.length > 1 ? encodeURIComponent(key.join(' ')) : q; const errors = []; let poor = null;
     const engines = [
       ['DuckDuckGo', 'https://html.duckduckgo.com/html/?kl=de-de&q=' + q, () => [...document.querySelectorAll('.result:not(.result--ad)')].map((r) => { const a = r.querySelector('.result__a'); let u = a && a.href; try { const x = new URL(u); if (x.searchParams.get('uddg')) u = x.searchParams.get('uddg'); } catch {} return a && { title: a.innerText.trim(), url: u, snippet: ((r.querySelector('.result__snippet') || {}).innerText || '').trim() }; }).filter(Boolean)],
-      ['Bing', 'https://www.bing.com/search?setlang=de&q=' + q, () => [...document.querySelectorAll('li.b_algo')].map((r) => { const a = r.querySelector('h2 a'); let u = a && a.href; try { const p = new URL(u).searchParams.get('u'); if (p && p.startsWith('a1')) u = atob(p.slice(2).replace(/-/g, '+').replace(/_/g, '/')); } catch {} return a && { title: a.innerText.trim(), url: u, snippet: ((r.querySelector('.b_caption p, p') || {}).innerText || '').trim() }; }).filter(Boolean)],
+      ['Bing', 'https://www.bing.com/search?setlang=de&q=' + lean, () => [...document.querySelectorAll('li.b_algo')].map((r) => { const a = r.querySelector('h2 a'); let u = a && a.href; try { const p = new URL(u).searchParams.get('u'); if (p && p.startsWith('a1')) u = atob(p.slice(2).replace(/-/g, '+').replace(/_/g, '/')); } catch {} return a && { title: a.innerText.trim(), url: u, snippet: ((r.querySelector('.b_caption p, p') || {}).innerText || '').trim() }; }).filter(Boolean)],
       ['Brave', 'https://search.brave.com/search?q=' + q, () => [...document.querySelectorAll('.snippet[data-type="web"]')].map((r) => { const a = r.querySelector('a'); return a && { title: ((r.querySelector('.title') || a).innerText || '').trim(), url: a.href, snippet: ((r.querySelector('.generic-snippet, .snippet-description') || {}).innerText || '').trim() }; }).filter(Boolean)],
     ];
-    for (const [name, url, fn] of engines) { try { await this.goto(e, url, signal); const r = await this.run(e, fn); if (r.length) return { engine: name, results: r.slice(0, 8) }; errors.push(name + ': keine Treffer'); } catch (err) { errors.push(name + ': ' + err.message); } if (signal && signal.aborted) break; }
+    for (const [name, url, fn] of engines) { try { await this.goto(e, url, signal); const r = await this.run(e, fn); if (r.length && fitting(query, r)) return { engine: name, results: r.slice(0, 8), fits: true }; if (r.length && !poor) poor = { engine: name, results: r.slice(0, 8), fits: false }; errors.push(name + ': keine passenden Treffer'); } catch (err) { errors.push(name + ': ' + err.message); } if (signal && signal.aborted) break; }
+    if (poor) return poor;
     throw new Error('Die Websuche hat nichts geliefert (' + errors.join('; ') + ').');
   }
 }
