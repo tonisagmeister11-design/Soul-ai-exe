@@ -2,7 +2,7 @@
 für: fabric neoforge
 kern: ja
 version: 1.21.1 (1.20.5 bis 1.21.1)
-wörter: 1211 gegenstand item block schwert werkzeug registrieren komponente wesen mob kreativ rezept beute tier
+wörter: 1211 gegenstand item block schwert werkzeug registrieren komponente wesen mob kreativ rezept beute tier gegner textur modell schaden feuer
 Java 21, Mojangs Namen. Gegenüber heute anders: kein `setId` in den Eigenschaften, `ResourceLocation.fromNamespaceAndPath` statt `Identifier`, Stufen als `Tier`, Rechtsklick gibt `InteractionResultHolder` zurück, Modelle ohne `assets/<mod>/items/`. Daten an Gegenständen sind schon Komponenten, NBT am `ItemStack` gibt es nicht mehr.
 
 ```java fabric/Beispiel.java

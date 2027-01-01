@@ -1,6 +1,6 @@
 # Blöcke anlegen
 für: fabric neoforge
-wörter: block blöcke erz ore stein registrieren härte strength licht beute drop abbauen mineable treppe stufe zaun tür modell blockstate
+wörter: block blöcke erz ore stein registrieren härte strength licht beute drop abbauen mineable treppe stufe zaun tür modell blockstate leuchtet leuchtend lampe
 `Block` ist wie `Item` ein einziges Objekt. In der Welt steht ein `BlockState` (Block plus Zustand). Zum Platzieren braucht ein Block zusätzlich ein `BlockItem` mit derselben ID.
 
 ```java fabric/ModBlocks.java

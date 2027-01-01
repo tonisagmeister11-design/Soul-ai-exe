@@ -1,7 +1,7 @@
 # Fabric 1.20.1: Maschine und Menü
 für: fabric
 version: 1.20.1 (1.18 bis 1.20.4)
-wörter: blockentity inventar menü menu gui screen oberfläche maschine ofen kiste slot
+wörter: blockentity inventar menü menu gui screen oberfläche maschine ofen kiste slot truhe behälter fenster strom
 
 ```java fabric/SchmelzerBlock.java
 public class SchmelzerBlock extends BaseEntityBlock {

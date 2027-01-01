@@ -1,6 +1,6 @@
 # Schwerter, Werkzeuge und Rüstung
 für: fabric neoforge
-wörter: schwert sword spitzhacke pickaxe axt axe schaufel hacke speer werkzeug tool material rüstung armor helm brustplatte hose stiefel angriff schaden haltbarkeit reparieren tier
+wörter: schwert sword spitzhacke pickaxe axt axe schaufel hacke speer werkzeug tool material rüstung armor helm brustplatte hose stiefel angriff schaden haltbarkeit reparieren tier waffe treffer hauen dolch hammer
 Seit 1.21.5 gibt es keine Klassen `SwordItem`, `PickaxeItem` oder `ArmorItem` mehr, in 26.4 auch kein `AxeItem`, `ShovelItem` und `HoeItem`. Schwert, Werkzeug und Rüstung sind normale `Item`, die ihre Eigenschaften als Komponenten über `Item.Properties` bekommen. Eine Unterklasse brauchst du nur für besonderes Verhalten.
 
 `ToolMaterial(nicht abbaubare Blöcke, Haltbarkeit, Abbautempo, Schadensbonus, Verzauberbarkeit, Reparatur-Tag)`. Zum Vergleich: Holz 59/2/0/15, Stein 131/4/1/5, Eisen 250/6/2/14, Diamant 1561/8/3/10, Gold 32/12/0/22, Netherit 2031/9/4/15. Schaden im Menü = 1 + Schadensbonus + erster Wert von `sword(...)`, Angriffstempo = 4 + zweiter Wert. Ein Diamantschwert ist `sword(DIAMOND, 3, -2.4F)`, Spitzhacke `(1, -2.8F)`, Axt `(5, -3)`.

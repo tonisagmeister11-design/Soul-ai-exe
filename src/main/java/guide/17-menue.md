@@ -1,6 +1,6 @@
 # Menüs mit Slots und ihr Bildschirm
 für: fabric neoforge
-wörter: menü menu gui screen bildschirm slot inventar container fenster oberfläche handler fortschritt balken shift klick quickmovestack
+wörter: menü menu gui screen bildschirm slot inventar container fenster oberfläche handler fortschritt balken shift klick quickmovestack truhe
 Ein Menü hat zwei Hälften: `AbstractContainerMenu` läuft auf Server und Client und kennt Slots und Regeln, `AbstractContainerScreen` zeichnet nur und gibt es nur auf dem Client. Slots gleicht das Spiel selbst ab, Zahlen laufen über `ContainerData`.
 
 ```java beide/MuehleMenu.java

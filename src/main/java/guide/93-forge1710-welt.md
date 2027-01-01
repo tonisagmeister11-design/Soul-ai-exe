@@ -1,7 +1,7 @@
 # Forge 1.7.10: Wesen, Erze, Ereignisse, Befehle
 für: forge
-version: 1.7.10 (1.7 bis 1.8.9)
-wörter: wesen mob entity monster gegner erz weltgenerierung ereignis event befehl command renderer proxy
+version: 1.7.10 (1.7 bis 1.7.10)
+wörter: wesen mob entity monster gegner erz weltgenerierung ereignis event befehl command renderer proxy boss ki tier kreatur erzader
 
 ```java forge/Waechter.java
 public class Waechter extends EntityMob {

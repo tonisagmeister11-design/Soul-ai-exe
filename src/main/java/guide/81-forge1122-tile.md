@@ -1,7 +1,7 @@
 # Forge 1.12.2: TileEntity, Inventar, Oberfläche
 für: forge
 version: 1.12.2 (1.9 bis 1.12.2)
-wörter: tileentity inventar container gui oberfläche menü slot ofen maschine kiste energie
+wörter: tileentity inventar container gui oberfläche menü slot ofen maschine kiste energie truhe behälter fenster strom
 Der Block öffnet über `openGui` eine Oberfläche. Der `IGuiHandler` liefert auf dem Server den `Container`, im Client die `GuiContainer` dazu. Zahlen wie Fortschritt schickt der Container über `detectAndSendChanges`.
 
 ```java forge/SchmelzerBlock.java

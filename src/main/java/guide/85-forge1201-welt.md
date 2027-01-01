@@ -1,7 +1,7 @@
 # Forge 1.20.1: Wesen, Ereignisse, Befehle, Erze
 für: forge
 version: 1.20.1 (1.18 bis 1.20.4)
-wörter: wesen mob entity monster ereignis event befehl command erz weltgenerierung config einstellung taste key hud beute spawnen
+wörter: wesen mob entity monster ereignis event befehl command erz weltgenerierung config einstellung taste key hud beute spawnen gegner boss ki tier kreatur erzader
 
 ```java forge/Waechter.java
 public class Waechter extends Monster {

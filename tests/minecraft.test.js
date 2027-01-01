@@ -68,3 +68,48 @@ test('java_project: old versions become Forge projects with their own Java', asy
   const b = P.files('forge', { mc: '1.20.1', java: 17, forge: '1.20.1-47.4.32', dev: '2.0.152' }, { names: n, name: 'Rubin Mod', description: '' }).files; assert.match(b['build.gradle'], /legacyforge/); assert.match(b['src/main/resources/META-INF/mods.toml'], /loaderVersion="\[47,\)"/);
   for (const [k, v, m] of [['fabric', '1.12.2', /kind forge/], ['neoforge', '1.20.1', /kind forge/], ['forge', '26.4.1', /neoforge/]]) await assert.rejects(P.versions(k, v), m);
 });
+
+test('minecraft guide: everyday questions lead to the right chapter', () => {
+  const want = {
+    'tricks': 'Gegner in Brand setzen, Gegner anzünden, Brand beim Treffer, set enemy on fire, Blitz einschlagen lassen, Teleportieren, Fliegen, Spieler heilen',
+    'werkzeuge': 'hurtEnemy, Waffe anmelden, neues Schwert erstellen, Rüstung',
+    'gegenstaende': 'Textur für Gegenstand, Modell JSON Gegenstand, Item registrieren',
+    'projekt': 'Sprachdatei, Übersetzung de_de.json',
+    'bloecke': 'Block der leuchtet, Drop beim Abbauen',
+    'blockentity': 'Block mit Inventar, Truhe programmieren, Ofen Maschine, Energie speichern',
+    'rezepte': 'Crafting Rezept, Ofenrezept',
+    'weltgenerierung': 'Erz in der Welt generieren, neues Biom',
+    'strukturen-dimensionen': 'eigene Dimension, Haus generieren',
+    'geschosse': 'Feuerball schießen',
+    'bewegung': 'Doppelsprung',
+    'effekte': 'neuer Trank, eigene Verzauberung',
+    'partikel-ton': 'Partikel anzeigen, Sound abspielen',
+    'tasten-hud': 'Taste drücken, HUD anzeigen',
+    'menue': 'GUI Bildschirm',
+    'befehle': 'Befehl hinzufügen, Command',
+    'netzwerk': 'Paket an Server senden',
+    'speichern': 'Daten speichern',
+    'mixins': 'Mixin',
+    'tests': 'Tests schreiben',
+    'wesen': 'Boss mit Lebensbalken, Haustier zähmen, Reittier',
+    'essen': 'Essen',
+    'beute': 'Beutetabelle',
+    'tags-fortschritte': 'Fortschritt, Tag',
+    'paper-befehle': 'Plugin Befehl',
+    'fluessigkeiten': 'Flüssigkeit',
+    'client-bauen': 'Zoom Client',
+    'mod-aendern': 'Mod ändern',
+    'umstellen': 'Update auf neue Version',
+    'blockverhalten': 'Redstone Signal, Block rechtsklicken, Pflanze wachsen lassen',
+  }, missed = [];
+  for (const [id, list] of Object.entries(want)) for (const q of list.split(', ')) if (!G.find(q, { loader: id.startsWith('paper') ? 'paper' : 'fabric' }).some((c) => G.all().find((x) => x.title === c.title).id === id)) missed.push(`${q} -> ${id}`);
+  assert.deepEqual(missed, []); assert.equal(G.find('Halloween', { loader: 'fabric' }).length, 0);
+});
+
+test('minecraft 1.8.9: project frame and the chapters that go with it', () => {
+  const n = P.names({ name: 'PvP Client' }), f = P.files('forge', { mc: '1.8.9', java: 8, forge: '1.8.9-11.15.1.2318-1.8.9', loom: '1.15.54' }, { names: n, name: 'PvP Client', description: '' }).files;
+  assert.match(f['build.gradle'], /gg\.essential\.loom' version '1\.15\.54'/); assert.match(f['build.gradle'], /mcp_stable:22-1\.8\.9/); assert.match(f['gradle.properties'], /loom\.platform=forge/); assert.match(f['src/main/resources/mcmod.info'], /1\.8\.9/);
+  const client = G.forPrompt('Programmiere mir einen Client für 1.8.9 mit FPS und CPS', {}), sword = G.forPrompt('Schwert für 1.8.9', {}); assert.ok(client.titles.some((t) => /eigener Client/.test(t))); assert.ok(!sword.titles.some((t) => /eigener Client/.test(t))); assert.match(sword.text, /onItemRightClick/);
+  for (const [q, t] of [['Kiste mit Inventar für 1.7.10', /TileEntity/], ['Gegner mit KI für 1.12.2', /Wesen/], ['Maschine mit Strom für 1.20.1', /Maschine/], ['Boss für 1.20.1 mit forge', /Wesen/], ['Mod für 1.12.2: eigenes Paket zum Server senden', /Netzwerk/]]) assert.ok((G.forPrompt(q, {}) || { titles: [] }).titles.some((x) => t.test(x)), q);
+  assert.doesNotMatch(sword.text, /cpw\.mods/);
+});

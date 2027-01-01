@@ -1,6 +1,6 @@
 # Beute: was Blöcke, Wesen und Truhen hergeben
 für: fabric neoforge forge paper datapack
-wörter: beute loot drop droppen fallen lassen truhe chest loottable tabelle glück fortune behutsamkeit ausbeute
+wörter: beute loot drop droppen fallen chest loottable tabelle glück fortune behutsamkeit ausbeute
 Beute sind Dateien in `data/<id>/loot_table/`: `blocks/<block>.json`, `entities/<wesen>.json`, `chests/<name>.json`. Ein Block ohne Datei lässt nichts fallen.
 
 Block lässt sich selbst fallen: `{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"<id>:rubin_block"}],"condition":{"type":"minecraft:survives_explosion"}}]}`

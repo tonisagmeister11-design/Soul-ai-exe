@@ -1,6 +1,6 @@
 # Effekte, Tränke, Verzauberungen und Schaden
 für: fabric neoforge
-wörter: effekt effect trank potion brauen verzauberung enchantment zauber fluch schaden damage damagetype attribut attribute modifier gift stärke
+wörter: effekt effect trank potion brauen verzauberung enchantment zauber fluch schaden damage damagetype attribut attribute modifier gift stärke heilung unsterblich rüstungsschutz
 Ein Effekt ist eine Klasse im Register, Dauer und Stufe stehen in der `MobEffectInstance`. Überall wird ein `Holder<MobEffect>` erwartet, deshalb mit `registerForHolder` anmelden.
 
 ```java beide/FrostEffekt.java

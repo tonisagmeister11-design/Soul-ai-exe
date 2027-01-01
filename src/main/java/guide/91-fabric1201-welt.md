@@ -1,7 +1,7 @@
 # Fabric 1.20.1: Wesen, Client-Teil, Erz
 für: fabric
 version: 1.20.1 (1.18 bis 1.20.4)
-wörter: wesen mob entity monster gegner taste hud client anzeige erz weltgenerierung renderer
+wörter: wesen mob entity monster gegner taste hud client anzeige erz weltgenerierung renderer boss ki tier kreatur erzader
 
 ```java fabric/Waechter.java
 public class Waechter extends Monster {

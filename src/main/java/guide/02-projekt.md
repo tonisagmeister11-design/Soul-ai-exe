@@ -1,6 +1,6 @@
 # Aufbau eines Mod-Projekts und alle Dateipfade
 für: fabric neoforge
-wörter: projekt aufbau struktur ordner pfad datei fabric.mod.json neoforge.mods.toml entrypoint einstieg start gradle modid namespace mehrzahl einzahl
+wörter: projekt aufbau struktur ordner pfad datei fabric.mod.json neoforge.mods.toml entrypoint einstieg start gradle modid namespace mehrzahl einzahl sprachdatei übersetzung json
 Ein Mod hat genau eine ID (klein, `a-z0-9_`). Alles Eigene heißt `<id>:<name>`. Die Startklasse meldet alles an, bevor die Register schließen.
 
 ```java fabric/Beispiel.java

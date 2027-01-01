@@ -1,7 +1,7 @@
 # Minecraft 1.21.1: Maschine, Menü (Fabric und NeoForge)
 für: fabric neoforge
 version: 1.21.1 (1.20.5 bis 1.21.1)
-wörter: blockentity inventar menü menu gui screen oberfläche maschine ofen kiste slot taste hud client
+wörter: blockentity inventar menü menu gui screen oberfläche maschine ofen kiste slot taste hud client truhe behälter fenster strom
 
 ```java beide/SchmelzerBlock.java
 public class SchmelzerBlock extends BaseEntityBlock {

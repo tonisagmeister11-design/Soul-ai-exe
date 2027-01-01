@@ -1,7 +1,7 @@
 # Forge 1.20.1: Maschine, Menü
 für: forge
 version: 1.20.1 (1.18 bis 1.20.4)
-wörter: blockentity inventar menü menu gui screen oberfläche maschine ofen kiste slot energie capability
+wörter: blockentity inventar menü menu gui screen oberfläche maschine ofen kiste slot energie capability truhe behälter fenster strom
 
 ```java forge/ModTypen.java
 public class ModTypen {

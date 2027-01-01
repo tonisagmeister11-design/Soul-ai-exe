@@ -1,6 +1,6 @@
 # Block-Entity: Blöcke, die Daten und Inventar speichern
 für: fabric neoforge
-wörter: blockentity tileentity block entity inventar speichern kiste maschine ofen ticker daten synchronisieren container trichter hopper
+wörter: blockentity tileentity block entity inventar speichern kiste maschine ofen ticker daten synchronisieren container trichter hopper truhe energie strom fass
 Ein `BlockState` kann nur wenige feste Werte. Alles andere (Inventar, Fortschritt, Text) liegt in einer `BlockEntity`, die zu genau einer Position gehört. Nach jeder Änderung `setChanged()` aufrufen, sonst wird sie nicht gespeichert.
 
 ```java beide/MuehleEntity.java

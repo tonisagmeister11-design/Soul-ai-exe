@@ -1,7 +1,7 @@
 # Forge 1.7.10: TileEntity, Inventar, Oberfläche
 für: forge
-version: 1.7.10 (1.7 bis 1.8.9)
-wörter: tileentity inventar container gui oberfläche kiste maschine ofen slot menü
+version: 1.7.10 (1.7 bis 1.7.10)
+wörter: tileentity inventar container gui oberfläche kiste maschine ofen slot menü truhe behälter fenster strom
 
 ```java forge/KistenBlock.java
 public class KistenBlock extends BlockContainer {

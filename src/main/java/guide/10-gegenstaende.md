@@ -1,6 +1,6 @@
 # Gegenstände (Items) anlegen
 für: fabric neoforge
-wörter: item gegenstand registrieren registrierung anmelden erz-edelstein kreativmenü tab itemgroup rarity stapel
+wörter: item gegenstand registrieren registrierung anmelden erz-edelstein kreativmenü tab itemgroup rarity stapel modell textur aussehen sprachdatei übersetzung name
 Ein Gegenstand ist ein einziges `Item`-Objekt im Register `BuiltInRegistries.ITEM`. Was Spieler in der Hand halten, ist ein `ItemStack`: Verweis auf das Item, Anzahl und Komponenten (Daten). Eigene Werte gehören deshalb nie als Feld in die Item-Klasse, sondern in Komponenten des Stapels.
 
 Seit 1.21.2 muss die ID schon in den Properties stehen (`setId`), sonst stürzt das Spiel beim Start mit „Item id not set“ ab.
