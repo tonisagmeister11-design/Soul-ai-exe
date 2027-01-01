@@ -53,10 +53,15 @@ async function readElements(ctx) {
   if (process.platform !== 'win32') { lastElements = []; return null; }
   try { const r = await ctx.pc.call('elements', { max: 220 }, 15000); lastElements = pickElements(r.items || []); return meet(r.window); } catch (e) { lastElements = []; return { title: '', error: e.message }; }
 }
+const SAVE_WINDOW = /^(save|speichern|save .*as|speichern unter|.* speichern( unter)?)$/i, isSaveWindow = (w) => SAVE_WINDOW.test(String((w && w.title) || '').trim());
+/** A save window whose name field is empty or holds only a placeholder like *.txt: its Save button does nothing until there is a real name. */
+function nameless(win, list) { if (!isSaveWindow(win)) return false; const f = list.find((e) => /^(file ?name|dateiname)\b/i.test(e.name || '')); return !!f && (!String(f.value || '').trim() || /[*?]/.test(f.value)); }
+const TYPE_NAME = 'Tippe jetzt mit keyboard den Dateinamen in text und dazu keys "enter". Das Namensfeld ist schon ausgewählt.';
 function describe(ctx, win) {
   const lines = [];
   if (win && win.title) lines.push(`Aktives Fenster: "${win.title}" (${win.process})`);
   if (lastElements.length) lines.push('Elemente (Nummer für mouse benutzen):', ...lastElements.map((e) => { const [x, y] = ctx.screen.toRel(e.x + e.w / 2, e.y + e.h / 2); return `[${e.n}] ${TYPE_DE[e.type] || e.type} "${e.name || e.autoId}"${e.value ? ` = "${e.value}"` : ''}${e.state ? ` (${e.state === 'On' ? 'an' : 'aus'})` : ''}${e.enabled ? '' : ' (gesperrt)'} @${x},${y}`; }));
+  if (nameless(win, lastElements)) lines.push(`ACHTUNG: Noch nicht gespeichert, es fehlt der Dateiname. Auf Speichern klicken bewirkt so nichts. ${TYPE_NAME.replace(' Das Namensfeld ist schon ausgewählt.', ' Ist das Namensfeld nicht ausgewählt, klicke es vorher an.')}`);
   return lines.join('\n');
 }
 
@@ -135,8 +140,8 @@ function tools() {
           else await ctx.pc.call('click', { ...p, button: inp.action === 'right' ? 'right' : inp.action === 'middle' ? 'middle' : 'left', double: inp.action === 'double' });
         } finally { if (mod) await ctx.pc.call('keyup', mod); }
         ctx.perms.log({ type: 'mouse', action: inp.action, ...p }); await wait(450);
-        const w = meet(await ctx.pc.call('active').catch(() => null));
-        return { text: `Maus: ${inp.action}${name}. Aktives Fenster: "${w ? w.title : '?'}". ${inp.action === 'drag' && w && PAINTS.test(w.process || '') ? 'Für ein Bild nimm statt einzelner Striche draw mit der ganzen Zeichnung als SVG.' : 'Mit screen_look prüfen.'}`, display: { type: 'pc-action', action: 'Maus: ' + inp.action, detail: name.trim() || (inp.x != null ? `${Math.round(inp.x)}, ${Math.round(inp.y)}` : '') } };
+        const w = meet(await ctx.pc.call('active').catch(() => null)), stuck = inp.action === 'click' && /^(save|speichern)$/i.test(name.replace(/["&]/g, '').trim()) && isSaveWindow(w);
+        return { text: `Maus: ${inp.action}${name}. Aktives Fenster: "${w ? w.title : '?'}". ${inp.action === 'drag' && w && PAINTS.test(w.process || '') ? 'Für ein Bild nimm statt einzelner Striche draw mit der ganzen Zeichnung als SVG.' : stuck ? 'Das Speichern-Fenster ist noch offen, es wurde also NICHT gespeichert. Meist fehlt der Dateiname: Klicke das Namensfeld an, tippe mit keyboard den Namen und drücke enter.' : 'Mit screen_look prüfen.'}`, display: { type: 'pc-action', action: 'Maus: ' + inp.action, detail: name.trim() || (inp.x != null ? `${Math.round(inp.x)}, ${Math.round(inp.y)}` : '') } };
       },
     },
     {
@@ -149,9 +154,9 @@ function tools() {
         ctx.pcLock.take(ctx.actor, ctx.actorName); ctx.ui.compact(true); await otherWindow(ctx);
         if (inp.text) await ctx.pc.call('type', { text: inp.text, delay: 3 }, 180000);
         for (const k of (inp.keys || '').trim().split(/\s+/).filter(Boolean)) { await ctx.pc.call('keys', parseKeys(k)); await wait(90); }
-        ctx.perms.log({ type: 'keyboard', keys: inp.keys, chars: inp.text ? inp.text.length : 0 }); const saves = /(^|\s)(ctrl|strg)\+(shift\+|umschalt\+)?s(\s|$)/i.test(inp.keys || ''); await wait(saves ? 1200 : 250); // a save window needs a moment to open
-        const w = meet(await ctx.pc.call('active').catch(() => null));
-        return { text: `${inp.text ? inp.text.length + ' Zeichen getippt. ' : ''}${inp.keys ? 'Tasten gedrückt: ' + inp.keys + '. ' : ''}Aktives Fenster: "${w ? w.title : '?'}".${saves ? w && /^\*/.test(w.title) ? ' Das Sternchen im Titel heißt: noch NICHT gespeichert. Sieh mit screen_look nach, ob ein Speichern-Fenster offen ist.' : ' Ob wirklich gespeichert wurde, steht damit noch nicht fest: Ist ein Speichern-Fenster offen, tippe dort den Dateinamen und drücke enter.' : ''}`, display: { type: 'pc-action', action: inp.keys ? 'Tasten: ' + inp.keys : 'Text getippt', detail: inp.text ? inp.text.slice(0, 160) : '' } };
+        ctx.perms.log({ type: 'keyboard', keys: inp.keys, chars: inp.text ? inp.text.length : 0 }); const saves = /(^|\s)(ctrl|strg)\+(shift\+|umschalt\+)?s(\s|$)/i.test(inp.keys || ''); await wait(saves ? 1200 : 250);
+        let w = meet(await ctx.pc.call('active').catch(() => null)); for (let i = 0; saves && i < 8 && w && /^\*/.test(w.title); i++) { await wait(500); w = meet(await ctx.pc.call('active').catch(() => null)) || w; } // on a slow PC a save window needs several seconds to open
+        return { text: `${inp.text ? inp.text.length + ' Zeichen getippt. ' : ''}${inp.keys ? 'Tasten gedrückt: ' + inp.keys + '. ' : ''}Aktives Fenster: "${w ? w.title : '?'}".${saves && isSaveWindow(w) ? ` Das Speichern-Fenster ist offen, gespeichert ist noch NICHT. ${TYPE_NAME}` : saves ? w && /^\*/.test(w.title) ? ' Das Sternchen im Titel heißt: noch NICHT gespeichert. Sieh mit screen_look nach, ob ein Speichern-Fenster offen ist.' : ' Ob wirklich gespeichert wurde, steht damit noch nicht fest: Ist ein Speichern-Fenster offen, tippe dort den Dateinamen und drücke enter.' : ''}`, display: { type: 'pc-action', action: inp.keys ? 'Tasten: ' + inp.keys : 'Text getippt', detail: inp.text ? inp.text.slice(0, 160) : '' } };
       },
     },
     {
@@ -220,4 +225,4 @@ function tools() {
   ];
 }
 
-module.exports = { tools, outdated, pickElements, resetElements: () => { lastElements = []; } };
+module.exports = { tools, outdated, nameless, isSaveWindow, pickElements, resetElements: () => { lastElements = []; } };

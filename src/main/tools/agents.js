@@ -9,6 +9,13 @@ const packs = z.array(z.enum(ORDER.filter((p) => p !== 'core')));
 const REPEAT = /\balle\s+(?:\d+|paar|zwei|drei|vier|fünf|zehn|fünfzehn|zwanzig|dreißig|halbe)\b|\bjede[nrs]?\s+(?:\d+\s+)?(?:halbe\s+|viertel)?(?:minute|stunde|tag|morgen|abend|nacht|woche)|(?:täg|stünd|wöchent|minüt)lich|regelmäßig|ständig|dauernd|laufend|fortlaufend|immer wieder|wiederhol|überwach|im auge|beobacht|\bevery\b/i;
 function wantsRepeat(conv) { return REPEAT.test(((conv && conv.ui) || []).filter((m) => m.role === 'user').slice(-3).map((m) => m.text || '').join('\n')); }
 
+/** Small brains sometimes list the same job twice. Two agents with one name writing the same thing only slow each other down. */
+function distinct(list) {
+  const words = (t) => new Set(String(t || '').toLowerCase().match(/[\p{L}\p{N}.]{4,}/gu) || []), out = [];
+  for (const a of list) { const mine = words(a.task); if (!out.some((b) => { if (String(a.name).trim().toLowerCase() !== String(b.name).trim().toLowerCase()) return false; const other = words(b.task), both = [...mine].filter((w) => other.has(w)).length; return both >= 0.6 * Math.min(mine.size, other.size); })) out.push(a); }
+  return out;
+}
+
 function tools() {
   return [
     {
@@ -21,7 +28,7 @@ function tools() {
       async run(inp, ctx) {
         if ((ctx.conv.autoRounds || 0) > 2) throw new Error('Seit der letzten Nachricht des Nutzers liefen schon mehrere Runden Agenten. Fasse jetzt die Ergebnisse zusammen und frage den Nutzer, ob es weitergehen soll.');
         const p = ctx.projects.active(), again = wantsRepeat(ctx.conv), own = ctx.profiles.list().length > 0; // without own models there is only Soul, whatever name was made up
-        const made = inp.agents.map((a) => ctx.manager.start({ name: a.name, role: a.role, task: a.task, model: own ? a.model : undefined, every: again ? a.every_minutes : undefined, convId: ctx.conv.id, projectId: p ? p.id : null }));
+        const made = distinct(inp.agents).map((a) => ctx.manager.start({ name: a.name, role: a.role, task: a.task, model: own ? a.model : undefined, every: again ? a.every_minutes : undefined, convId: ctx.conv.id, projectId: p ? p.id : null }));
         return { text: `${made.length} Agent${made.length > 1 ? 'en' : ''} gestartet: ${made.map((a) => `${a.name} (${a.id}, Modell ${a.modelName}${a.every ? ', alle ' + a.every + ' Minuten' : ''})`).join('; ')}. Sage dem Nutzer kurz, wer was macht. Die Berichte kommen von selbst.`, display: { type: 'agents', agents: made.map((a) => ({ id: a.id, name: a.name, role: a.role, color: a.color, modelName: a.modelName, every: a.every })) } };
       },
     },
@@ -75,4 +82,4 @@ function tools() {
     },
   ];
 }
-module.exports = { wantsRepeat, tools };
+module.exports = { wantsRepeat, distinct, tools };
