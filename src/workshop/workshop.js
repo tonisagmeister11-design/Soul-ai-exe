@@ -108,7 +108,7 @@ window.runModel = async (code, formats) => {
   const lib = Object.assign(Object.create(null), LIB, SCAFFOLD, extra), env = { ...lib, THREE: lib, scene, canvasTexture, random: rng(1234567), noise: (x = 0, y = 0, z = 0) => simplex.noise3d(x, y, z), require: () => lib };
   try {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
-    let fn; try { fn = new AF(...Object.keys(env), '"use strict"; return await (async () => {\n' + src + '\n})();'); } catch (e) { return { error: 'Syntaxfehler: ' + e.message + syntaxHint(src) }; }
+    let fn; try { fn = new AF(...Object.keys(env), '"use strict"; return await (async () => {\n' + src + '\n})();'); } catch (e) { return { error: 'Syntaxfehler: ' + e.message + (twice(src, e.message) || syntaxHint(src)) }; }
     result = await fn(...Object.values(env));
   } catch (e) {
     const loop = /\bat (?:animate|animation|render|loop|tick|update|frame)\w* \(/i.test(e.stack || ''); let any = false; scene.traverse((o) => { any = any || o.isMesh; });
@@ -161,6 +161,11 @@ window.runModel = async (code, formats) => {
   const n = (x) => +x.toFixed(size.length() < 1 ? 3 : 2);
   return { files, preview, poster, fit, warnings, stats: { meshes, triangles: Math.round(tris), size: [n(size.x), n(size.y), n(size.z)], minY: n(box.min.y), animations: clips.length } };
 };
+/** A name that exists twice: show both places, the engine only says the name. */
+function twice(src, msg) {
+  const m = /Identifier '([\w$]+)' has already been declared/.exec(msg || ''); if (!m) return ''; const at = src.split('\n').map((l) => l.trim()).filter((l) => new RegExp(`^(?:const|let|var|function|class)\\s+${m[1].replace(/\$/g, '\\$')}\\b`).test(l)).map((l) => `"${l.slice(0, 90)}"`);
+  return at.length > 1 ? `. Den Namen gibt es ${at.length}-mal: ${at.slice(0, 3).join(' und ')}. Lösche die überflüssige Stelle oder gib ihr einen anderen Namen` : '';
+}
 function syntaxHint(src) { try { new Function(src); return ''; } catch { const lines = src.split('\n'); let bal = 0; for (const c of src.replace(/\/\/.*$/gm, '').replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/gs, '')) { if ('({['.includes(c)) bal++; if (')}]'.includes(c)) bal--; } return bal > 0 ? ` (es fehlen ${bal} schließende Klammern, der Code ist vielleicht abgeschnitten; ${lines.length} Zeilen)` : bal < 0 ? ' (eine Klammer zu viel)' : ''; } }
 
 async function render4(obj, box) {
