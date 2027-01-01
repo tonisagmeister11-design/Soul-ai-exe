@@ -25,6 +25,11 @@ function pickElements(raw, max = 70) {
   return [...good, ...rest].slice(0, max).map((e, i) => ({ n: i + 1, ...e }));
 }
 
+let lastDraw = null; // { key, boxes }: what Soul itself drew last, to take away a wrong shape when it draws the picture again
+/** The shapes of the previous drawing that are not in the new one, if the new one is a corrected version of it and not just an addition. */
+function outdated(prev, key, boxes) {
+  if (!prev || prev.key !== key) return []; const now = new Set(boxes.map((b) => b.id)), gone = prev.boxes.filter((b) => !now.has(b.id)), kept = prev.boxes.length - gone.length; return kept >= 2 && kept >= gone.length ? gone : [];
+}
 let lastCanvas = null; // { key, box }: the drawing area stays known once there is a picture on it
 // Windows Soul has opened, chosen, clicked or looked at. Nothing is ever typed or drawn into another one just because it happens to lie behind the chat.
 const known = new Set();
@@ -157,9 +162,15 @@ function tools() {
         if (!box) box = { x: win.x + win.w * 0.12, y: win.y + win.h * 0.3, w: win.w * 0.6, h: win.h * 0.55 };
         if (box.w < 30 || box.h < 30) throw new Error('Die Malfläche ist zu klein.');
         box = { x: box.x + box.w * 0.02, y: box.y + box.h * 0.02, w: box.w * 0.96, h: box.h * 0.96 };
-        const r = await ctx.workshop.svgStrokes(require('./creative').sanitizeSvg(inp.svg), ctx.signal, { w: Math.round(box.w), h: Math.round(box.h), pitch: 3 });
-        if (!r || r.error || !r.strokes.length) throw new Error((r && r.error) || 'In der Zeichnung sind keine Linien.');
-        const colours = img ? findPalette(img, win) : [], k = Math.min(box.w / r.width, box.h / r.height), ox = box.x + (box.w - r.width * k) / 2, oy = box.y + (box.h - r.height * k) / 2, jobs = [], match = assign(r.colors, colours);
+        const strokesOf = (svg) => ctx.workshop.svgStrokes(svg, ctx.signal, { w: Math.round(box.w), h: Math.round(box.h), pitch: 3 });
+        let r = await strokesOf(require('./creative').sanitizeSvg(inp.svg)); if (!r || r.error || !r.strokes.length) throw new Error((r && r.error) || 'In der Zeichnung sind keine Linien.');
+        const view = r.viewBox || [], drawKey = [key, (inp.area || []).join(), view.join()].join('|'), boxes = r.boxes || [], colours = img ? findPalette(img, win) : [], gone = colours.some((c) => Math.min(...c.rgb) > 245) ? outdated(lastDraw, drawKey, boxes) : []; // without white nothing can be painted away
+        if (gone.length) { // the corrected picture is drawn over the old one: first the shapes that were wrong are painted white, and only those
+          const pad = Math.max(view[2], view[3]) * 0.008, rects = gone.map((b) => { const x = Math.max(view[0], b.x0 - pad), y = Math.max(view[1], b.y0 - pad); return `<rect x="${x}" y="${y}" width="${Math.min(view[0] + view[2], b.x1 + pad) - x}" height="${Math.min(view[1] + view[3], b.y1 + pad) - y}" fill="#ffffff"/>`; }).join('');
+          const again = await strokesOf(r.clean.replace(/<svg[^>]*>/, (t) => t + rects)); if (again && !again.error && again.strokes.length) r = { ...again, shapes: r.shapes, flips: r.flips };
+        }
+        const before = !gone.length && lastDraw && lastDraw.key === drawKey ? lastDraw.boxes.filter((b) => !boxes.some((x) => x.id === b.id)) : []; lastDraw = { key: drawKey, boxes: [...before, ...boxes].slice(-300) };
+        const k = Math.min(box.w / r.width, box.h / r.height), ox = box.x + (box.w - r.width * k) / 2, oy = box.y + (box.h - r.height * k) / 2, jobs = [], match = assign(r.colors, colours);
         r.strokes.forEach((s, i) => { const out = []; let lx = null, ly = null; for (const [x, y] of s) { const X = Math.round(ox + (x - r.x) * k), Y = Math.round(oy + (y - r.y) * k); if (X !== lx || Y !== ly) { out.push(X, Y); lx = X; ly = Y; } } if (out.length < 2) return; const c = match.pick.get(r.colors[i].join()) || null, last = jobs[jobs.length - 1]; if (last && last.c === c) last.s.push(out); else jobs.push({ c, s: [out] }); });
         const total = jobs.reduce((n, j) => n + j.s.length, 0), delay = { slow: 6, normal: 2, fast: 0 }[inp.speed || 'normal']; let done = 0;
         ctx.ui.compact(true, colours.length ? { x: win.x, y: win.y, w: Math.max(...colours.map((c) => c.x + c.w), box.x + box.w) - win.x, h: box.y + box.h - win.y } : box); ctx.ui.through(true); await wait(120); // Soul's window neither hides the picture nor catches the pen
@@ -171,7 +182,7 @@ function tools() {
           }
         } finally { ctx.ui.through(false); }
         ctx.perms.log({ type: 'draw', strokes: done }); await wait(250);
-        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. ${r.shapes && r.shapes.length ? `\nSo sitzen die Flächen:\n${r.shapes.join('\n')}\n` : ''}${(r.flips || []).length ? `ACHTUNG, steht auf der Spitze: ${r.flips.map((x) => x.name).join(', ')}. Gehört die Spitze nach oben, wie bei einem Dach, ist das Bild noch falsch. Dann rufe draw noch einmal auf mit svg = <svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.viewBox.map((v) => +v.toFixed(1)).join(' ')}">${r.flips.map((x) => x.svg).join('')}</svg>${inp.area ? ` und area = [${inp.area.join(',')}]` : ''}.\n` : ''}${match.same.length ? `Im Programm sehen diese Farben gleich aus: ${match.same.slice(0, 4).map(([a, b]) => `rgb ${a.join('/')} und rgb ${b.join('/')}`).join('; ')}. Was davon aufeinander liegt, ist nicht zu unterscheiden, nimm dort eine deutlich andere Farbe.\n` : ''}Vergleiche Liste und Bild mit dem echten Vorbild: Steht etwas auf dem Kopf, fehlt etwas, verdeckt sich etwas? Zum Verbessern nur die betroffenen Teile neu zeichnen, was später kommt, übermalt das Frühere (mit Weiß lässt sich etwas wegmalen).`, display = { type: 'drawing', svg: r.clean, strokes: done };
+        const used = new Set(jobs.filter((j) => j.c).map((j) => j.c.rgb.join())).size, text = `${gone.length ? `Die alte Fassung von ${gone.length} ${gone.length === 1 ? 'Form' : 'Formen'} wurde vorher weggemalt. ` : ''}${done} Striche gezeichnet${used ? ` in ${used} Farben` : ', alles in der gerade gewählten Farbe, denn eine Farbpalette war nicht zu sehen'}. ${r.shapes && r.shapes.length ? `\nSo sitzen die Flächen:\n${r.shapes.join('\n')}\n` : ''}${(r.flips || []).length ? `ACHTUNG, steht auf der Spitze: ${r.flips.map((x) => x.name).join(', ')}. Gehört die Spitze nach oben, wie bei einem Dach, ist das Bild noch falsch. Dann rufe draw noch einmal auf, entweder mit deiner ganzen verbesserten Zeichnung (die falsche Form wird dabei weggemalt) oder nur mit svg = <svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.viewBox.map((v) => +v.toFixed(1)).join(' ')}">${r.flips.map((x) => x.svg).join('')}</svg>${inp.area ? ` und area = [${inp.area.join(',')}]` : ''}.\n` : ''}${match.same.length ? `Im Programm sehen diese Farben gleich aus: ${match.same.slice(0, 4).map(([a, b]) => `rgb ${a.join('/')} und rgb ${b.join('/')}`).join('; ')}. Was davon aufeinander liegt, ist nicht zu unterscheiden, nimm dort eine deutlich andere Farbe.\n` : ''}Vergleiche Liste und Bild mit dem echten Vorbild: Steht etwas auf dem Kopf, fehlt etwas, verdeckt sich etwas? Zum Verbessern nur die betroffenen Teile neu zeichnen, was später kommt, übermalt das Frühere (mit Weiß lässt sich etwas wegmalen).`, display = { type: 'drawing', svg: r.clean, strokes: done };
         try { const a = ctx.screen.toRel(box.x, box.y), b = ctx.screen.toRel(box.x + box.w, box.y + box.h), shot = await ctx.screen.capture({ hideSoul: true, region: [...a, ...b] }), { withImage } = require('./index'); return { content: withImage(shot.base64, text), text, display }; } catch { return { text, display }; }
       },
     },
@@ -203,4 +214,4 @@ function tools() {
   ];
 }
 
-module.exports = { tools, pickElements, resetElements: () => { lastElements = []; } };
+module.exports = { tools, outdated, pickElements, resetElements: () => { lastElements = []; } };

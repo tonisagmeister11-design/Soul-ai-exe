@@ -274,3 +274,8 @@ test('Soul never types into a window it did not open or choose, and not into its
   wins = [own, con, pad]; await run('window', { action: 'focus', title: 'Soul' }); assert.equal(front, pad, 'a program whose title contains Soul can still be chosen'); front = own; // the chat is in front again
   await run('keyboard', { text: 'Welt' }); assert.deepEqual(typed, [[pad.title, 'Welt']]);
 });
+test('a corrected drawing replaces only its own wrong shapes, an addition takes nothing away', () => {
+  const { outdated } = require('../src/main/tools/pc'), b = (...ids) => ids.map((id) => ({ id })), ids = (l) => l.map((x) => x.id), prev = { key: 'k', boxes: b('dach alt', 'wand', 'tür', 'sonne') };
+  assert.deepEqual(ids(outdated(prev, 'k', b('dach neu', 'wand', 'tür', 'sonne'))), ['dach alt']); assert.deepEqual(outdated(prev, 'k', b('baum')), []); assert.deepEqual(outdated(prev, 'k', b('wand', 'baum', 'haus')), [], 'another picture');
+  assert.deepEqual(outdated(prev, 'anderes Fenster', b('dach neu', 'wand', 'tür', 'sonne')), []); assert.deepEqual(outdated(null, 'k', b('wand')), []);
+});
