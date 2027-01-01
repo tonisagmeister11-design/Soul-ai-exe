@@ -67,6 +67,19 @@ public class WesenClient {
 }
 ```
 
+```java neoforge/WesenClient.java
+public class WesenClient {
+	private static final DependentDeferredRegister.EntityRenderers RENDERER = DependentDeferredRegister.createEntityRenderers(Beispiel.MOD_ID);
+
+	static void init(IEventBus modBus) {
+		RENDERER.registerRenderer(ModEntities.WAECHTER, WaechterRenderer::new);
+		RENDERER.registerRenderer(ModEntities.EISKUGEL, ThrownItemRenderer<EisKugel>::new); // zeigt den Gegenstand selbst
+		RENDERER.register(modBus);
+		modBus.addListener((EntityRenderersEvent.RegisterLayerDefinitions e) -> e.registerLayerDefinition(WaechterModel.EBENE, WaechterModel::bauen));
+	}
+}
+```
+
 Feste Bewegungen (Tanzen, Zubeißen) beschreibt man als `AnimationDefinition.Builder.withLength(sekunden)` mit `KeyframeAnimations.degreeVec`, startet sie im Wesen über `AnimationState.start(tickCount)` und spielt sie im Modell mit `definition.bake(root).apply(state.animation, state.ageInTicks)` ab. Blockbench exportiert Modelle und Animationen in genau dieser Form („Modded Entity“, Mojang-Namen).
 
 ältere:

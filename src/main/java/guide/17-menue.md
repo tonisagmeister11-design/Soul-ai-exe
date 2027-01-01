@@ -67,6 +67,13 @@ public class ModMenus {
 }
 ```
 
+```java neoforge/ModMenus.java
+public class ModMenus {
+	public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, Beispiel.MOD_ID);
+	public static final DeferredHolder<MenuType<?>, MenuType<MuehleMenu>> MUEHLE = MENUS.register("muehle", () -> new MenuType<>(MuehleMenu::new, FeatureFlags.VANILLA_SET));
+}
+```
+
 ```java fabric/BeispielClient.java
 public class BeispielClient implements ClientModInitializer {
 	@Override
@@ -76,6 +83,23 @@ public class BeispielClient implements ClientModInitializer {
 		WesenClient.init();
 		TastenUndHud.init();
 		NetzwerkClient.init();
+	}
+}
+```
+
+```java neoforge/BeispielClient.java
+/** Eigene Startklasse nur für den Client. */
+@Mod(value = Beispiel.MOD_ID, dist = Dist.CLIENT)
+public class BeispielClient {
+	private static final DependentDeferredRegister.MenuScreen SCREENS = DependentDeferredRegister.createMenuScreens(Beispiel.MOD_ID);
+
+	public BeispielClient(IEventBus modBus) {
+		SCREENS.registerScreen(ModMenus.MUEHLE, MuehleScreen::new);
+		SCREENS.register(modBus);
+		WesenClient.init(modBus);
+		PartikelClient.init(modBus);
+		TastenUndHud.init(modBus);
+		NetzwerkClient.init(modBus);
 	}
 }
 ```

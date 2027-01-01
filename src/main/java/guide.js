@@ -1,0 +1,56 @@
+'use strict';
+// The Minecraft guide: chapters in guide/*.md, written for the brains and checked by compiling every example against the real game.
+// Format of a chapter: "# title", "für: loaders", "wörter: search words", text, code blocks "```java <loader>/<File>.java", and at the
+// end "ältere:" with lines "- <version>: how it was called up to that version".
+const fs = require('fs');
+const path = require('path');
+const DIR = path.join(__dirname, 'guide');
+const LOADERS = ['fabric', 'neoforge', 'forge', 'paper', 'datapack'];
+const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+const plain = (t) => String(t).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+const STOP = new Set('und oder der die das den dem des ein eine einen einem einer eines mit fuer von vom zum zur bei beim auf aus ist sind soll sollen wird werden kann koennen mir mich dir ich du er sie es wir ihr wie was wer bitte mach mache machen erstelle erstellen bau baue schreib schreibe programmiere neue neuen neues neuer minecraft mod mods plugin plugins version fabric neoforge forge paper spigot bukkit java the and for with that this auch noch dann wenn nicht mein meine meinen meiner eigene eigener eigenes eigenen hat haben gibt geben immer alle alles ganz einfach jetzt'.split(' '));
+const words = (t) => [...new Set(plain(t).replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^a-z0-9.]+/).map((w) => w.replace(/^\.+|\.+$/g, '')).filter((w) => w.length > 2 && !STOP.has(w)))];
+
+let chapters = null;
+function parse(file) {
+  const raw = fs.readFileSync(path.join(DIR, file), 'utf8').replace(/\r/g, ''), title = /^# (.+)$/m.exec(raw)[1].trim(), head = (k) => ((new RegExp('^' + k + ': *(.*)$', 'm').exec(raw) || [])[1] || '').trim();
+  let body = raw.replace(/^# .+\n/, '').replace(/^(für|wörter|kern): .*\n/gm, '').trim(); const at = body.search(/^ältere:$/m), older = []; if (at >= 0) { for (const l of body.slice(at).split('\n').slice(1)) { const m = /^- (\d[\d.]*): (.+)$/.exec(l); if (m) older.push({ v: m[1], text: m[2] }); } body = body.slice(0, at).trim(); }
+  const parts = []; let last = 0; for (const m of body.matchAll(/```(\w*)(?: (beide|fabric|neoforge|forge|paper)\/(\S+))?\n([\s\S]*?)```/g)) { if (m.index > last) parts.push({ text: body.slice(last, m.index).trim() }); parts.push({ lang: m[1], loader: m[2] || '', file: m[3] || '', code: m[4].trimEnd() }); last = m.index + m[0].length; } if (last < body.length) parts.push({ text: body.slice(last).trim() });
+  return { file, id: file.replace(/^\d+-|\.md$/g, ''), title, loaders: head('für').split(/\s+/).filter(Boolean), keys: words(head('wörter')), title_: words(title), names: new Set(words(parts.map((p) => (p.file || '').replace(/\.java$/, '').replace(/([a-z])([A-Z])/g, '$1 $2')).join(' '))), text_: plain(parts.map((p) => p.text || '').join(' ')), parts: parts.filter((p) => p.code || p.text), older, core: head('kern') === 'ja' };
+}
+function all() { if (!chapters) chapters = fs.readdirSync(DIR).filter((f) => f.endsWith('.md')).sort().map(parse); return chapters; }
+const titles = () => all().filter((c) => !c.core).map((c) => c.title);
+const contents = () => all().map((c) => `- ${c.title}`).join('\n');
+
+const alike = (a, b) => a === b || (a.length > 3 && b.length > 3 && (a.startsWith(b) || b.startsWith(a) || (a.length > 5 && b.length > 5 && (a.includes(b) || b.includes(a)))));
+function score(c, q) { let n = 0; for (const w of q) { if (c.keys.some((k) => k === w)) n += 5; else if (c.keys.some((k) => alike(k, w))) n += 3; if (c.title_.some((k) => alike(k, w))) n += 3; if (c.names.has(w)) n += 1; else if (w.length > 4 && c.text_.includes(w)) n += 0.7; } return n; }
+const fitting = (c, loader) => !loader || !c.loaders.length || c.loaders.includes(loader) || (loader === 'forge' && c.loaders.includes('neoforge'));
+
+/** Shared examples name what was registered like on Fabric. On NeoForge that is a holder, the thing itself comes from get(). */
+const neo = (code) => code.replace(/\bMod(?:Items|Blocks|Tools|Food|Components|BlockEntities|Menus|Entities|Sounds|Rezepte)\.[A-Z][A-Z_]+\b(?!\s*[.(])/g, '$&.get()');
+
+/** One chapter as text for this loader and version. Names of older versions are only shown to those who need them. */
+function render(c, { loader = '', version = '' } = {}) {
+  const L = [`## ${c.title}`], want = loader && loader !== 'datapack' ? loader : 'fabric', old = version ? c.older.filter((o) => cmp(o.v, version) >= 0) : [], past = !!version && old.length > 0;
+  if (past) { L.push(`Dein Projekt ist für ${version}. Der Code unten zeigt die neueste Version. So hieß es früher (die Angaben gelten für die genannte Version und ältere, die letzte passt am besten):`, ...old.map((o) => `- ${o.v}: ${o.text}`)); }
+  for (const p of c.parts) { if (p.text) { L.push(p.text); continue; } if (p.loader && p.loader !== want && !(p.loader === 'beide' && want !== 'paper')) continue; L.push((p.file ? `${p.file}:\n` : '') + '```' + p.lang + '\n' + (p.loader === 'beide' && want !== 'fabric' ? neo(p.code) : p.code) + '\n```'); }
+  if (!past && !version && c.older.length) L.push('In älteren Versionen:', ...c.older.map((o) => `- ${o.v}: ${o.text}`)); return L.join('\n');
+}
+
+/** The chapters that fit a topic, best first, as long as they fit into the budget (characters). */
+function find(topic, { loader = '', version = '', budget = 14000, max = 3, min = 3, skip = [] } = {}) {
+  const q = words(topic), v = /\b(1\.\d{1,2}(?:\.\d{1,2})?|2[6-9]\.\d(?:\.\d)?)\b/.exec(topic); if (!version && v) version = v[1]; if (!loader) loader = LOADERS.find((l) => new RegExp('\\b' + l, 'i').test(topic)) || (/\b(spigot|bukkit|plugins?)\b/i.test(topic) ? 'paper' : /datenpaket/i.test(topic) ? 'datapack' : '');
+  const hits = all().filter((c) => !skip.includes(c.title)).map((c) => ({ c, n: score(c, q) * (fitting(c, loader) ? 1 : 0.25) + (version && c.id.includes(version.split('.').slice(0, 2).join('.')) ? 6 : 0) })).filter((x) => x.n >= min).sort((a, b) => b.n - a.n), out = []; let room = budget;
+  for (const { c, n } of hits.slice(0, max)) { if (out.length && n < hits[0].n * 0.45) break; const text = render(c, { loader, version }); if (text.length > room) { if (out.length) continue; out.push({ title: c.title, text: text.slice(0, room) + '\n…' }); break; } room -= text.length; out.push({ title: c.title, text }); }
+  return out;
+}
+
+const ABOUT = /minecraft|\bmods?\b|modding|\bfabric\b|\b(neo)?forge\b|\bpaper(mc)?\b|\bspigot\b|\bbukkit\b|datapack|datenpaket|resource ?pack|ressourcenpaket|\bcreeper|redstone|enderman|nether\b/i;
+const isMinecraft = (text) => ABOUT.test(String(text || ''));
+/** What every brain gets to read by itself as soon as it is about Minecraft: the basics once, then the chapters for this request. */
+function forPrompt(text, { kind = '', version = '', shown = [], budget = 9000 } = {}) {
+  const game = ['fabric', 'neoforge', 'forge', 'paper'].includes(kind); if (!game && !isMinecraft(text)) return null; const first = !shown.length, core = first ? all().filter((c) => c.core).map((c) => render(c, { loader: kind, version })).join('\n\n') : '';
+  const list = find(text, { loader: game ? kind : '', version, budget: Math.max(2500, budget - core.length), max: 2, min: 4, skip: shown }); if (!core && !list.length) return null;
+  return { titles: [...(first ? all().filter((c) => c.core).map((c) => c.title) : []), ...list.map((c) => c.title)], text: ['MINECRAFT-WISSEN (geprüft, gilt mehr als deine Erinnerung)', core, ...list.map((c) => c.text), first ? `Weitere Kapitel öffnest du mit minecraft_guide: ${titles().filter((t) => !list.some((c) => c.title === t)).join(', ')}.` : ''].filter(Boolean).join('\n\n') };
+}
+module.exports = { all, neo, find, render, titles, contents, forPrompt, isMinecraft, cmp, LOADERS };

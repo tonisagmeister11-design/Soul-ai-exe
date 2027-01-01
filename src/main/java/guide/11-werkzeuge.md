@@ -22,6 +22,23 @@ public class ModTools {
 }
 ```
 
+```java neoforge/ModTools.java
+public class ModTools {
+	public static final TagKey<Item> REPARATUR = TagKey.create(Registries.ITEM, Beispiel.id("rubin_reparatur"));
+	public static final ToolMaterial RUBIN = new ToolMaterial(BlockTags.INCORRECT_FOR_DIAMOND_TOOL, 1800, 8.5F, 3.5F, 16, REPARATUR);
+	public static final DeferredItem<BrennSchwert> SCHWERT = ModItems.ITEMS.registerItem("rubin_schwert", BrennSchwert::new, p -> p.sword(RUBIN, 3, -2.4F));
+	public static final DeferredItem<Item> SPITZHACKE = ModItems.ITEMS.registerSimpleItem("rubin_spitzhacke", p -> p.pickaxe(RUBIN, 1, -2.8F));
+	public static final DeferredItem<Item> AXT = ModItems.ITEMS.registerSimpleItem("rubin_axt", p -> p.axe(RUBIN, 5, -3)); // ebenso shovel, hoe, spear
+
+	// Rüstung: Aussehen steht in assets/<id>/equipment/rubin.json, Texturen in textures/entity/equipment/humanoid(_leggings)/rubin.png
+	public static final ResourceKey<EquipmentAsset> AUSSEHEN = ResourceKey.create(EquipmentAssets.ROOT_ID, Beispiel.id("rubin"));
+	public static final ArmorMaterial RUESTUNG = new ArmorMaterial(33, Map.of(ArmorType.HELMET, 3, ArmorType.CHESTPLATE, 8, ArmorType.LEGGINGS, 6, ArmorType.BOOTS, 3), 12, SoundEvents.ARMOR_EQUIP_DIAMOND, 2.0F, 0.0F, REPARATUR, AUSSEHEN);
+	public static final DeferredItem<Item> HELM = ModItems.ITEMS.registerSimpleItem("rubin_helm", p -> p.humanoidArmor(RUESTUNG, ArmorType.HELMET).durability(ArmorType.HELMET.getDurability(33)));
+
+	public static void init() {} // lädt die Klasse, bevor die Register schließen
+}
+```
+
 ```java beide/BrennSchwert.java
 public class BrennSchwert extends Item {
 	public BrennSchwert(Properties props) { super(props); }

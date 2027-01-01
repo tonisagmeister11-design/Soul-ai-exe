@@ -14,6 +14,17 @@ public class ModFood {
 }
 ```
 
+```java neoforge/ModFood.java
+public class ModFood {
+	static final FoodProperties WERTE = new FoodProperties.Builder().nutrition(6).saturationModifier(0.8F).alwaysEdible().build();
+	static final Consumable WIRKUNG = Consumables.defaultFood().consumeSeconds(1.2F).onConsume(new ApplyStatusEffectsConsumeEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 1), 1.0F)).build(); // 1.0F = 100 %
+	public static final DeferredItem<Item> BEERE = ModItems.ITEMS.registerSimpleItem("zauberbeere", p -> p.food(WERTE, WIRKUNG));
+	public static final DeferredItem<Item> KOHLE = ModItems.ITEMS.registerSimpleItem("glutkohle", p -> p.cookingFuel(ContextIntProviders.COOKING_TIME_COAL).compostable(ContextIntProviders.COMPOSTABLE_ALWAYS_ADD_ONE));
+
+	public static void init() {}
+}
+```
+
 Etwas aufladen wie einen Bogen: in `use` `player.startUsingItem(hand)` und `InteractionResult.CONSUME`, dazu `getUseDuration`, `getUseAnimation` und `releaseUsing` überschreiben.
 
 ältere:

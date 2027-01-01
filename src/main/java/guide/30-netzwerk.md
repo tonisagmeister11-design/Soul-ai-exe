@@ -45,12 +45,36 @@ public class Netzwerk {
 }
 ```
 
+```java neoforge/Netzwerk.java
+public class Netzwerk {
+	/** Auf dem modBus, läuft auf beiden Seiten. */
+	public static void anmelden(RegisterPayloadHandlersEvent e) {
+		PayloadRegistrar r = e.registrar("1"); // Version des Protokolls
+		r.playToServer(SprungPaket.TYPE, SprungPaket.CODEC, (paket, ctx) -> SprungPaket.ausfuehren(paket, (ServerPlayer) ctx.player()));
+		r.playToClient(ManaPaket.TYPE, ManaPaket.CODEC); // was der Client damit tut, steht in NetzwerkClient
+	}
+
+	public static void mana(ServerPlayer player, int wert) { PacketDistributor.sendToPlayer(player, new ManaPaket(wert)); }
+	/** An alle, die das Wesen gerade sehen. */
+	public static void anZuschauer(Entity wesen, int wert) { PacketDistributor.sendToPlayersTrackingEntity(wesen, new ManaPaket(wert)); }
+}
+```
+
 ```java fabric/NetzwerkClient.java
 public class NetzwerkClient {
 	static int mana;
 
 	static void init() { ClientPlayNetworking.registerGlobalReceiver(ManaPaket.TYPE, (paket, ctx) -> mana = paket.wert()); }
 	static void springen() { ClientPlayNetworking.send(new SprungPaket(2)); }
+}
+```
+
+```java neoforge/NetzwerkClient.java
+public class NetzwerkClient {
+	static int mana;
+
+	static void init(IEventBus modBus) { modBus.addListener((RegisterClientPayloadHandlersEvent e) -> e.register(ManaPaket.TYPE, (paket, ctx) -> mana = paket.wert())); }
+	static void springen() { ClientPacketDistributor.sendToServer(new SprungPaket(2)); }
 }
 ```
 

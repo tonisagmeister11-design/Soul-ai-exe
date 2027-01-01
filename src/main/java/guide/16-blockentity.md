@@ -73,10 +73,20 @@ public class MuehleBlock extends BaseEntityBlock {
 
 ```java fabric/ModBlockEntities.java
 public class ModBlockEntities {
-	public static final Block MUEHLE_BLOCK = ModBlocks.register("muehle", MuehleBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.FURNACE));
+	public static final Block MUEHLE_BLOCK = ModBlocks.register("muehle", MuehleBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).strength(3.5f));
 	public static final BlockEntityType<MuehleEntity> MUEHLE = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Beispiel.id("muehle"), FabricBlockEntityTypeBuilder.create(MuehleEntity::new, MUEHLE_BLOCK).build());
 
 	public static void init() {}
+}
+```
+
+```java neoforge/ModBlockEntities.java
+public class ModBlockEntities {
+	private static final DeferredRegister<BlockEntityType<?>> TYPEN = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Beispiel.MOD_ID);
+	public static final DeferredBlock<MuehleBlock> MUEHLE_BLOCK = ModBlocks.mitItem(ModBlocks.BLOCKS.registerBlock("muehle", MuehleBlock::new, p -> p.strength(3.5f)));
+	public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MuehleEntity>> MUEHLE = TYPEN.register("muehle", () -> new BlockEntityType<>(MuehleEntity::new, MUEHLE_BLOCK.get()));
+
+	public static void init(IEventBus modBus) { TYPEN.register(modBus); }
 }
 ```
 

@@ -74,6 +74,23 @@ public class ModEntities {
 }
 ```
 
+```java neoforge/ModEntities.java
+public class ModEntities {
+	private static final DeferredRegister.Entities TYPEN = DeferredRegister.createEntities(Beispiel.MOD_ID);
+	public static final DeferredHolder<EntityType<?>, EntityType<Waechter>> WAECHTER = TYPEN.registerEntityType("waechter", Waechter::new, MobCategory.MONSTER, b -> b.sized(0.8F, 2.2F).eyeHeight(2.0F).clientTrackingRange(8));
+	public static final DeferredHolder<EntityType<?>, EntityType<EisKugel>> EISKUGEL = TYPEN.registerEntityType("eiskugel", EisKugel::new, MobCategory.MISC, b -> b.sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(10));
+	public static final DeferredItem<SpawnEggItem> WAECHTER_EI = ModItems.ITEMS.registerItem("waechter_spawn_egg", p -> new SpawnEggItem(p.spawns(WAECHTER.get())));
+	public static final DeferredItem<EisKugelItem> EISKUGEL_ITEM = ModItems.ITEMS.registerItem("eiskugel", EisKugelItem::new, p -> p.stacksTo(16));
+
+	public static void init(IEventBus modBus) {
+		TYPEN.register(modBus);
+		modBus.addListener((EntityAttributeCreationEvent e) -> e.put(WAECHTER.get(), Waechter.attribute().build()));
+		modBus.addListener((RegisterSpawnPlacementsEvent e) -> e.register(WAECHTER.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Monster::checkMonsterSpawnRules, RegisterSpawnPlacementsEvent.Operation.REPLACE));
+		// In welchen Biomen: data/<id>/neoforge/biome_modifier/waechter.json mit "type":"neoforge:add_spawns"
+	}
+}
+```
+
 Ein eigenes Ziel erbt von `Goal`: `canUse()` (soll es starten), `canContinueToUse()`, `start()`, `tick()`, `stop()` und im Konstruktor `setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK))`. Zwei Ziele mit demselben Flag laufen nie gleichzeitig. Gelaufen wird mit `mob.getNavigation().moveTo(x, y, z, tempo)`.
 Boss: `ServerBossEvent` als Feld, in `startSeenByPlayer` `addPlayer`, in `stopSeenByPlayer` `removePlayer`, in `customServerAiStep` `setProgress(getHealth() / getMaxHealth())`.
 Testen ohne Spieler: `/summon <id>:waechter 0 -60 0` und `/data get entity @e[type=<id>:waechter,limit=1]`.

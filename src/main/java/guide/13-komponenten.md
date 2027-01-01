@@ -28,6 +28,15 @@ public class ModComponents {
 }
 ```
 
+```java neoforge/ModComponents.java
+public class ModComponents {
+	private static final DeferredRegister.DataComponents TYPEN = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, Beispiel.MOD_ID);
+	public static final DeferredHolder<DataComponentType<?>, DataComponentType<Ladung>> LADUNG = TYPEN.registerComponentType("ladung", b -> b.persistent(Ladung.CODEC).networkSynchronized(Ladung.STREAM));
+
+	public static void init(IEventBus modBus) { TYPEN.register(modBus); }
+}
+```
+
 Benutzen: `stack.get(TYP)` (kann null sein), `stack.getOrDefault(TYP, wert)`, `stack.set(TYP, neu)`, `stack.update(TYP, wert, alt -> neu)`, `stack.remove(TYP)`, `stack.has(TYP)`. Grundwert für alle Stapel: `new Item.Properties().component(TYP, wert)`. Eingebaut sind unter anderem `DataComponents.CUSTOM_NAME`, `LORE`, `ENCHANTMENTS`, `ATTRIBUTE_MODIFIERS`, `CUSTOM_MODEL_DATA`, `CUSTOM_DATA` (freies NBT), `CONTAINER`, `DAMAGE`, `MAX_STACK_SIZE`, `UNBREAKABLE`, `TOOL`, `WEAPON`, `EQUIPPABLE`, `CONSUMABLE`.
 Im Befehl: `/give @s stick[custom_name="Stab",unbreakable={}]`.
 

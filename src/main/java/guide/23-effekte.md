@@ -42,12 +42,33 @@ public class ModEffects {
 }
 ```
 
+```java neoforge/ModEffects.java
+import net.minecraft.world.item.alchemy.Potion;
+
+public class ModEffects {
+	private static final DeferredRegister<MobEffect> EFFEKTE = DeferredRegister.create(Registries.MOB_EFFECT, Beispiel.MOD_ID);
+	private static final DeferredRegister<Potion> TRAENKE = DeferredRegister.create(Registries.POTION, Beispiel.MOD_ID);
+	public static final DeferredHolder<MobEffect, FrostEffekt> FROST = EFFEKTE.register("frost", FrostEffekt::new); // ein DeferredHolder ist selbst ein Holder<MobEffect>
+	public static final DeferredHolder<Potion, Potion> FROST_TRANK = TRAENKE.register("frost", () -> new Potion("frost", new MobEffectInstance(FROST, 900)));
+
+	// Verzauberungen und Schadensarten sind reine Daten (JSON), im Code steht nur ihr Schlüssel
+	public static final ResourceKey<Enchantment> BLITZ = ResourceKey.create(Registries.ENCHANTMENT, Beispiel.id("blitz"));
+	public static final ResourceKey<DamageType> MAHLWERK = ResourceKey.create(Registries.DAMAGE_TYPE, Beispiel.id("mahlwerk"));
+
+	public static int stufe(Level level, ItemStack stack, ResourceKey<Enchantment> key) { return EnchantmentHelper.getItemEnchantmentLevel(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key), stack); }
+
+	public static void mahlen(ServerLevel level, Entity opfer) { opfer.hurtServer(level, level.damageSources().source(MAHLWERK), 3); }
+
+	public static void init(IEventBus modBus) { EFFEKTE.register(modBus); TRAENKE.register(modBus); }
+}
+```
+
 Bild des Effekts: `assets/<id>/textures/mob_effect/frost.png` (18x18), Name `effect.<id>.frost`, Tränke `item.minecraft.potion.effect.frost`.
 Schadensart `data/<id>/damage_type/mahlwerk.json`: `{"message_id":"mahlwerk","exhaustion":0.1,"scaling":"when_caused_by_living_non_player"}`, Todesmeldung `death.attack.mahlwerk`: `%1$s wurde gemahlen`.
 
 Verzauberung `data/<id>/enchantment/blitz.json`, hier Gift beim Treffer:
 ```json
-{"description":{"translate":"enchantment.beispiel.gift"},"supported_items":"#minecraft:enchantable/sword","weight":5,"max_level":3,"min_cost":{"base":10,"per_level_above_first":8},"max_cost":{"base":40,"per_level_above_first":8},"anvil_cost":2,"slots":["mainhand"],
+{"description":{"translate":"enchantment.beispiel.gift"},"supported_items":"#minecraft:enchantable/melee_weapon","weight":5,"max_level":3,"min_cost":{"base":10,"per_level_above_first":8},"max_cost":{"base":40,"per_level_above_first":8},"anvil_cost":2,"slots":["mainhand"],
 "effects":{"minecraft:post_attack":[{"enchanted":"attacker","affected":"victim","effect":{"type":"minecraft:apply_mob_effect","to_apply":"minecraft:poison","min_duration":2,"max_duration":{"type":"minecraft:linear","base":3,"per_level_above_first":2},"min_amplifier":0,"max_amplifier":1}}]}}
 ```
 Damit sie im Zaubertisch vorkommt, in den Tag `data/minecraft/tags/enchantment/in_enchanting_table.json`. Weitere Wirkungen: `minecraft:damage`, `minecraft:attributes`, `minecraft:block_experience`, `minecraft:tick`, `minecraft:location_changed`; Typen: `ignite`, `summon_entity`, `explode`, `spawn_particles`, `run_function`, `replace_block`, `all_of`.

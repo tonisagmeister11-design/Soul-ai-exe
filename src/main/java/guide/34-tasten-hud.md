@@ -28,7 +28,34 @@ public class TastenUndHud {
 }
 ```
 
-```java fabric/InfoScreen.java
+```java neoforge/TastenUndHud.java
+public class TastenUndHud {
+	private static final KeyMapping.Category GRUPPE = new KeyMapping.Category(Beispiel.id("tasten"));
+	private static final KeyMapping SPRUNG = new KeyMapping("key.beispiel.sprung", InputConstants.Type.KEYBOARD, InputConstants.KEY_G, GRUPPE);
+	private static final KeyMapping MENUE = new KeyMapping("key.beispiel.menue", InputConstants.Type.KEYBOARD, InputConstants.KEY_K, GRUPPE);
+
+	static void init(IEventBus modBus) {
+		modBus.addListener((RegisterKeyMappingsEvent e) -> { e.registerCategory(GRUPPE); e.register(SPRUNG); e.register(MENUE); });
+		modBus.addListener((RegisterHudLayersEvent e) -> e.registerAbove(VanillaHudLayers.HOTBAR, Beispiel.id("mana"), TastenUndHud::mana));
+		NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
+			Minecraft client = Minecraft.getInstance();
+			while (SPRUNG.consumeClick()) if (client.player != null) NetzwerkClient.springen();
+			while (MENUE.consumeClick()) client.gui.setScreen(new InfoScreen(client.gui.screen()));
+		});
+	}
+
+	private static void mana(GuiGraphicsExtractor g) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || client.player.isSpectator()) return;
+		int breite = 80, x = (g.guiWidth() - breite) / 2, y = g.guiHeight() - 60;
+		g.fill(x - 1, y - 1, x + breite + 1, y + 6, 0xC0101018); // Farbe ist ARGB, die ersten zwei Stellen sind die Deckkraft
+		g.fill(x, y, x + breite * NetzwerkClient.mana / 20, y + 5, 0xFF4090FF);
+		g.centeredText(client.font, Component.translatable("hud.beispiel.mana", NetzwerkClient.mana), g.guiWidth() / 2, y - 10, 0xFFFFFFFF);
+	}
+}
+```
+
+```java beide/InfoScreen.java
 public class InfoScreen extends Screen {
 	private final Screen vorher;
 	private EditBox name;

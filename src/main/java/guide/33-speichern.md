@@ -17,6 +17,21 @@ public class ModDaten {
 }
 ```
 
+```java neoforge/ModDaten.java
+public class ModDaten {
+	public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Beispiel.MOD_ID);
+	/** Mana am Spieler: wird gespeichert, zum eigenen Client geschickt und bleibt nach dem Tod. */
+	public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> MANA = ATTACHMENTS.register("mana", () -> AttachmentType.builder(() -> 20).serialize(Codec.INT.fieldOf("wert")).sync((wesen, an) -> wesen == an, ByteBufCodecs.VAR_INT).copyOnDeath().build());
+
+	static boolean verbrauchen(ServerPlayer player, int menge) {
+		int jetzt = player.getData(MANA);
+		if (jetzt < menge) return false;
+		player.setData(MANA, jetzt - menge); // neuen Wert setzen, nie am alten Objekt ändern
+		return true;
+	}
+}
+```
+
 ```java beide/Konten.java
 /** Eine Liste für die ganze Welt, liegt unter <welt>/data. */
 public class Konten extends SavedData {
@@ -53,6 +68,17 @@ public class Einstellungen {
 			return neu;
 		} catch (IOException | JsonSyntaxException e) { Beispiel.LOGGER.error("Einstellungen nicht lesbar, nehme Grundwerte", e); return new Einstellungen(); }
 	}
+}
+```
+
+```java neoforge/Einstellungen.java
+/** NeoForge legt config/beispiel-local.toml selbst an, prüft die Werte und lädt Änderungen nach. */
+public class Einstellungen {
+	private static final ModConfigSpec.Builder B = new ModConfigSpec.Builder();
+	public static final ModConfigSpec.IntValue REICHWEITE = B.comment("Reichweite in Blöcken").defineInRange("reichweite", 16, 1, 64);
+	public static final ModConfigSpec.BooleanValue PARTIKEL = B.comment("Funken anzeigen").define("partikel", true);
+	static final ModConfigSpec SPEC = B.build();
+	// Lesen im Spiel: Einstellungen.REICHWEITE.get()
 }
 ```
 

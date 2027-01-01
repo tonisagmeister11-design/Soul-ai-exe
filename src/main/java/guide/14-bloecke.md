@@ -24,6 +24,19 @@ public class ModBlocks {
 }
 ```
 
+```java neoforge/ModBlocks.java
+public class ModBlocks {
+	public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Beispiel.MOD_ID);
+
+	public static final DeferredBlock<Block> RUBIN_BLOCK = mitItem(BLOCKS.registerSimpleBlock("rubin_block", p -> p.mapColor(MapColor.COLOR_RED).strength(5.0F, 6.0F).sound(BlockSoundSets.METAL).requiresCorrectToolForDrops()));
+	public static final DeferredBlock<DropExperienceBlock> RUBIN_ERZ = mitItem(BLOCKS.registerBlock("rubin_erz", p -> new DropExperienceBlock(UniformInt.of(3, 7), p), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.DIAMOND_ORE)));
+	public static final DeferredBlock<StairBlock> RUBIN_TREPPE = mitItem(BLOCKS.registerBlock("rubin_treppe", p -> new StairBlock(RUBIN_BLOCK.get().defaultBlockState(), p), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_STAIRS)));
+	public static final DeferredBlock<LampenBlock> LAMPE = mitItem(BLOCKS.registerBlock("lampe", LampenBlock::new, p -> p.strength(0.3F).sound(BlockSoundSets.GLASS).lightLevel(state -> state.getValue(LampenBlock.AN) ? 15 : 0)));
+
+	static <T extends Block> DeferredBlock<T> mitItem(DeferredBlock<T> block) { ModItems.ITEMS.registerSimpleBlockItem(block); return block; }
+}
+```
+
 `strength(Härte, Sprengfestigkeit)`: Erde 0.5, Holz 2/3, Stein 1.5/6, Erz 3, Eisenblock 5/6, Obsidian 50/1200, unzerstörbar -1/3600000. Weitere: `noCollision`, `noOcclusion` (bei allem, was kein voller Würfel ist, sonst fehlen die Nachbarflächen), `instabreak`, `randomTicks`, `friction`, `pushReaction`, `ignitedByLava`.
 
 Diese Dateien gehören dazu:
@@ -32,7 +45,7 @@ Diese Dateien gehören dazu:
 - `assets/<id>/items/rubin_block.json`: `{"model":{"type":"minecraft:model","model":"<id>:block/rubin_block"}}`
 - `assets/<id>/textures/block/rubin_block.png`, Sprache `block.<id>.rubin_block`
 - `data/<id>/loot_table/blocks/rubin_block.json`, ohne die lässt der Block nichts fallen:
-`{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"<id>:rubin_block"}],"conditions":[{"condition":"minecraft:survives_explosion"}]}]}`
+`{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"<id>:rubin_block"}],"condition":{"type":"minecraft:survives_explosion"}}]}`
 - `data/minecraft/tags/block/mineable/pickaxe.json` und bei `requiresCorrectToolForDrops` zusätzlich `needs_stone_tool.json`, `needs_iron_tool.json` oder `needs_diamond_tool.json`: `{"values":["<id>:rubin_block"]}`. Fehlt der Tag, bekommt man auch mit der besten Spitzhacke nichts.
 
 ältere:

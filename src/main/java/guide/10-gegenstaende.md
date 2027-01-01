@@ -26,6 +26,20 @@ public class ModItems {
 }
 ```
 
+```java neoforge/ModItems.java
+public class ModItems {
+	public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(Beispiel.MOD_ID);
+	public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Beispiel.MOD_ID);
+
+	// Die ID setzt registerItem selbst. Ein DeferredItem ist ein Platzhalter: das echte Item gibt es erst nach dem Start mit .get()
+	public static final DeferredItem<Item> RUBIN = ITEMS.registerSimpleItem("rubin");
+	public static final DeferredItem<StabItem> STAB = ITEMS.registerItem("stab", StabItem::new, p -> p.stacksTo(1).durability(250).rarity(Rarity.RARE));
+
+	public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("alles", () -> CreativeModeTab.builder().title(Component.translatable("itemGroup.beispiel.alles")).icon(() -> new ItemStack(RUBIN.get())).displayItems((params, out) -> { out.accept(RUBIN.get()); out.accept(STAB.get()); }).build());
+	// In einen vorhandenen Reiter: modBus.addListener((BuildCreativeModeTabContentsEvent e) -> { if (e.getTabKey() == CreativeModeTabs.INGREDIENTS) e.accept(RUBIN.get()); });
+}
+```
+
 Verhalten kommt in eine eigene Klasse. Die wichtigen Methoden von `Item`: `use` (Rechtsklick in die Luft), `useOn` (auf einen Block), `interactLivingEntity` (auf ein Wesen), `hurtEnemy` (nach einem Treffer), `mineBlock`, `inventoryTick` (jeden Tick, nur Server), `finishUsingItem`, `releaseUsing`, `getUseDuration`.
 
 ```java beide/StabItem.java

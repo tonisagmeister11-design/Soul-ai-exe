@@ -28,11 +28,45 @@ public class Beispiel implements ModInitializer {
 }
 ```
 
+```java neoforge/Beispiel.java
+import com.mojang.logging.LogUtils;
+import net.neoforged.fml.config.ModConfig;
+
+@Mod(Beispiel.MOD_ID)
+public class Beispiel {
+	public static final String MOD_ID = "beispiel";
+	public static final Logger LOGGER = LogUtils.getLogger();
+
+	public static Identifier id(String name) { return Identifier.fromNamespaceAndPath(MOD_ID, name); }
+
+	/** modBus: Anmelden und Start. NeoForge.EVENT_BUS: alles, was im laufenden Spiel passiert. */
+	public Beispiel(IEventBus modBus, ModContainer container) {
+		ModComponents.init(modBus);
+		ModBlocks.BLOCKS.register(modBus);
+		ModItems.ITEMS.register(modBus);
+		ModItems.TABS.register(modBus);
+		ModTools.init();
+		ModFood.init();
+		ModBlockEntities.init(modBus);
+		ModMenus.MENUS.register(modBus);
+		ModEntities.init(modBus);
+		ModEffects.init(modBus);
+		ModSounds.init(modBus);
+		ModRezepte.init(modBus);
+		ModDaten.ATTACHMENTS.register(modBus);
+		modBus.addListener(Netzwerk::anmelden);
+		Ereignisse.init();
+		Befehle.init();
+		container.registerConfig(ModConfig.Type.LOCAL, Einstellungen.SPEC);
+	}
+}
+```
+
 Fabric trägt Startklassen in `src/main/resources/fabric.mod.json` ein: `"entrypoints":{"main":["paket.Beispiel"],"client":["paket.BeispielClient"],"fabric-datagen":["paket.BeispielData"]}`, Mixins unter `"mixins":["beispiel.mixins.json"]`. Alles, was Bildschirm, Rendern, Tasten oder Klassen aus `net.minecraft.client` benutzt, gehört in die Client-Startklasse (`ClientModInitializer`). Sonst stürzt ein Server mit `ClassNotFoundException` oder „invalid dist“ ab.
 
 Pfade unter `src/main/resources`, heute alle in der Einzahl:
 - `assets/<id>/`: `items`, `models/item`, `models/block`, `blockstates`, `textures/item`, `textures/block`, `textures/entity`, `textures/gui/sprites`, `textures/mob_effect`, `equipment`, `lang/en_us.json`, `sounds.json`, `sounds/*.ogg`, `particles`, `atlases`, `shaders`
-- `data/<id>/`: `recipe`, `loot_table/blocks`, `loot_table/entities`, `loot_table/chests`, `advancement`, `tags/item`, `tags/block`, `tags/entity_type`, `enchantment`, `damage_type`, `structure`, `worldgen/...`, `dimension`, `dimension_type`, `function`, `predicate`, `gamerule`-Werte über Befehle
+- `data/<id>/`: `recipe`, `loot_table/blocks`, `loot_table/entities`, `loot_table/chests`, `advancement`, `tags/item`, `tags/block`, `tags/entity_type`, `enchantment`, `damage_type`, `structure`, `worldgen/...`, `dimension`, `dimension_type`, `function`, `predicate`
 - Tags des Spiels erweitern: dieselbe Datei unter `data/minecraft/tags/...` anlegen, die Werte werden zusammengeführt. Gemeinsame Tags aller Mods: `data/c/tags/item/ingots/rubin.json`
 
 Den genauen Inhalt einer Spieldatei zeigt `minecraft_lookup`, zum Beispiel `{"query":"recipe/diamond_sword"}`.
