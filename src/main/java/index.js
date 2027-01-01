@@ -80,13 +80,14 @@ class ClassIndex {
 
 /** Reads what javac says and adds what really exists: the right import, the right name, the members of the class. */
 function explainErrors(output, ix, { root = '', max = 8 } = {}) {
-  const L = String(output).replace(/\r/g, '').split('\n'), out = [], seen = new Set(); let count = 0;
+  const L = String(output).replace(/\r/g, '').split('\n'), out = [], seen = new Set(), wrong = []; let count = 0;
   for (let i = 0; i < L.length; i++) {
     const h = /^(?:\[ERROR\]\s*)?(.+?\.java):(?:(\d+)|\[(\d+),\d+\]):?\s*(?:error|Fehler)?:?\s*(.+)$/.exec(L[i]); if (!h || /warning:|Warnung:/.test(L[i]) || !/error|Fehler|\[ERROR\]/.test(L[i])) continue; count++;
     const file = h[1].trim(), ln = h[2] || h[3], msg = h[4], body = []; for (let j = i + 1; j < Math.min(L.length, i + 9) && L[j].trim() && !/\.java:(\d+|\[)/.test(L[j]) && !/^\d+ (errors?|Fehler)/.test(L[j]); j++) body.push(L[j]);
     const key = `${file}:${ln}:${msg}:${body.join(' ')}`; if (seen.has(key)) { count--; continue; } seen.add(key); if (out.length >= max) continue; const rel = root && file.startsWith(root) ? path.relative(root, file) : file, tips = [], t = body.join('\n'); let src = ''; try { src = fs.readFileSync(path.isAbsolute(file) ? file : path.join(root, file), 'utf8'); } catch {}
     const sym = /(?:symbol|Symbol):?\s+(?:static\s+)?(class|method|variable|constructor|Klasse|Methode|Variable|Konstruktor)\s+([\w$]+)/.exec(t), loc = /(?:location|Ort|Speicherort):?\s+(.+)/.exec(t);
-    const named = (simple) => { const im = new RegExp(`^import\\s+(?:static\\s+)?([\\w.]+\\.${simple})\\s*;`, 'm').exec(src), l = im ? ix.lookup(im[1]) : []; return l.length ? l : ix.rank(ix.lookup(simple)); };
+    const all = src.split('\n'), code = all[ln - 1] || ''; if (code.trim()) { let a = ln - 1, b = ln - 1; while (a > 0 && ln - a < 8 && !/[;{}]\s*(\/\/.*)?$/.test(all[a - 1])) a--; while (b < all.length - 1 && b - ln < 6 && !/[;{}]\s*(\/\/.*)?$/.test(all[b])) b++; wrong.push(all.slice(a, b + 1).join(' ').replace(/\s+/g, ' ').trim()); } // the whole statement
+    const named = (simple) => { const outer = [...new Set(code.match(new RegExp(`\\b[A-Z]\\w*(?=\\.${simple}\\b)`, 'g')) || [])], inner = outer.length === 1 ? ix.lookup(`${outer[0]}.${simple}`) : []; if (inner.length) return ix.rank(inner); const im = new RegExp(`^import\\s+(?:static\\s+)?([\\w.]+\\.${simple})\\s*;`, 'm').exec(src), l = im ? ix.lookup(im[1]) : []; return l.length ? l : ix.rank(ix.lookup(simple)); };
     if (ix && sym) {
       const kind = sym[1].toLowerCase(), name = sym[2], owner = loc && (/(?:of type|mit Typ|vom Typ)\s+([\w.$]+)/.exec(loc[1]) || /(?:class|interface|Klasse|Schnittstelle)\s+([\w.$]+)/.exec(loc[1]) || [])[1];
       if (/class|klasse/.test(kind) || (/^[A-Z]/.test(name) && /variable/.test(kind) && !/^[A-Z0-9_]+$/.test(name))) { const ex = ix.exact(name); if (ex.length) tips.push(`${name} gibt es als: ${ex.slice(0, 4).map((f) => `import ${f.replace(/\$/g, '.')};`).join('  ')}`); else { const s = ix.similar(name, 5); tips.push(s.length ? `${name} gibt es in diesem Projekt nicht. Ähnlich: ${s.map((f) => f.replace(/\$/g, '.')).join(', ')}` : `${name} gibt es in diesem Projekt nicht.`); } }
@@ -96,6 +97,6 @@ function explainErrors(output, ix, { root = '', max = 8 } = {}) {
     const args = ix && /(?:method|constructor|Methode|Konstruktor)\s+([\w$]+)\s+(?:in|for)\s+(?:class|interface|enum|record|Klasse|Schnittstelle)\s+([\w.$]+)/.exec(msg); if (args) { const full = named(args[2].replace(/<.*/, '').split('.').pop())[0]; if (full) { const u = ix.all(full).filter(({ m, c }) => m.name === args[1] || (m.name === '<init>' && args[1] === c.name.split(/[.$]/).pop())).map(({ m, c }) => line(c, m)); if (u.length) tips.push('Erlaubt: ' + [...new Set(u)].slice(0, 6).join(' | ')); } }
     out.push(`${rel}:${ln}: ${msg}\n${body.join('\n')}${tips.length ? '\n  → ' + tips.join('\n  → ') : ''}`);
   }
-  return { count, text: out.join('\n\n') + (count > out.length ? `\n\n… und ${count - out.length} weitere Fehler, oft Folgefehler.` : '') };
+  return { count, wrong: [...new Set(wrong)], text: out.join('\n\n') + (count > out.length ? `\n\n… und ${count - out.length} weitere Fehler, oft Folgefehler.` : '') };
 }
 module.exports = { ClassIndex, explainErrors, ALSO };

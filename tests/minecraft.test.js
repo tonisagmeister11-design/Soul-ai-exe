@@ -154,3 +154,11 @@ test('resources check: items that are made but never registered', () => {
   const { checkResources } = require('../src/main/java/check'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-reg-')), w = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); }; w('src/main/resources/fabric.mod.json', '{"id":"a"}');
   w('src/main/java/a/A.java', 'class A { static Item X = new Item(new Item.Properties().setId(K)); }'); assert.match(checkResources(dir).join(), /nirgends angemeldet/); w('src/main/java/a/A.java', 'class A { static Item X = Registry.register(R, K, new Item(new Item.Properties().setId(K))); }'); assert.doesNotMatch(checkResources(dir).join(), /angemeldet/); fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('build errors bring the checked lines that do it right, with the constants and helpers they need', () => {
+  const ex = (l, loader, version = '26.4.1') => G.example([].concat(l), { loader, version });
+  const sword = ex('public static final Item S = Registry.register(BuiltInRegistries.ITEM, id, new BrennSchwert(new Item.Properties().tool(new ToolMaterial(BlockTags.INCORRECT_FOR_DIAMOND_TOOL, 1800, 8.5F))));', 'fabric'); assert.match(sword, /new ToolMaterial\(BlockTags\.INCORRECT_FOR_DIAMOND_TOOL, 1800, 8\.5F, 3\.5F, 16, REPARATUR\)/); assert.match(sword, /TagKey<Item> REPARATUR =/);
+  const block = ex('public static final Block B = Registry.register(BuiltInRegistries.BLOCK, id, new Block(BlockBehaviour.Properties.ofFullCube()));', 'fabric'); assert.match(block, /static <T extends Block> T register\([\s\S]*setId[\s\S]*\n}/); assert.ok(block.split('\n').length < 28);
+  assert.doesNotMatch(ex('new ToolMaterial(BlockTags.X)', 'neoforge'), /ModItems\.register\(/); assert.match(ex('GameRegistry.registerItem(new Item(), "x");', 'forge', '1.8.9'), /GameRegistry\.registerItem\(/);
+  assert.equal(ex('new ToolMaterial(BlockTags.X)', 'fabric', '1.21.1'), '', 'examples of another version would mislead'); assert.equal(ex('foo.bar(1);', 'fabric'), ''); assert.equal(G.example([], {}), '');
+});
