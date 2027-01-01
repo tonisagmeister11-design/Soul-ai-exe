@@ -116,9 +116,14 @@ function tools() {
     },
     {
       name: 'java_api', kind: 'code',
-      description: 'Schlägt in den echten Bibliotheken des Projekts nach (Minecraft, Fabric, NeoForge, Paper, Java). query: Klasse ("CreativeModeTab"), Klasse mit Methode ("Item.Properties.food"), oder nur ein Methodenname. source zeigt den Quelltext, am besten von einer Methode ("SwordItem.hurtEnemy").',
+      description: 'Schlägt in den echten Bibliotheken des Projekts nach (Minecraft, Fabric, NeoForge, Paper, Java). query: Klasse ("CreativeModeTab"), Klasse mit Methode ("Item.Properties.food"), oder nur ein Methodenname. Mehrere Namen mit Leerzeichen trennen. source zeigt den Quelltext, am besten von einer Methode ("Item.hurtEnemy").',
       schema: z.object({ query: z.string().min(2).max(200), source: z.boolean().optional(), folder: z.string().optional() }),
       async run(inp, ctx) {
+        const many = [...new Set(inp.query.replace(/\([^)]*\)/g, '').replace(/^import\s+/, '').split(/[\s,;|]+/).filter((q) => /^[\w.$#:]{2,}$/.test(q)))]; if (many.length < 2) return this.one(inp, ctx);
+        const res = []; for (const query of many.slice(0, 4)) { const r = await this.one({ ...inp, query }, ctx).catch((e) => ({ text: e.message, isError: true })); res.push(r); if (ctx.signal.aborted) break; } const text = res.map((r) => trimOutput(r.text, Math.floor(9000 / res.length))).join('\n\n');
+        return { text, display: { type: 'text', text: text.slice(0, 6000) }, isError: res.every((r) => r.isError) };
+      },
+      async one(inp, ctx) {
         const p = await look(ctx, inp.folder), jdk = S.findJdk(ctx.tools, p.want) || S.findJdk(ctx.tools, 17) || await S.ensureJdk(ctx, p.want); if (p.gradle && !loaded.has(p.dir) && !fs.existsSync(path.join(p.dir, '.soul', 'java-classpath.json'))) await ctx.perms.requireCommand('gradlew soulClasspath', { title: 'Bibliotheken des Projekts laden', detail: `Gradle lädt, was das Projekt braucht.\nOrdner: ${p.dir}`, grantKey: 'java-build' });
         const ix = await index(ctx, p, jdk) || new ClassIndex([]), raw = inp.query.trim().replace(/^import\s+/, '').replace(/[;()]+$/g, '').replace(/#|::/g, '.').replace(/\(.*$/, ''), parts = raw.split('.'), out = (text) => ({ text, display: { type: 'text', text: text.slice(0, 6000) } });
         let hit = ix.rank(ix.lookup(raw)), member = ''; if (!hit.length && parts.length > 1) { const l = ix.rank(ix.lookup(parts.slice(0, -1).join('.'))); if (l.length) { hit = l; member = parts[parts.length - 1]; } }
