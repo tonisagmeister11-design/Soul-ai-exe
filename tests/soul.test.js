@@ -215,3 +215,13 @@ test('a stroke with the mouse in a drawing program points to the drawing tool, e
   const go = async (proc, action) => (await run({ action, x: 1, y: 2, x2: 3, y2: 4 }, mk(proc))).text;
   assert.match(await go('mspaint', 'drag'), /draw mit der ganzen Zeichnung/); assert.match(await go('mspaint', 'click'), /screen_look/); assert.match(await go('explorer', 'drag'), /screen_look/);
 });
+test('after a cancelled request the next one waits until its place in the engine is free', async () => {
+  const { chat } = require('../src/main/brain/client'); let polls = 0, second = null, n = 0;
+  const srv = require('http').createServer((q, res) => {
+    if (q.url === '/slots') { polls++; return res.end(JSON.stringify([{ is_processing: polls < 3 }, { is_processing: false }])); }
+    q.resume(); q.on('end', () => { if (++n === 1) return res.write('data: {"choices":[]}\n\n'); second ??= polls; res.end('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'); });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const ep = { url: 'http://127.0.0.1:' + srv.address().port, key: 'k' }, c = new AbortController(), first = chat(ep, {}, { signal: c.signal });
+  setTimeout(() => c.abort(), 80); await assert.rejects(first); assert.equal((await chat(ep, {})).text, 'ok'); assert.equal(second, 3); await chat(ep, {}); assert.equal(polls, 3, 'ohne Abbruch wird nicht gefragt');
+  srv.closeAllConnections(); srv.close();
+});

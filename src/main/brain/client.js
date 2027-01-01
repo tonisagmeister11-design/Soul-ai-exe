@@ -17,11 +17,30 @@ async function* sse(body) {
   }
 }
 
+// A cancelled request keeps its place in the engine until the current bite is read. A new one that arrives in between would get an
+// empty place and read the whole conversation again. So it waits those few seconds: until no more places are busy than we use.
+const open = new Map(), cut = new Set();
+async function settled(ep, signal) {
+  const end = Date.now() + 90000;
+  while (cut.has(ep.url) && Date.now() < end) {
+    try {
+      const r = await fetch(ep.url + '/slots', { headers: { Authorization: 'Bearer ' + ep.key }, signal: AbortSignal.any([AbortSignal.timeout(60000), ...(signal ? [signal] : [])]) });
+      if ((await r.json()).filter((x) => x.is_processing).length <= (open.get(ep.url) || 0)) break;
+    } catch (e) { if (signal && signal.aborted) throw e; break; }
+    await new Promise((ok) => setTimeout(ok, 120));
+  }
+  cut.delete(ep.url);
+}
+async function chat(ep, body, o = {}) {
+  await settled(ep, o.signal); open.set(ep.url, (open.get(ep.url) || 0) + 1);
+  try { return await turn(ep, body, o); } finally { open.set(ep.url, open.get(ep.url) - 1); if (o.signal && o.signal.aborted) cut.add(ep.url); }
+}
+
 /**
  * One model turn. on: { reasoning(delta), text(delta), toolStart({index,id,name}), toolInput({index,id,name,input}), progress({done,total}) }
  * Returns { text, reasoning, toolCalls:[{id,name,args(string)}], finish, usage, timings }
  */
-async function chat(endpoint, body, { signal, on = {} } = {}) {
+async function turn(endpoint, body, { signal, on = {} } = {}) {
   const res = await fetch(endpoint.url + '/v1/chat/completions', {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + endpoint.key },
