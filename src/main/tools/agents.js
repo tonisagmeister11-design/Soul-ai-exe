@@ -5,6 +5,10 @@ const catalog = require('../brain/catalog');
 const { ORDER } = require('../agent/toolpacks');
 const packs = z.array(z.enum(ORDER.filter((p) => p !== 'core')));
 
+// An agent only repeats its work when the user asked for that, otherwise it would go on writing the same poem forever.
+const REPEAT = /\balle\s+(?:\d+|paar|zwei|drei|vier|fünf|zehn|fünfzehn|zwanzig|dreißig|halbe)\b|\bjede[nrs]?\s+(?:\d+\s+)?(?:halbe\s+|viertel)?(?:minute|stunde|tag|morgen|abend|nacht|woche)|(?:täg|stünd|wöchent|minüt)lich|regelmäßig|ständig|dauernd|laufend|fortlaufend|immer wieder|wiederhol|überwach|im auge|beobacht|\bevery\b/i;
+function wantsRepeat(conv) { return REPEAT.test(((conv && conv.ui) || []).filter((m) => m.role === 'user').slice(-3).map((m) => m.text || '').join('\n')); }
+
 function tools() {
   return [
     {
@@ -12,12 +16,12 @@ function tools() {
       description: 'Startet einen oder mehrere Agenten, die parallel im Hintergrund arbeiten. Jeder bekommt Namen, Rolle und eine vollständige, eigenständige Aufgabe (er kennt dieses Gespräch nicht). Ihre Berichte kommen automatisch zu dir zurück, du musst nicht warten.',
       schema: z.object({ agents: z.array(z.object({
         name: z.string(), role: z.string().default('').describe('Wofür er zuständig ist, Fachgebiet, Stil'), task: z.string().describe('Genaue Aufgabe mit allen nötigen Angaben und dem gewünschten Ergebnis'),
-        model: z.string().optional().describe('Name eines eigenen Modells, sonst weglassen'), every_minutes: z.number().optional().describe('Nur für wiederkehrende Aufgaben, mindestens 5'),
+        model: z.string().optional().describe('Name eines eigenen Modells des Nutzers, sonst weglassen'), every_minutes: z.number().optional().describe('Weglassen. Nur angeben, wenn der Nutzer ausdrücklich eine Wiederholung will, mindestens 5'),
       })).min(1).max(12) }),
       async run(inp, ctx) {
         if ((ctx.conv.autoRounds || 0) > 2) throw new Error('Seit der letzten Nachricht des Nutzers liefen schon mehrere Runden Agenten. Fasse jetzt die Ergebnisse zusammen und frage den Nutzer, ob es weitergehen soll.');
-        const p = ctx.projects.active();
-        const made = inp.agents.map((a) => ctx.manager.start({ name: a.name, role: a.role, task: a.task, model: a.model, every: a.every_minutes, convId: ctx.conv.id, projectId: p ? p.id : null }));
+        const p = ctx.projects.active(), again = wantsRepeat(ctx.conv), own = ctx.profiles.list().length > 0; // without own models there is only Soul, whatever name was made up
+        const made = inp.agents.map((a) => ctx.manager.start({ name: a.name, role: a.role, task: a.task, model: own ? a.model : undefined, every: again ? a.every_minutes : undefined, convId: ctx.conv.id, projectId: p ? p.id : null }));
         return { text: `${made.length} Agent${made.length > 1 ? 'en' : ''} gestartet: ${made.map((a) => `${a.name} (${a.id}, Modell ${a.modelName}${a.every ? ', alle ' + a.every + ' Minuten' : ''})`).join('; ')}. Sage dem Nutzer kurz, wer was macht. Die Berichte kommen von selbst.`, display: { type: 'agents', agents: made.map((a) => ({ id: a.id, name: a.name, role: a.role, color: a.color, modelName: a.modelName, every: a.every })) } };
       },
     },
@@ -71,4 +75,4 @@ function tools() {
     },
   ];
 }
-module.exports = { tools };
+module.exports = { wantsRepeat, tools };
