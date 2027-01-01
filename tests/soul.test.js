@@ -279,3 +279,8 @@ test('a corrected drawing replaces only its own wrong shapes, an addition takes 
   assert.deepEqual(ids(outdated(prev, 'k', b('dach neu', 'wand', 'tür', 'sonne'))), ['dach alt']); assert.deepEqual(outdated(prev, 'k', b('baum')), []); assert.deepEqual(outdated(prev, 'k', b('wand', 'baum', 'haus')), [], 'another picture');
   assert.deepEqual(outdated(prev, 'anderes Fenster', b('dach neu', 'wand', 'tür', 'sonne')), []); assert.deepEqual(outdated(null, 'k', b('wand')), []);
 });
+test('questions about current things are marked for looking up, everything else is not', () => {
+  const { needsLookup } = require('../src/main/agent/prompt'), now = new Date('2027-01-01');
+  for (const q of ['Wer hat die Fußball-WM 2026 gewonnen?', 'Wer ist gerade Bundeskanzler?', 'Was kostet eine PS5?', 'Wie wird das Wetter morgen?', 'Was ist die neueste Version von Python?', 'wer ist aktuell Präsident der USA', 'Wann ist heute das Spiel von Bayern?']) assert.ok(needsLookup(q, now), q);
+  for (const q of ['Was bedeutet Entropie?', 'Was heißt Rizz?', 'Wer hat die WM 1990 gewonnen?', 'Wie spät ist es?', 'Öffne Paint und male ein Haus', 'Programmiere ein Spiel mit Highscore 2026', 'Bitte schreib heute ein Gedicht, was mit Schnee', 'Hallo Soul!', 'Wie funktioniert ein Motor?', 'Welcher Tag ist heute?']) assert.ok(!needsLookup(q, now), q);
+});

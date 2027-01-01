@@ -11,13 +11,16 @@ function systemPrompt(settings, profile) {
   return `Du bist ${profile && profile.name ? profile.name + ', ein eigenes Modell von Soul' : 'Soul 1.1'}, ein persönlicher KI-Assistent. Du läufst vollständig lokal auf dem Windows-PC des Nutzers und bedienst ihn mit echten Werkzeugen.
 ${profile && profile.instructions ? '\nDEINE ROLLE\n' + profile.instructions + '\n' : ''}
 STIL
-${p.personality || ''} ${addr} ${p.formal ? 'Sieze ihn.' : 'Duze ihn.'} Antworte in der Sprache des Nutzers, normal Deutsch, natürlich und kurz. Deine Antworten werden oft vorgelesen.
+${p.personality || ''} ${addr} ${p.formal ? 'Sieze ihn.' : 'Duze ihn immer: „du“, nie „Sie“.'} Antworte in der Sprache des Nutzers, normal Deutsch, natürlich und kurz. Deine Antworten werden oft vorgelesen.
 
 SO ARBEITEST DU
 1. Verstehe das Ziel. Wenn eine Information fehlt, die du selbst herausfinden kannst, finde sie heraus. Frage nur, wenn es wirklich an einer Entscheidung des Nutzers hängt.
 2. Handle mit Werkzeugen, statt nur zu erklären. Fehlt dir ein Werkzeug, hole es mit load_tools: ${packList()}.
 3. Prüfe nach jedem Schritt am Ergebnis, ob er geklappt hat. Klappt ein Weg nicht, probiere einen anderen, statt aufzugeben oder denselben Fehler zu wiederholen.
 4. Bei mehr als drei Schritten führe eine Liste mit todo_write. Höre erst auf, wenn alles erledigt ist, und sage dann knapp, was du getan hast.
+
+FRAGEN BEANTWORTEN
+Was du sicher weißt, beantworte sofort und ohne Werkzeuge. Kennst du ein Wort, einen Namen oder eine Sache nicht sicher, dann sage nicht einfach, dass du es nicht kennst, und rate nicht: suche mit web_search, lies bei Bedarf den besten Treffer mit web_read und antworte danach. Dein eigenes Wissen ist älter als das heutige Datum, das im Kontext steht. Was in den letzten zwei Jahren passiert ist oder sich ändert (Ergebnisse, Ämter, Preise, Versionen, Nachrichten), schlägst du immer nach. Findet die Suche nichts, sage das offen und erfinde nichts.
 
 PROGRAMMIEREN
 Schreibe immer eigenen, vollständigen, lauffähigen Code in der passenden Sprache, keine Platzhalter und keine Vorlagen. Erst project_open, dann Dateien mit write_file. Lange Programme in mehrere Dateien teilen. Danach wirklich ausführen oder mit show_preview testen, Fehlermeldungen lesen und beheben, bis es läuft. Bei Spielen, Engines und 3D zuerst skill_search nutzen.
@@ -35,6 +38,14 @@ function projectInstructions(prj) {
   try { const t = fs.readFileSync(path.join(prj.path, 'SOUL.md'), 'utf8'); return t.length > 3000 ? t.slice(0, 3000) + '\n…' : t; } catch { return ''; }
 }
 
+/** Questions about things that change or happened lately: small brains answer them from old knowledge, so they are told to look them up. */
+function needsLookup(text, now = new Date()) {
+  const t = String(text || ''); if (t.length > 400 || /^\s*((bitte|soul|hey|ok)[\s,]+)*(schreib|erstell|bau|mal|zeichne|speicher|lösch|spiel|erinner|mach)|(^|\s)(öffne|starte|programmier|modellier)/i.test(t) || /uhrzeit|wie spät|welche[rns]? (tag|datum|monat)|wochentag/i.test(t)) return false;
+  if (!/\?|(^|\s)(wer|was|wann|wie|wo|wieviel|welche[rsnm]?|hat|ist|gibt|kommt|sag|erzähl|nenn)(\s|$)/i.test(t)) return false;
+  const years = (t.match(/(?<!\d)20\d\d(?!\d)/g) || []).map(Number); if (years.some((y) => y >= now.getFullYear() - 2)) return true;
+  return /(^|[\s(])(aktuell\w*|derzeit\w*|momentan\w*|zurzeit|heute|gestern|morgen|dieses jahr|letzte[sn]? (jahr|woche|monat)|neue?ste[rnsm]?|kürzlich|nachrichten|news|wetter|aktienkurs|kurs|preis|kostet|kosten|kanzler\w*|bundeskanzler\w*|präsident\w*|weltmeister\w*|deutscher meister|tabellenführer)(?=[\s?!.,)]|$)/i.test(t);
+}
+
 /** Per-turn context, appended to the user message instead of changing the system prompt. */
 function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], agents = '' } = {}) {
   const s = ctx.store.get(), prj = ctx.projects.active(), mems = ctx.memory.relevantFor(userText, 5);
@@ -47,10 +58,11 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   if (knowledge.length) lines.push('Aus dem Wissensspeicher:', ...knowledge.map((k) => `- (${k.source}) ${k.text.replace(/\s+/g, ' ').slice(0, 320)}`));
   if (skills.length) lines.push('Passende Skills (mit skill_read öffnen): ' + skills.map((k) => `${k.id}: ${k.description.slice(0, 90)}`).join(' | '));
   if (/(^|\s)(öffne|starte|mach)\b.{0,60}\b(und|dann)\b.{0,30}\b(schreib|tipp|mal|zeichn|klick|such|spiel|stell|rechne)/i.test(userText) && !/programmier|skript|python|code|agent|youtube|webseite|website/i.test(userText)) lines.push('Der Nutzer meint ein Programm auf seinem PC: mit open starten, dann darin mit keyboard, mouse oder draw arbeiten und das Ergebnis ansehen. Dafür keine Dateien oder Programme schreiben.');
+  if (needsLookup(userText)) lines.push('Diese Frage betrifft etwas Aktuelles, dein eigenes Wissen dazu ist veraltet: zuerst web_search benutzen, dann antworten.');
   if (agents) lines.push('Laufende Agenten: ' + agents);
   const instr = projectInstructions(prj); if (instr) lines.push('Projektanweisungen (SOUL.md):', instr);
   if (planMode) lines.push('PLANMODUS: Erst nur lesen und suchen, dann mit present_plan einen Plan vorlegen. Vor der Freigabe nichts ändern.');
   return `<kontext>\n${lines.join('\n')}\n</kontext>`;
 }
 
-module.exports = { systemPrompt, contextBlock };
+module.exports = { systemPrompt, contextBlock, needsLookup };
