@@ -60,13 +60,13 @@ public static class SoulPc {
     // Real input events (instead of only moving the cursor) so drawing programs receive every point of a stroke.
     int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
     INPUT i = new INPUT(); i.type = 0; i.U.mi.dx = (int)Math.Round((x - vx) * 65535.0 / Math.Max(1, vw - 1)); i.U.mi.dy = (int)Math.Round((y - vy) * 65535.0 / Math.Max(1, vh - 1));
-    i.U.mi.dwFlags = 0x0001 | 0x8000 | 0x4000; Send(i);
+    i.U.mi.dwFlags = 0x0001 | 0x8000 | 0x4000 | 0x2000; Send(i); // 0x2000: Windows must not merge several moves into one, or curves and fills become zigzags
   }
   public static void Stroke(int[] pts, int stepDelay) {
     if (pts.Length < 2) return;
     MoveAbs(pts[0], pts[1]); Thread.Sleep(12); MouseFlag(0x0002, 0); Thread.Sleep(8);
     if (pts.Length == 2) { MoveAbs(pts[0] + 1, pts[1]); Thread.Sleep(4); }
-    for (int k = 2; k + 1 < pts.Length; k += 2) { MoveAbs(pts[k], pts[k + 1]); if (stepDelay > 0) Thread.Sleep(stepDelay); }
+    for (int k = 2; k + 1 < pts.Length; k += 2) { MoveAbs(pts[k], pts[k + 1]); Thread.Sleep(Math.Max(2, stepDelay)); }
     Thread.Sleep(6); MouseFlag(0x0004, 0); Thread.Sleep(10);
   }
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);

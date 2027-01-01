@@ -27,8 +27,14 @@ function pickElements(raw, max = 70) {
 
 let lastDraw = null; // { key, boxes }: what Soul itself drew last, to take away a wrong shape when it draws the picture again
 /** The shapes of the previous drawing that are not in the new one, if the new one is a corrected version of it and not just an addition. */
+const kind = (b) => String(b.id).split(',').slice(0, 2).join(), hull = (l) => ({ x0: Math.min(...l.map((b) => b.x0)), y0: Math.min(...l.map((b) => b.y0)), x1: Math.max(...l.map((b) => b.x1)), y1: Math.max(...l.map((b) => b.y1)) }), size = (b) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);
+/** The whole picture once more, only moved or resized: the same kinds of shapes in the same place. A second house next to the first is not. */
+function redrawn(prev, boxes) {
+  if (boxes.length < 3 || boxes.length < prev.length * 0.6) return false; const left = prev.map(kind); let same = 0; for (const b of boxes) { const i = left.indexOf(kind(b)); if (i >= 0) { left.splice(i, 1); same++; } } if (same < prev.length * 0.6) return false;
+  const a = hull(prev), b = hull(boxes), both = size({ x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) }); return both >= 0.5 * (size(a) + size(b) - both);
+}
 function outdated(prev, key, boxes) {
-  if (!prev || prev.key !== key) return []; const now = new Set(boxes.map((b) => b.id)), gone = prev.boxes.filter((b) => !now.has(b.id)), kept = prev.boxes.length - gone.length; return kept >= 2 && kept >= gone.length ? gone : [];
+  if (!prev || prev.key !== key) return []; if (redrawn(prev.boxes, boxes)) { const now = new Set(boxes.map((b) => b.id)); return prev.boxes.filter((b) => !now.has(b.id)); } const now = new Set(boxes.map((b) => b.id)), gone = prev.boxes.filter((b) => !now.has(b.id)), kept = prev.boxes.length - gone.length; return kept >= 2 && kept >= gone.length ? gone : [];
 }
 let lastCanvas = null; // { key, box }: the drawing area stays known once there is a picture on it
 // Windows Soul has opened, chosen, clicked or looked at. Nothing is ever typed or drawn into another one just because it happens to lie behind the chat.
@@ -172,7 +178,7 @@ function tools() {
         const before = !gone.length && lastDraw && lastDraw.key === drawKey ? lastDraw.boxes.filter((b) => !boxes.some((x) => x.id === b.id)) : []; lastDraw = { key: drawKey, boxes: [...before, ...boxes].slice(-300) };
         const k = Math.min(box.w / r.width, box.h / r.height), ox = box.x + (box.w - r.width * k) / 2, oy = box.y + (box.h - r.height * k) / 2, jobs = [], match = assign(r.colors, colours);
         r.strokes.forEach((s, i) => { const out = []; let lx = null, ly = null; for (const [x, y] of s) { const X = Math.round(ox + (x - r.x) * k), Y = Math.round(oy + (y - r.y) * k); if (X !== lx || Y !== ly) { out.push(X, Y); lx = X; ly = Y; } } if (out.length < 2) return; const c = match.pick.get(r.colors[i].join()) || null, last = jobs[jobs.length - 1]; if (last && last.c === c) last.s.push(out); else jobs.push({ c, s: [out] }); });
-        const total = jobs.reduce((n, j) => n + j.s.length, 0), delay = { slow: 6, normal: 2, fast: 0 }[inp.speed || 'normal']; let done = 0;
+        const total = jobs.reduce((n, j) => n + j.s.length, 0), delay = { slow: 6, normal: 2, fast: 2 }[inp.speed || 'normal']; let done = 0;
         ctx.ui.compact(true, colours.length ? { x: win.x, y: win.y, w: Math.max(...colours.map((c) => c.x + c.w), box.x + box.w) - win.x, h: box.y + box.h - win.y } : box); ctx.ui.through(true); await wait(120); // Soul's window neither hides the picture nor catches the pen
         try {
           for (const j of jobs) {
