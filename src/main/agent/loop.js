@@ -37,7 +37,7 @@ const MAKES = /^(write_file|edit_file|multi_edit|model3d_code|blender_run_script
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, acted = 0, made = 0, blocked = 0, stopping = false, finalText = ''; const count = new Map();
+  const recent = []; let nudges = 0, checks = 0, made = 0, blocked = 0, stopping = false, finalText = ''; const count = new Map();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -82,9 +82,9 @@ async function runLoop(o) {
       const checking = checks > 0 && /^\W*(ok|fertig|erledigt|alles erledigt)\W*$/i.test(text);
       if (checking) { sink.discard(msgId); conv.messages.pop(); return finalText; }
       conv.messages.push(msg); sink.end(msgId, 'stop'); finalText = text;
-      // Self-check: after real work a second, unbiased look at the result. Only a concrete problem sends Soul back to work.
-      if (o.selfCheck && !stopping && (made || acted >= 4) && checks < 2) {
-        checks++; acted = made = 0; sink.state('checking'); let problem = null;
+      // Self-check: after something was written or built, a second, unbiased look at the result. Only a concrete problem sends Soul back to work.
+      if (o.selfCheck && !stopping && made && checks < 2) {
+        checks++; made = 0; sink.state('checking'); let problem = null;
         try { problem = await review(ep, conv.messages, text, { signal, budget: thinkingBudget('auto', o.speed && o.speed()) }); } catch (e) { if (signal.aborted) throw new Cancelled(); }
         if (o.log) o.log({ tool: 'selbstkontrolle', ok: !problem, ms: 0, summary: problem || 'OK' });
         if (problem) {
@@ -113,7 +113,7 @@ async function runLoop(o) {
         const pack = packOf(c.name); if (pack && pack !== 'core') conv.packs.add(pack);
         if (o.allow && !o.allow.has(c.name)) res = { content: 'Dieses Werkzeug steht dir nicht zur Verfügung.', isError: true };
         else res = await registry.execute({ id: c.id, name: c.name, input: c.input }, o.makeCtx({ id: c.id, name: c.name, conv, signal, progress: (d) => sink.toolProgress(c.id, d) }));
-        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { acted++; if (times === 1) blocked = 0; if (MAKES.test(c.name)) made++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense
+        if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { if (times === 1) blocked = 0; if (MAKES.test(c.name)) made++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense
       }
       const ms = Date.now() - t0, maxChars = Math.floor(ep.ctx * 0.22 * 3);
       const content = clip(res.content, maxChars);

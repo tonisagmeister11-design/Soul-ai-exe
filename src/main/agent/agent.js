@@ -13,17 +13,27 @@ class Agent {
 
   /** Lets the engine read the instructions, tools and the conversation so far ahead of time; the next answer then only has to process the new message. */
   async warm(ep, profile) {
-    if (this.warming) this.warming.abort();
+    if (this.warming) this.warming.ctl.abort();
     const c = this.ctx.conv, past = (c && c.messages && c.messages.length && c.format === 2 && c.messages) || [], packs = new Set([...BASE, ...((c && c.packs) || []), ...((profile && profile.packs) || [])]);
     const system = (c && c.system && c.profileId === (profile ? profile.id : null) && c.system) || systemPrompt(this.ctx.store.get(), profile);
-    const own = this.warming = new AbortController(), t0 = Date.now();
-    try { const r = await chat(ep, { messages: [{ role: 'system', content: system }, ...asSent(past), { role: 'user', content: 'Hallo' }], tools: toolDefs(this.ctx.registry, packs), max_tokens: 1, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }, { signal: own.signal }); this.ctx.emit('brain-state', { state: 'warm', ms: Date.now() - t0, tokens: r.usage && r.usage.prompt_tokens }); return r; } finally { if (this.warming === own) this.warming = null; }
+    const own = this.warming = { ctl: new AbortController(), conv: c, packs, system, sink: null }, t0 = Date.now(); let over; own.done = new Promise((r) => { over = r; });
+    try { const r = await chat(ep, { messages: [{ role: 'system', content: system }, ...asSent(past), { role: 'user', content: 'Hallo' }], tools: toolDefs(this.ctx.registry, packs), max_tokens: 1, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }, { signal: own.ctl.signal, on: { progress: (p) => { if (own.sink) own.sink.progress(p); } } }); this.ctx.emit('brain-state', { state: 'warm', ms: Date.now() - t0, tokens: r.usage && r.usage.prompt_tokens }); return r; } finally { if (this.warming === own) this.warming = null; over(); }
+  }
+  /**
+   * A message arrives while Soul is still reading ahead. If it is reading exactly what this turn needs, let it finish: the
+   * engine would otherwise throw the work away and start from the beginning. Anything else is stopped at once.
+   */
+  async joinWarm(conv, packs, sink) {
+    const w = this.warming; if (!w) return false;
+    if (w.conv !== conv || w.system !== conv.system || [...packs].some((p) => !w.packs.has(p))) { w.ctl.abort(); return false; }
+    w.sink = sink; const stop = () => w.ctl.abort(); this.abort.signal.addEventListener('abort', stop, { once: true });
+    await w.done; this.abort.signal.removeEventListener('abort', stop); return true;
   }
 
   /** One user turn. attachments: [{kind:'image',mediaType,data,name} | {kind:'text',name,text}] · opts: { planMode, auto } */
   async send(conv, userText, attachments = [], opts = {}) {
     if (this.busy) throw new Error('Soul arbeitet bereits an einer Aufgabe.');
-    this.busy = true; this.abort = new AbortController(); this.conv = conv; if (this.warming) this.warming.abort();
+    this.busy = true; this.abort = new AbortController(); this.conv = conv;
     const { store, conversations, brains } = this.ctx;
     try {
       this.ctx.perms.assertRunning();
@@ -52,10 +62,11 @@ class Agent {
       conv.packs = [...packs]; conversations.save(conv);
       this.emit('turn_start', { convId: conv.id, auto: !!opts.auto });
       const s = store.get();
-      const live = { ...conv, packs };
+      const live = { ...conv, packs }, sink = this.sink(conv, profile);
       try {
+        await this.joinWarm(conv, packs, sink);
         await runLoop({
-          conv: live, registry: this.ctx.registry, signal: this.abort.signal, sink: this.sink(conv, profile),
+          conv: live, registry: this.ctx.registry, signal: this.abort.signal, sink,
           endpoint: () => brains.endpoint(profile), restart: () => brains.restart(profile), speed: () => this.speed,
           params: { temperature: profile ? profile.temperature : s.brain.temperature, thinking: profile && profile.thinking !== 'auto' ? profile.thinking : s.brain.thinking },
           selfCheck: s.brain.selfCheck, share: this.ctx.manager.activeCount() ? 0.55 : 0.82,

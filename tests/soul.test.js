@@ -203,3 +203,10 @@ test('an engine left over from a crash is ended, a foreign program never', async
   assert.equal(await e.reap(), 1); await gone; assert.ok(open.c.exitCode === null && other.c.exitCode === null && !fs.existsSync(file)); open.c.kill(); other.c.kill();
   assert.equal(await e.reap(), 0);
 });
+test('a message that arrives while Soul reads ahead uses that work instead of throwing it away', async () => {
+  const A = require('../src/main/agent/agent'), a = Object.create((A.Agent || A).prototype), conv = { system: 'S' }, mk = () => { let over; const w = { ctl: new AbortController(), conv, system: 'S', packs: new Set(['pc', 'browser']), done: new Promise((r) => { over = r; }) }; w.ctl.signal.addEventListener('abort', () => over()); return [w, () => over()]; };
+  a.abort = new AbortController(); let [w, over] = mk(); a.warming = w; const sink = {}; let fin = false; const p = a.joinWarm(conv, new Set(['pc']), sink).then((r) => { fin = true; return r; }); await new Promise((r) => setTimeout(r, 20));
+  assert.ok(!fin && w.sink === sink && !w.ctl.signal.aborted); over(); assert.equal(await p, true);
+  for (const [c, packs] of [[{ system: 'S' }, ['pc']], [conv, ['pc', 'design3d']]]) { [w] = mk(); a.warming = w; assert.equal(await a.joinWarm(c, new Set(packs), sink), false); assert.ok(w.ctl.signal.aborted); }
+  [w] = mk(); a.warming = w; const q = a.joinWarm(conv, new Set(['pc']), sink); a.abort.abort(); await q; assert.ok(w.ctl.signal.aborted, 'Abbrechen wirkt sofort');
+});

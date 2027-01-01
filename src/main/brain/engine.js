@@ -144,6 +144,7 @@ class Engine {
       '--image-max-tokens', '1600', '--spec-type', 'ngram-mod'];
     if (vision) args.push('--mmproj', this.fileFor(b, vision));
     if (s.useGpu === false || attempt >= 2) args.push('-ngl', '0', '--no-mmproj-offload');
+    if (s.useGpu === false || attempt >= 2 || !hw.vramGB) args.push('-b', '512'); // the processor reads in small bites, so stopping takes seconds instead of a minute and a half
     const th = threadPlan(hw, s.threads); args.push('-t', String(th.gen), '-tb', String(th.batch));
     fs.mkdirSync(this.logDir, { recursive: true });
     const logFile = path.join(this.logDir, 'engine-' + id + '.log'); const log = fs.createWriteStream(logFile, { flags: 'w' });

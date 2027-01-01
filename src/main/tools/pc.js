@@ -139,7 +139,7 @@ function tools() {
     },
     {
       name: 'draw', kind: 'pc', eager: true,
-      description: 'Malt mit der Maus im offenen Zeichenprogramm, zum Beispiel Paint. svg ist deine eigene Zeichnung: viewBox angeben, aus vielen Formen und Pfaden aufbauen, von hinten nach vorne, mit fill und stroke in Farbe. Flächen werden ausgemalt und die Farben in der Palette des Programms selbst gewählt. Malfläche und Farben findet Soul selbst; area [x0,y0,x1,y1] (0–1000) nur angeben, wenn du einen bestimmten Bereich willst.',
+      description: 'Malt mit der Maus im offenen Zeichenprogramm, zum Beispiel Paint. svg ist deine eigene Zeichnung: viewBox angeben, aus vielen Formen und Pfaden aufbauen, von hinten nach vorne, mit fill und stroke in Farbe. y wächst nach unten: was oben ist, hat kleine y-Werte, eine Spitze nach oben hat das kleinste y. Flächen werden ausgemalt und die Farben in der Palette des Programms selbst gewählt. Malfläche und Farben findet Soul selbst; area [x0,y0,x1,y1] (0–1000) nur angeben, wenn du einen bestimmten Bereich willst.',
       schema: z.object({ svg: z.string(), area: z.array(num).length(4).optional(), speed: z.enum(['slow', 'normal', 'fast']).optional() }),
       async run(inp, ctx) {
         await ctx.perms.require('input', { title: 'Mit der Maus zeichnen', detail: 'Zeichnung im aktiven Fenster', grantKey: 'mouse' });
