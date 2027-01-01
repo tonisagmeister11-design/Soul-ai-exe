@@ -5,6 +5,7 @@ const { chat, EngineError } = require('../brain/client');
 const H = require('./history');
 const { toolNames, packOf } = require('./toolpacks');
 const { review } = require('./review');
+const { unsupported } = require('./facts');
 
 class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name = 'AbortError'; } }
 
@@ -37,7 +38,7 @@ const MAKES = /^(write_file|edit_file|multi_edit|model3d_code|blender_run_script
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, made = 0, blocked = 0, stopping = false, finalText = ''; const count = new Map();
+  const recent = []; let nudges = 0, checks = 0, sourced = 0, made = 0, blocked = 0, stopping = false, finalText = ''; const count = new Map();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -81,7 +82,12 @@ async function runLoop(o) {
       if (r.finish === 'length' && nudges++ < 3) { conv.messages.push(msg, { role: 'user', content: '[System] Deine Antwort wurde abgeschnitten. Mach genau dort weiter.' }); sink.end(msgId, 'length'); continue; }
       const checking = checks > 0 && /^\W*(ok|fertig|erledigt|alles erledigt)\W*$/i.test(text);
       if (checking) { sink.discard(msgId); conv.messages.pop(); return finalText; }
-      conv.messages.push(msg); sink.end(msgId, 'stop'); finalText = text;
+      conv.messages.push(msg); const loose = made || stopping ? [] : unsupported(conv.messages, text);
+      if (loose.length && !sourced++) { // looked up, but with dates that stand nowhere: once more without them, before the user gets it
+        if (o.log) o.log({ tool: 'quellenabgleich', ok: false, ms: 0, summary: loose.join(', ') }); sink.discard(msgId); sink.state('checking');
+        conv.messages.push({ role: 'user', content: `[System] Diese Angaben aus deiner Antwort stehen in keinem Suchergebnis: ${loose.join(', ')}. Schreibe die Antwort an den Nutzer noch einmal vollständig, aber ohne die Sätze mit diesen Angaben und ohne neue Zahlen. Erwähne diesen Hinweis nicht.` }); continue;
+      }
+      sink.end(msgId, 'stop'); finalText = text; if (loose.length) sink.notice('info', 'Nicht in den gefundenen Quellen: ' + loose.join(', '));
       // Self-check: after something was written or built, a second, unbiased look at the result. Only a concrete problem sends Soul back to work.
       if (o.selfCheck && !stopping && made && checks < 2) {
         checks++; made = 0; sink.state('checking'); let problem = null;

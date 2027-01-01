@@ -3,6 +3,7 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { packList } = require('./toolpacks');
+const { askedTerm } = require('./facts');
 
 /** Frozen per conversation so the engine can reuse its prompt cache. */
 function systemPrompt(settings, profile) {
@@ -59,6 +60,7 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   if (skills.length) lines.push('Passende Skills (mit skill_read öffnen): ' + skills.map((k) => `${k.id}: ${k.description.slice(0, 90)}`).join(' | '));
   if (/(^|\s)(öffne|starte|mach)\b.{0,60}\b(und|dann)\b.{0,30}\b(schreib|tipp|mal|zeichn|klick|such|spiel|stell|rechne)/i.test(userText) && !/programmier|skript|python|code|agent|youtube|webseite|website/i.test(userText)) lines.push('Der Nutzer meint ein Programm auf seinem PC: mit open starten, dann darin mit keyboard, mouse oder draw arbeiten und das Ergebnis ansehen. Dafür keine Dateien oder Programme schreiben.');
   if (needsLookup(userText)) lines.push('Diese Frage betrifft etwas Aktuelles, dein eigenes Wissen dazu ist veraltet: zuerst web_search benutzen, dann antworten.');
+  const term = askedTerm(userText); if (term) lines.push(`Kennst du „${term}“ sicher, antworte sofort. Sonst suche nur nach diesem Wort, ohne eigene Vermutungen in die Suche zu schreiben.`);
   if (agents) lines.push('Laufende Agenten: ' + agents);
   const instr = projectInstructions(prj); if (instr) lines.push('Projektanweisungen (SOUL.md):', instr);
   if (planMode) lines.push('PLANMODUS: Erst nur lesen und suchen, dann mit present_plan einen Plan vorlegen. Vor der Freigabe nichts ändern.');

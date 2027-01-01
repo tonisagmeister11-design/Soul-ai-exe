@@ -288,4 +288,20 @@ test('a search that only finds similar words says so', () => {
   const { missingTerm } = require('../src/main/tools/web'), hit = (title, snippet = '', url = 'https://x.de') => ({ title, snippet, url });
   assert.equal(missingTerm('Flurzelmurks Bedeutung', [hit('Murks - Wikipedia', 'Mein Leben ist ein Murks')]), 'flurzelmurks'); assert.equal(missingTerm('Flurzelmurks was ist das', [hit('Glaskörpertrübung')]), 'flurzelmurks');
   assert.equal(missingTerm('Skibidi Bedeutung slang internet', [hit('Was bedeutet Skibidi?')]), null); assert.equal(missingTerm('Fußball-WM 2026 Gewinner', [hit('Weltmeisterschaft 2026', 'Spanien')]), null, 'several words: similar hits are normal'); assert.equal(missingTerm('E-Auto Bedeutung', [hit('Das Eauto')]), null);
+  assert.equal(missingTerm('Flurzelmurks Minecraft Definition', [hit('Minecraft Wiki', 'Glossary')], 'Flurzelmurks'), 'flurzelmurks', 'own guesses in the search do not hide it');
+});
+test('the word a question is about', () => {
+  const { askedTerm } = require('../src/main/agent/facts');
+  for (const [q, w] of [['Was ist ein Flurzelmurks?', 'Flurzelmurks'], ['was bedeutet das Wort „Quarkonium“?', 'Quarkonium'], ['Was heißt Rizz?', 'Rizz'], ['Hey Soul, was ist Photosynthese', 'Photosynthese'], ['Was ist die neueste Version von Python?', null], ['Wer ist Kanzler?', null], ['Was ist los mit dir?', null]]) assert.equal(askedTerm(q), w, q);
+});
+test('dates that stand in no source are found, correct ones are left alone', () => {
+  const { unsupported } = require('../src/main/agent/facts'), turn = (found, answer, tool = 'web_search') => [{ role: 'user', content: '<kontext>\nZeit: Freitag, 1. Januar 2027 um 09:59\n</kontext>\n\nFrage?' }, { role: 'assistant', content: '', tool_calls: [{ id: 'a', function: { name: tool, arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'a', content: found }, { role: 'assistant', content: answer }], f = (a, b, t) => unsupported(turn(a, b, t), b);
+  assert.deepEqual(f('Friedrich Merz ruft für 2027 zu Zuversicht auf', 'Merz ist Kanzler. Seit der Bundestagswahl 2021 ist er im Amt.'), ['2021']); assert.deepEqual(f('Seit 6. Mai 2025 ist Merz der zehnte Kanzler', 'Merz trat am 8. Dezember 2025 an und ist der 83. Bundeskanzler seit 1949.'), ['8. Dezember 2025', '1949', '83.']);
+  for (const [a, b] of [['Spanien gewann 2026 in der 118. Minute', '**Spanien** siegte **2026** in der 118. Spielminute.'], ['Amtsantritt: 06.05.2025', 'Im Amt seit 6. Mai 2025.'], ['dated 2025-05-06', 'Seit dem 6. Mai 2025.'], ['nichts', 'Heute ist der 1. Januar 2027.'], ['Liste', '1. Punkt eins\n2. Punkt zwei'], ['x', 'Das kostet 1999,99 Euro oder 2.000.000 Euro. Siehe https://x.de/2019/a']]) assert.deepEqual(f(a, b), [], b);
+  assert.deepEqual(f('nichts', 'Die Wende war 1989.', 'read_file'), [], 'only after looking something up');
+});
+test('loop: an answer with invented dates is written again before the user gets it', async () => {
+  const reg = { definitions: () => [], get: () => ({ acts: false }), kind: () => 'research', execute: async () => ({ content: 'Friedrich Merz ist Kanzler (2027)' }) }, look = { calls: [['web_search', { query: 'Kanzler' }]] };
+  const a = await script([look, { text: 'Merz, seit 2021.' }, { text: 'Merz ist Kanzler.' }]), l = loopOpts(a.url, { registry: reg }); assert.equal(await runLoop(l.o), 'Merz ist Kanzler.'); a.s.close(); assert.equal(l.events.filter((e) => e[0] === 'discard').length, 1); assert.match(a.seen[2].messages.at(-1).content, /2021/);
+  const b = await script([look, { text: 'Merz, seit 2021.' }]), m = loopOpts(b.url, { registry: reg }); assert.equal(await runLoop(m.o), 'Merz, seit 2021.'); b.s.close(); assert.equal(b.seen.length, 3, 'asked once, not forever'); assert.ok(m.events.some((e) => e[0] === 'notice' && /Nicht in den gefundenen Quellen: 2021/.test(e[2])));
 });
