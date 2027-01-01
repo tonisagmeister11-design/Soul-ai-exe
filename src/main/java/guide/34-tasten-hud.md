@@ -1,5 +1,5 @@
 # Tasten, Anzeige im Bild (HUD) und eigene Bildschirme
-für: fabric
+für: fabric neoforge
 wörter: taste keybind keymapping tastatur hud overlay anzeige balken bildschirm screen knopf button textfeld client zeichnen gui
 Alles hier läuft nur auf dem Client. Tasten lösen höchstens ein Paket an den Server aus.
 

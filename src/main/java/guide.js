@@ -62,7 +62,11 @@ const ABOUT = /minecraft|\bmods?\b|modding|\bfabric\b|\b(neo)?forge\b|\bpaper(mc
 const isMinecraft = (text) => ABOUT.test(String(text || ''));
 /** What every brain gets to read by itself as soon as it is about Minecraft: the basics once, then the chapters for this request.
  *  kind, version: of the open project · shown: titles that are still in the conversation */
+const PLAYS = /launcher|modrinth|curseforge|mod-?pack|\b(install\w*|füge?|lade?|hol\w*|tausch\w*|ersetz\w*|nimm|pack\w*|öffne|start\w*|(de)?aktivier\w*|(aus|ein)schalt\w*|aktualisier\w*)\b.*\b(mods?|clients?|shader\w*|minecraft)\b/i, MAKES = /programmier|\bcod(e|en|est)\b|schreib|entwickl|erstell|\bbau(e|en|st)?\b|eigene[nrs]?\b|selbst|änder|modifizier|umbau|umstell|plugin|datapack|fehler|java\b/i;
+/** Only about playing with finished mods: one short chapter is enough, nothing about code. */
+const playing = (text) => PLAYS.test(text) && !MAKES.test(text);
 function forPrompt(text, { kind = '', version = '', shown = [], budget = 9000 } = {}) {
+  const play = all().find((c) => c.file === '70-spielen.md'); if (playing(text)) return shown.includes(play.title) ? null : { titles: [play.title], text: 'MINECRAFT-WISSEN (geprüft, gilt mehr als deine Erinnerung)\n\n' + render(play) };
   const game = ['fabric', 'neoforge', 'forge', 'paper'].includes(kind); if (!game && !shown.length && !isMinecraft(text)) return null;
   const loader = game ? kind : loaderOf(text), ver = version || versionOf(text), one = (c) => c.loaders.length === 1, L = [], titles = [];
   const basics = all().filter((c) => c.core && !shown.includes(c.title) && fitting(c, loader) && (c.version ? ver && suits(c, loader, ver) : !one(c) || c.loaders[0] === loader)).map((c) => ({ title: c.title, text: render(c, { loader, version: ver }) }));

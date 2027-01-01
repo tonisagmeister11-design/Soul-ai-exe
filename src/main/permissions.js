@@ -34,7 +34,7 @@ const CATASTROPHIC_CMD = [
   /\b(powershell|pwsh)(\.exe)?\b.*\s[-\/]e(n(c(odedcommand)?)?|c)?\s+[a-z0-9+\/=]{16,}/i, /frombase64string[\s\S]*(\biex\b|invoke-expression)|(\biex\b|invoke-expression)[\s\S]*frombase64string/i, // hides what it does
 ];
 // Reading stored credentials is never allowed, whatever the access level.
-const SECRET_CMD = /(mimikatz|lsass|vaultcmd|cmdkey\s+\/list|get-storedcredential|\\sam\b.*save|reg\s+save\s+hklm\\s(am|ecurity)|login data|\\cookies\b|key4\.db|logins\.json|\.ssh[\\/]id_|\bdpapi\b|unprotectdata|netsh\s+wlan\s+show\s+profile.*key=clear)/i;
+const SECRET_CMD = /(mimikatz|lsass|vaultcmd|cmdkey\s+\/list|get-storedcredential|\\sam\b.*save|reg\s+save\s+hklm\\s(am|ecurity)|login data|\\cookies\b|key4\.db|logins\.json|\.ssh[\\/]id_|\bdpapi\b|unprotectdata|netsh\s+wlan\s+show\s+profile.*key=clear|launcher_(accounts|msa_credentials))/i;
 
 // Commands that change the system, install software or destroy data -> always confirm.
 const CRITICAL_CMD = [
@@ -72,7 +72,7 @@ function protectedPaths() {
   const norm = (l) => l.map((p) => path.resolve(p).toLowerCase());
   return { secret: norm(secret), system: norm(system) };
 }
-const SECRET_FILE = /(^|[\\/])(\.env(\..*)?|id_rsa.*|id_ed25519.*|.*\.pem|.*\.pfx|.*\.p12|.*\.kdbx|credentials(\.json)?|secrets\.json|login data|cookies)$/i;
+const SECRET_FILE = /(^|[\\/])(\.env(\..*)?|id_rsa.*|id_ed25519.*|.*\.pem|.*\.pfx|.*\.p12|.*\.kdbx|credentials(\.json)?|secrets\.json|login data|cookies|launcher_(accounts|msa_credentials)[^\\/]*|(prismlauncher|multimc|\.lunarclient([\\/][^\\/]+)*)[\\/]accounts\.json)$/i; // also the sign-ins of Minecraft launchers
 
 function isInside(child, parent) {
   const rel = path.relative(path.resolve(parent), path.resolve(child));

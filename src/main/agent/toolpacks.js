@@ -5,6 +5,7 @@ const PACKS = {
   core: { label: 'Grundlagen', tools: ['load_tools', 'open', 'project_open', 'list_files', 'read_file', 'write_file', 'edit_file', 'run_command', 'web_search', 'web_read', 'todo_write', 'memory_save'] },
   code: { label: 'Programmieren: suchen, mehrfach bearbeiten, Git, Server starten, Vorschau testen', tools: ['glob_files', 'grep_search', 'multi_edit', 'show_preview', 'start_process', 'process_control', 'git', 'delete_path', 'file_versions'] },
   java: { label: 'Java und Minecraft: Lehrbuch, Mod oder Plugin anlegen, Klassen jeder Version nachschlagen, bauen, testen, auf neue Versionen umstellen', tools: ['java_project', 'minecraft_guide', 'java_api', 'minecraft_lookup', 'java_build', 'minecraft_upgrade', 'java_setup', 'pixel_image'] },
+  launcher: { label: 'Minecraft spielen: Launcher öffnen, Mods, Clients, Shader suchen, einbauen, tauschen, ausschalten, eigene Mod ins Spiel', tools: ['minecraft_launcher', 'minecraft_mods'] },
   build: { label: 'Programme bauen: Compiler installieren, EXE/JAR erstellen, EXE komprimieren, ZIP', tools: ['detect_toolchains', 'install_toolchain', 'build_executable', 'compress_exe', 'create_archive', 'extract_archive'] },
   pc: { label: 'PC bedienen: Bildschirm sehen, Maus, Tastatur, zeichnen, Fenster', tools: ['screen_look', 'mouse', 'keyboard', 'draw', 'window', 'system_info'] },
   browser: { label: 'Webseiten wie ein Mensch bedienen: öffnen, lesen, klicken, tippen, scrollen', tools: ['browser_open', 'browser_look', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back'] },
@@ -21,6 +22,7 @@ const ORDER = Object.keys(PACKS);
 const HINTS = [
   ['code', /\b(programmier|code|coden|skript|script|website|webseite|homepage|spiel(e|s)?\b|game|app\b|software|bug|fehler im|html|css|java|python|typescript|javascript|c\+\+|c#|rust|golang|kotlin|lua|php|ruby|swift|sql|react|unity|unreal|godot|roblox|minecraft|mod\b|plugin|datapack|server|git\b|repo|projekt|refactor|debug|teste? )/i],
   ['java', /(\bjava\b|minecraft|\bfabric\b|neoforge|\bforge\b|\bpaper\b|\bspigot\b|\bbukkit\b|\bmods?\b|gradle|\bplugin\b)/i],
+  ['launcher', /(launcher|modrinth|curseforge|mod-?pack|\bclients?\b(?=.*(minecraft|mod))|(minecraft|mod).*\bclients?\b|lunar|badlion|optifine|\bsodium\b|shader-?pack|(textur|ressourcen|resource)-?pack|\b(mods?|clients?)\b.*\b(hinzu|install|einbau|rein|lade|pack|tausch|ersetz|ausschalt|einschalt|aktualisier|änder|modifizier)|\b(füge?|install\w*|lade?|tausch\w*|ersetz\w*|nimm|änder\w*|modifizier\w*)\b.*\b(mods?|clients?)\b)/i],
   ['build', /(\bexe\b|\.exe|exe-?datei|installer|kompilier|compil|\bjar\b|\bmsi\b|\bapk\b|verpack|komprimier|packen|entpack|\bzip\b|\bbau(e|en)\b.*(programm|app))/i],
   ['pc', /(\böffne|\bstarte?\b|paint|zeichne|\bmale?\b|\bmalen\b|desktop|bildschirm|screenshot|klick|maus|tastatur|tipp|fenster|word\b|excel|notepad|editor|explorer|einstellungen|programm (öffnen|starten)|mein(em|en)? (pc|computer)|spotify|discord|steam)/i],
   ['browser', /(youtube|browser|webseite öffnen|website öffnen|\.com|\.de\b|\.tv\b|kanal|google|amazon|twitch|instagram|tiktok|reddit|wikipedia|im internet|online|log ?in|video)/i],

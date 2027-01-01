@@ -1,5 +1,5 @@
-# Auf Ereignisse reagieren (Fabric)
-für: fabric
+# Auf Ereignisse reagieren
+für: fabric neoforge
 wörter: event ereignis callback listener reagieren abbauen angreifen tod join tick beute loot verändern chat
 Ereignisse sind der saubere Weg, in den Ablauf des Spiels einzugreifen. Erst wenn es keins gibt, ein Mixin nehmen. Rückgabe `InteractionResult.PASS` heißt: weiter wie normal, `SUCCESS` und `FAIL` brechen ab.
 
