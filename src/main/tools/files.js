@@ -69,6 +69,11 @@ function syntaxProblem(file, text) {
 const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return e ? `\nAchtung, Syntaxfehler: ${e}. Bitte gleich beheben.` : ''; };
 
 /** Replaces one passage. An empty old_text appends; small differences in spacing are forgiven. */
+/** Only text can be changed as text: written back, a program, picture or 3D file would be destroyed. */
+async function readText(abs) {
+  const buf = await fsp.readFile(abs); if (!buf.subarray(0, 8000).includes(0)) return buf.toString('utf8');
+  throw new Error(/\.(glb|gltf|stl|obj)$/i.test(abs) ? 'Das ist die fertige 3D-Datei, darin steht kein Code. Ändere das Modell mit model3d_code, model_id und edits, die Datei wird dabei neu erzeugt.' : 'Das ist keine Textdatei, als Text bearbeitet wäre sie kaputt. Ändere den Quelltext, aus dem sie entsteht, und erzeuge sie neu. Es wurde nichts geändert.');
+}
 function swap(src, { old_text: a, new_text: b, replace_all: all }, missing) {
   if (!a) return src + (src && !src.endsWith('\n') ? '\n' : '') + b;
   const n = src.split(a).length - 1;
@@ -231,7 +236,7 @@ function tools() {
       schema: z.object({ path: z.string(), old_text: z.string(), new_text: z.string(), replace_all: z.boolean().optional() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
-        const src = await fsp.readFile(abs, 'utf8');
+        const src = await readText(abs);
         const n = inp.old_text ? src.split(inp.old_text).length - 1 : 0, out = swap(src, inp, 'old_text steht so nicht in der Datei. Lies die Stelle mit read_file und übernimm sie genau.');
         await trackBefore(ctx, abs);
         await fsp.writeFile(abs, out, 'utf8');
@@ -383,4 +388,4 @@ async function listTree(root, depth, max) {
   return { items, text: lines.join('\n') };
 }
 
-module.exports = { swap, tools, syntaxProblem, looseFind, projectDir, serveStatic, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };
+module.exports = { swap, readText, tools, syntaxProblem, looseFind, projectDir, serveStatic, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };

@@ -148,7 +148,7 @@ function tools() {
         const reg = loadReg(ctx); if (!inp.model_id) return { text: Object.values(reg).filter((m) => m.versions).map((m) => `${m.id}: ${m.name} (${m.versions.length} Versionen)`).join('\n') || 'Noch keine Modelle.' };
         const m = reg[inp.model_id]; if (!m) throw new Error('Unbekannte Modell-ID'); const v = inp.version ? m.versions.find((x) => x.version === inp.version) : m.versions[m.versions.length - 1]; if (!v) throw new Error('Diese Version gibt es nicht.');
         const f = ['model.js', 'spec.json'].map((n) => path.join(v.dir, n)).find((x) => fs.existsSync(x)); if (!f) throw new Error('Der Code dieser Version wurde gelöscht.');
-        return { text: `Modell ${m.id} "${m.name}" Version ${v.version}:\n${await fsp.readFile(f, 'utf8')}` };
+        return { text: `Modell ${m.id} "${m.name}" Version ${v.version}:\n${await fsp.readFile(f, 'utf8')}\n\nZum Ändern: model3d_code mit model_id "${m.id}" und edits.` };
       },
     },
     {

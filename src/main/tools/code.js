@@ -5,7 +5,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { execFile } = require('child_process');
 const { z } = require('zod/v4');
-const { projectDir, trackBefore, swap } = require('./files');
+const { projectDir, trackBefore, swap, readText } = require('./files');
 const { unifiedDiff, diffText } = require('../diff');
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.soul', '__pycache__', '.venv', 'venv', 'dist', 'build', '.next', '.gradle', 'target', '.idea', '.vscode', '.cache', 'coverage', 'out', 'bin', 'obj']);
@@ -129,7 +129,7 @@ function tools() {
       schema: z.object({ path: z.string(), edits: z.array(z.object({ old_text: z.string().min(1), new_text: z.string(), replace_all: z.boolean().optional() })).min(1).max(100) }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
-        const before = await fsp.readFile(abs, 'utf8');
+        const before = await readText(abs);
         let src = before;
         inp.edits.forEach((e, i) => {
           try { src = swap(src, e, 'old_text steht so nicht in der Datei, übernimm die Stelle genau.'); } catch (x) { throw new Error(`Änderung ${i + 1}: ${x.message} Nichts wurde geändert.`); }
