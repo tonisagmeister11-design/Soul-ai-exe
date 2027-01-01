@@ -64,6 +64,14 @@ function assembly(scene, whole) {
 }
 /** "const window = …" for a window of a house or rocket hides the browser's own object: say so, instead of letting the model guess. */
 function nameHint(msg) { const m = /Cannot access '(\w+)' before initialization/.exec(msg || ''); return !m ? '' : m[1] in window ? `. Du hast ein eigenes Teil "${m[1]}" genannt, so heißt aber schon etwas Eingebautes. Benenne nur dein Teil um, zum Beispiel "${m[1]}Teil", und lass den übrigen Code gleich` : `. "${m[1]}" wird benutzt, bevor es angelegt ist. Verschiebe die Anlage nach oben`; }
+/** Parts that were built but never put into the scene, by the name they have in the code. A template that is cloned or returned does not count. */
+function forgotten(src) {
+  const out = []; for (const m of src.replace(/\/\/.*$/gm, '').matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*new\s+THREE\.(?:Group|Object3D|Mesh|InstancedMesh)\b/g)) {
+    const uses = (src.match(new RegExp(`\\b${m[1]}\\b(?!\\s*\\.\\s*(?:add|position|rotation|scale|castShadow|receiveShadow|name|material|visible|lookAt|translate\\w|rotate\\w)\\b)`, 'g')) || []).length; // everything but changing the part itself
+    if (uses < 2 && !out.includes(m[1])) out.push(m[1]);
+  }
+  return out;
+}
 window.runModel = async (code, formats) => {
   const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; const src = strip(code), simplex = new SimplexNoise({ random: rng(7) }); let result;
   const env = {
@@ -75,7 +83,12 @@ window.runModel = async (code, formats) => {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
     let fn; try { fn = new AF(...Object.keys(env), '"use strict";\n' + src); } catch (e) { return { error: 'Syntaxfehler: ' + e.message + syntaxHint(src) }; }
     result = await fn(...Object.values(env));
-  } catch (e) { const l = /<anonymous>:(\d+):/.exec(e.stack || ''); const line = l ? +l[1] - 3 : null; return { error: `${e.name}: ${e.message}${nameHint(e.message)}`, line, source: line ? (src.split('\n')[line - 1] || '').trim().slice(0, 160) : '' }; }
+  } catch (e) {
+    const loop = /\bat (?:animate|animation|render|loop|tick|update|frame)\w* \(/i.test(e.stack || ''); let any = false; scene.traverse((o) => { any = any || o.isMesh; });
+    if (loop && any) warnings.push('die Animationsschleife wurde weggelassen, sie gehört nicht zum Modell'); // the model itself is complete by then
+    else {
+    const l = /<anonymous>:(\d+):/.exec(e.stack || ''); const line = l ? +l[1] - 3 : null; return { error: `${e.name}: ${e.message}${nameHint(e.message)}`, line, source: line ? (src.split('\n')[line - 1] || '').trim().slice(0, 160) : '' }; }
+  }
   if (result && result.isObject3D && result !== scene && !result.parent) scene.add(result);
   const clips = result && Array.isArray(result.animations) ? result.animations : [];
   const drop = []; let dots = 0, meshes = 0, tris = 0, bad = 0;
@@ -92,7 +105,8 @@ window.runModel = async (code, formats) => {
   scene.updateMatrixWorld(true); const all = []; scene.traverse((o) => { if (o.isMesh) all.push([o, new THREE.Box3().setFromObject(o)]); });
   const plates = all.filter(([, b]) => b.max.y - b.min.y < 0.02), rest = new THREE.Box3(); all.filter((x) => !plates.includes(x)).forEach(([, b]) => rest.union(b));
   if (!rest.isEmpty()) for (const [o, b] of plates) { const a = b.getSize(new THREE.Vector3()), c = rest.getSize(new THREE.Vector3()); if (Math.min(a.x, a.z) > Math.max(c.x, c.z) * 2.5) { o.removeFromParent(); meshes--; warnings.push('die große Bodenplatte gehört nicht zum Modell und wurde weggelassen'); } }
-  if (!meshes) return { error: 'Es wurde nichts zur Szene hinzugefügt. Füge deine Objekte mit scene.add(...) ein.' };
+  if (!meshes) return { error: `Es wurde nichts zur Szene hinzugefügt. Füge deine Objekte mit scene.add(...) ein${forgotten(src).length ? ', zum Beispiel scene.add(' + forgotten(src)[0] + ')' : ''}.` };
+  const lost = forgotten(src); if (lost.length) warnings.push(`ACHTUNG, gebaut, aber nie eingefügt und deshalb unsichtbar: ${lost.slice(0, 6).join(', ')}. Es fehlt scene.add(${lost[0]})`);
   if (dots) warnings.push('THREE.Points und Sprites gehören nicht zu einem Modell und wurden weggelassen, nimm dafür kleine Körper');
   if (tris > 3e6) return { error: `Zu viele Dreiecke (${Math.round(tris)}). Bitte unter 1 Million bleiben.` };
   if (bad) warnings.push(`${bad} ungültige Koordinaten (NaN) wurden auf 0 gesetzt, prüfe die Berechnung`);
