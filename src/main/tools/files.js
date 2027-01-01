@@ -140,7 +140,7 @@ function tools() {
       description: 'Erstellt oder öffnet ein Projekt im Arbeitsordner (oder einen bestehenden Ordner mit existing_path). Danach gelten relative Pfade für dieses Projekt. Zuerst aufrufen, bevor du ein Programm, Spiel oder eine Website anlegst.',
       schema: z.object({
         name: z.string().describe('Projektname, z. B. "Neon Racer"'),
-        type: z.string().optional().describe('kurz, z. B. spiel, website, python, godot'),
+        type: z.string().optional().describe('kurz, z. B. 3d-modell, website, python, spiel'),
         existing_path: z.string().optional().describe('Absoluter Pfad eines bestehenden Projektordners (optional)'),
         notes: z.string().optional().describe('Kurzbeschreibung / Ziel des Projekts'),
       }),
