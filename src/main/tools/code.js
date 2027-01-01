@@ -134,6 +134,7 @@ function tools() {
         inp.edits.forEach((e, i) => {
           try { src = swap(src, e, 'old_text steht so nicht in der Datei, übernimm die Stelle genau.'); } catch (x) { throw new Error(`Änderung ${i + 1}: ${x.message} Nichts wurde geändert.`); }
         });
+        if (ctx.perms.approveEdit) await ctx.perms.approveEdit({ abs, before, after: src });
         await trackBefore(ctx, abs);
         await fsp.writeFile(abs, src, 'utf8');
         const d = unifiedDiff(before, src);
@@ -195,4 +196,4 @@ function tools() {
   ];
 }
 
-module.exports = { tools, globToRegex, walk };
+module.exports = { tools, globToRegex, walk, runGit };

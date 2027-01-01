@@ -8,6 +8,9 @@ const QWEN4 = { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0 }, QWEN4_EFFORT
 // score: points of the unshrunk original at full thinking on the Artificial Analysis Intelligence Index 5.1 (1 January 2027). Left out where there is no measurement.
 // role table: a lookup table that stays on the SSD and is read row by row, so it needs no memory. visionVram: below this the picture part runs on the processor.
 
+// Models without refusals. Their makers release them for adults only, so the window asks before the first download.
+const HERETIC = 'Diesem Modell wurden fast alle Verweigerungen entfernt. Die Ersteller geben es nur für Erwachsene frei. Es kann Falsches, Anstößiges oder Gefährliches schreiben, prüfe Heikles selbst. Was du damit machst, verantwortest du. Deine Freigaben und der Not-Aus gelten genauso, und Soul wählt es nie von allein.';
+
 const BASES = [
   {
     id: 'soul-mini', name: 'Soul Mini', engine: 'Qwen3.5 2B', license: 'Apache-2.0', nativeCtx: 262144, vision: true,
@@ -92,9 +95,26 @@ const BASES = [
     ],
   },
   {
-    id: 'soul-heretic', special: true, name: 'Heretic', engine: 'Qwen3.8 27B Heretic (3 Bit)', license: 'Apache-2.0', nativeCtx: 262144, vision: true,
-    note: 'Antwortet ungefiltert: Diesem Modell wurden fast alle Verweigerungen entfernt. Erst ab 18. Es kann Falsches, Anstößiges oder Gefährliches schreiben, prüfe Heikles selbst. Deine Freigaben und der Not-Aus gelten genauso. Am besten mit 16 GB Grafikspeicher.',
-    warn: 'Diesem Modell wurden fast alle Verweigerungen entfernt. Der Ersteller gibt es nur für Erwachsene frei. Es kann Falsches, Anstößiges oder Gefährliches schreiben. Was du damit machst, verantwortest du selbst. Soul wählt es nie von allein.',
+    id: 'soul-heretic-mini', special: true, name: 'Soul Heretic Mini', engine: 'Qwen3.5 4B Heretic', license: 'Apache-2.0', nativeCtx: 262144, vision: true,
+    note: 'Ungefiltert, für Laptops: läuft ab 8 GB RAM auch ohne Grafikkarte. Nur ab 18.', warn: HERETIC,
+    repo: 'darrellbest/Qwen3.5-4B-Heretic-GGUF', rev: 'ef1937006c2385300da935de7dceeba29bb44e48', needRam: 7, stars: 1,
+    files: [
+      { path: 'Qwen3.5-4B-Heretic-Q4_K_M.gguf', size: 2783446400, sha256: '7d849ff9c42c861fdca5e212afe6b6433cab6a444b912bd8b698da6541a9bca9', role: 'model' },
+      { path: 'Qwen3.5-4B-Heretic-mmproj-F16.gguf', size: 672423040, sha256: '5ea2e2f67a4dd7e9a1d3f5a1bf6a9b33322bb297291642a0ea4b88bc8d190b9f', role: 'vision' },
+    ],
+  },
+  {
+    id: 'soul-heretic-plus', special: true, name: 'Soul Heretic Plus', engine: 'Qwen3.5 9B Heretic', license: 'Apache-2.0', nativeCtx: 262144, vision: true,
+    note: 'Ungefiltert, für Laptops und PCs mit etwas Grafik: gut ab 8 GB Grafikspeicher, langsamer auch mit 16 GB RAM allein. Nur ab 18.', warn: HERETIC,
+    repo: 'llmfan46/Qwen3.5-9B-Ultra-Uncensored-Heretic-GGUF', rev: '521498ff5b8f128617a32ba0fe7e40f4cda9fc97', needRam: 11, stars: 2,
+    files: [
+      { path: 'Qwen3.5-9B-Ultra-Uncensored-Heretic-Q4_K_M.gguf', size: 5527953952, sha256: '8d463c63e2c8759ad263cba59f1fa7a0be9a7cacb59b0fd0a787b7daa31597ad', role: 'model' },
+      { path: 'Qwen3.5-9B-mmproj-BF16.gguf', size: 921704896, sha256: 'd89c4bc142d02ed64aeed5c0a358bdead9109f21f4ada03a6b2df17a1aa94d9e', role: 'vision' },
+    ],
+  },
+  {
+    id: 'soul-heretic', special: true, name: 'Soul Heretic Ultra', engine: 'Qwen3.8 27B Heretic (3 Bit)', license: 'Apache-2.0', nativeCtx: 262144, vision: true,
+    note: 'Ungefiltert, das stärkste Heretic: für PCs mit 16 GB Grafikspeicher, ohne sie sehr langsam. Nur ab 18.', warn: HERETIC,
     repo: '0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF', rev: '97b0e6ba305d82002d2ff7be9dded5333f6a2e97', needRam: 24, needVram: 15, gpuGB: 12.1, kvKB: 65.6, visionVram: 18, stars: 3,
     sampling: QWEN4, effort: QWEN38_EFFORT,
     files: [
@@ -139,8 +159,9 @@ function resolve(query, hw) {
   if (direct) return direct.id;
   if (/(stärkst|klügst|schlau|beste|maximal|most)/.test(q)) { const ok = list.filter((b) => !b.special && (!hw || (fits(b, hw) && !slow(b, hw)))); return (ok[ok.length - 1] || BASES[0]).id; }
   if (/(schnellst|kleinst|leichtest|sparsam)/.test(q)) return BASES[0].id;
-  const word = list.find((b) => new RegExp('(^|\\W)' + b.name.split(' ').pop().toLowerCase() + '($|\\W)').test(q));
+  const family = /heretic/.test(q), has = (b) => new RegExp('(^|\\W)' + b.name.split(' ').pop().toLowerCase() + '($|\\W)').test(q), word = list.find((b) => !!b.special === family && has(b));
   if (word) return word.id;
+  if (family) { const all = list.filter((b) => b.special), ok = all.filter((b) => !hw || (fits(b, hw) && !slow(b, hw))); return (ok[ok.length - 1] || all[0]).id; }
   const size = /(\d+)\s*b\b/.exec(q);
   if (size) { const hit = list.find((b) => new RegExp('\\b' + size[1] + 'B').test(b.engine)); if (hit) return hit.id; }
   return null;

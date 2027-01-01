@@ -71,7 +71,7 @@ class Conversations {
     for (const f of fs.readdirSync(this.dir)) {
       if (!f.endsWith('.json')) continue;
       const c = readJson(path.join(this.dir, f), null);
-      if (c) out.push({ id: c.id, title: c.title, updated: c.updated, created: c.created, turns: (c.ui || []).filter((u) => u.role === 'user').length });
+      if (c) out.push({ id: c.id, title: c.title, updated: c.updated, created: c.created, turns: (c.ui || []).filter((u) => u.role === 'user').length, kind: c.kind || 'chat', folder: c.folder || null });
     }
     return out.sort((a, b) => b.updated - a.updated);
   }

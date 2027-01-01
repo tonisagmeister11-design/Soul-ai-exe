@@ -8,6 +8,7 @@ import { Voice } from './voice.js';
 import { sfx, setSfx } from './sfx.js';
 import { sentence, plain, formOf, agentAction } from './steps.js';
 import { planReview } from './pieces.js';
+import { Code } from './code.js';
 
 const S = window.soul, body = document.body;
 const WORD = { standby: 'Bereit', thinking: 'Denkt nach', reading: 'Liest', speaking: 'Spricht', working: 'Arbeitet', listening: 'Hört zu', checking: 'Prüft', sleeping: 'Schläft', error: 'Stockt', loading: 'Wacht auf', halted: 'Angehalten', waiting: 'Fragt dich' };
@@ -18,7 +19,7 @@ class App {
     this.init = await S.init(); this.settings = this.init.settings; this.brain = this.init.brain; this.voiceInfo = this.init.voice; this.conv = this.init.conversation; this.agents = new Map(this.init.agents.map((a) => [a.id, a])); this.atts = []; this.plan = false; this.busy = false; this.forms = []; this.dl = null;
     this.reduced(); setSfx(this.settings.ui.introSound); await Promise.all([document.fonts.load('800 40px Unbounded'), document.fonts.load('400 15px "Instrument Sans"')]);
     try { this.being = new Being($('#stage'), { reduced: this.settings.ui.reducedMotion, quality: this.settings.ui.quality, onSatellites: (l) => this.labels(l) }); } catch (e) { console.warn('3D nicht verfügbar', e); this.being = new Proxy({}, { get: () => () => {}, set: () => true }); body.classList.add('no3d'); }
-    Logo.ensureSprite(); $('#markLogo').innerHTML = Logo.mark(); this.chat = new Chat($('#log'), this); this.sheets = new Sheet(this); this.makeVoice(); this.wire(); S.on((ch, p) => { try { this.event(ch, p); } catch (e) { console.error(ch, e); } });
+    Logo.ensureSprite(); $('#markLogo').innerHTML = Logo.mark(); this.chat = new Chat($('#log'), this); this.sheets = new Sheet(this); this.code = new Code(this); this.makeVoice(); this.wire(); S.on((ch, p) => { try { this.event(ch, p); } catch (e) { console.error(ch, e); } });
     this.show(this.conv); this.refreshBrain(); this.sats(); if (this.init.halted) this.halted(true); await this.intro(); if (!this.settings.ui.setupDone || !this.brain.base) this.setup();
   }
   reduced() { body.classList.toggle('reduced', !!this.settings.ui.reducedMotion); if (this.being) this.being.reduced = this.settings.ui.reducedMotion; }
@@ -35,6 +36,7 @@ class App {
 
   // ---- layout and state
   layout() {
+    if (this.code.on) { body.classList.toggle('chatting', !this.chat.empty() || this.busy); return this.code.sizes(this.code.w.l, this.code.w.r); }
     const chatting = !this.chat.empty() || this.busy; body.classList.toggle('chatting', chatting); const w = innerWidth, k = innerHeight; if (body.classList.contains('compact')) return this.being.place(0.5, 0.24, 0.62);
     if (!chatting) { const room = Math.max(150, k - 361); return this.being.place(0.5 + 32 / w, (46 + room / 2) / k, Math.min(1.1, room / 500, w / k * 0.6)); } const stage = (w > 1080 ? 0.42 : 0.34) * w; this.being.place((64 + stage / 2) / w, 0.42, Math.min(1.12, stage / k * 1.12));
   }
@@ -52,14 +54,14 @@ class App {
   led() { $('#brainName').textContent = this.brain.base ? this.brain.name : 'Kein Gehirn geladen'; const l = $('#brainBtn .led'); l.className = 'led ' + (this.loading ? 'load' : this.brain.base ? 'ok' : 'err'); }
 
   hello() {
-    this.chat.reset(); const p = this.settings.persona, t = new Date().getHours(), g = t < 5 ? 'Gute Nacht' : t < 11 ? 'Guten Morgen' : t < 18 ? 'Guten Tag' : 'Guten Abend'; const el = h(`<div class="hello"><h1>${esc(g)}${p.address ? ', ' + esc(p.address) : ''}.</h1><div class="ideas"></div></div>`); const box = el.lastChild;
+    this.chat.reset(); if (this.code.on && this.code.st.folder && this.brain.base) { this.code.hello(this.chat.el); return this.layout(); } const p = this.settings.persona, t = new Date().getHours(), g = t < 5 ? 'Gute Nacht' : t < 11 ? 'Guten Morgen' : t < 18 ? 'Guten Tag' : 'Guten Abend'; const el = h(`<div class="hello"><h1>${esc(g)}${p.address ? ', ' + esc(p.address) : ''}.</h1><div class="ideas"></div></div>`); const box = el.lastChild;
     if (!this.brain.base) { box.className = ''; box.style.maxWidth = '460px'; box.style.margin = '0 auto'; const d = this.dlP; box.append(h(`<div><div class="bar"><i style="transform:scaleX(${d && d.total ? d.done / d.total : 0})"></i></div><div>${d ? esc(progressText(d)) : 'Soul braucht noch ein Gehirn, das auf diesem PC läuft.'}</div></div>`)); if (!d) { const b = h('<button class="btn go" style="margin-top:14px">Gehirn auswählen</button>'); b.onclick = () => this.setup(); box.append(b); } }
     else for (const i of IDEAS) { const b = h(`<button>${esc(i)}</button>`); b.onclick = () => { const x = $('#input'); x.value = i; this.grow(); x.focus(); }; box.append(b); }
     this.chat.add(el); this.layout();
   }
-  show(c) { this.conv = c; this.voice && this.voice.hush(); this.ctxTokens = c.contextTokens; if (c.ui && c.ui.length) { this.chat.load(c.ui); this.layout(); } else this.hello(); this.stats(); this.rest(); }
-  async newChat() { try { this.show(await S.newConversation()); this.sheet(null); $('#input').focus(); } catch (e) { oops(e); } }
-  sheet(id, focus) { this.sheets.open(id, focus); if (id) this.being.place(id && innerWidth > 1500 ? 0.3 : 0.21, 0.42, 0.7); else this.layout(); }
+  show(c) { if (this.code.on && c.kind !== 'code') return this.code.leave(c); this.conv = c; this.voice && this.voice.hush(); this.ctxTokens = c.contextTokens; if (c.ui && c.ui.length) { this.chat.load(c.ui); this.layout(); } else this.hello(); this.stats(); this.rest(); }
+  async newChat() { if (this.code.on && this.code.st.folder) return this.code.clear(); try { this.show(await S.newConversation()); this.sheet(null); $('#input').focus(); } catch (e) { oops(e); } }
+  sheet(id, focus) { this.sheets.open(id, focus); if (this.code.on) return; if (id) this.being.place(id && innerWidth > 1500 ? 0.3 : 0.21, 0.42, 0.7); else this.layout(); }
   async set(patch) { this.settings = await S.updateSettings(patch); this.reduced(); setSfx(this.settings.ui.introSound); return this.settings; }
   stats() { const e = this.usage || {}, max = this.ctxMax; $('#hint').textContent = [this.plan ? 'Planmodus: erst der Plan, dann die Arbeit' : '', e.speed ? `${num(e.speed, e.speed < 10 ? 1 : 0)} Tokens/s` : '', max && this.ctxTokens ? `Gespräch zu ${num(Math.min(100, this.ctxTokens / max * 100))} % voll` : ''].filter(Boolean).join('   '); }
 
@@ -81,7 +83,7 @@ class App {
 
   // ---- everything the main process reports
   event(ch, p) {
-    this.sheets.event(ch, p); const c = this.chat;
+    this.sheets.event(ch, p); this.code.event(ch, p); const c = this.chat;
     if (ch === 'agent') return this.agent(p);
     if (ch === 'boot-step') return this.bootLine && this.bootLine(p);
     if (ch === 'agents') { if (p.removed) this.agents.delete(p.removed); else { const o = this.agents.get(p.agent.id); this.agents.set(p.agent.id, p.agent); if (o && o.action !== p.agent.action) this.being.spark(p.agent.id); if (o && o.status === 'running' && p.agent.status === 'done') { sfx.done(); toast(`${p.agent.name} ist fertig.`); } document.querySelectorAll(`.mate[data-agent="${p.agent.id}"]`).forEach((m) => { m.classList.toggle('busy', p.agent.status === 'running'); m.lastElementChild.textContent = p.agent.status === 'running' ? agentAction(p.agent.action) || 'arbeitet' : p.agent.status === 'done' ? 'fertig' : p.agent.role; }); } this.sats(); if (!this.busy) this.rest(); return; }
@@ -101,6 +103,7 @@ class App {
     this.led();
   }
   agent(e) {
+    this.code.agent(e);
     const c = this.chat; switch (e.type) {
       case 'turn_start': this.setBusy(true); if (e.auto) { c.finish(); } this.layout(); this.state('thinking'); break;
       case 'assistant_start': if (!c.turn) c.begin(e.modelName); if (!c.turn.work && !c.turn.text) c.dots(true); this.being.pulse(); break;
@@ -118,14 +121,15 @@ class App {
       case 'notice': if (e.level === 'warn' || e.level === 'error') toast(e.text, e.level === 'error' ? 'err' : 'warn'); else $('#stateLine').textContent = e.text; break;
       case 'usage': this.usage = e; if (e.contextTokens) this.ctxTokens = e.contextTokens; if (e.ctx) this.ctxMax = e.ctx; this.stats(); break;
       case 'changes': this.late = e; break;
-      case 'turn_end': this.bar(null); this.voice.flush(); c.finish(); if (this.late) { c.changes(this.late); this.late = null; } if (this.planEl) { this.planEl.remove(); this.planEl = null; } this.setBusy(false); if (!e.ok) { this.voice.hush(); c.sys(e.error, !e.cancelled); if (!e.cancelled) { sfx.error(); this.state('error', e.error); setTimeout(() => this.rest(), 4200); } else this.rest(); if (e.code === 'NO_BRAIN') this.setup(); } else { sfx.done(); this.rest(); } break;
+      case 'turn_end': this.code.dropCard(); this.bar(null); this.voice.flush(); c.finish(); if (this.late) { c.changes(this.late); this.late = null; } if (this.planEl) { this.planEl.remove(); this.planEl = null; } this.setBusy(false); if (!e.ok) { this.voice.hush(); c.sys(e.error, !e.cancelled); if (!e.cancelled) { sfx.error(); this.state('error', e.error); setTimeout(() => this.rest(), 4200); } else this.rest(); if (e.code === 'NO_BRAIN') this.setup(); } else { sfx.done(); this.rest(); } break;
     }
   }
   work(name, input) { this.state('working', plain(sentence(name, input))); const f = formOf(name); if (f) this.form(f); else this.form('brain'); }
   setBusy(b) { this.busy = b; body.classList.toggle('busy', b); $('#sendBtn').title = b ? 'Abbrechen (Esc)' : 'Senden'; }
-  halted(on) { this.haltedNow = on; body.classList.toggle('halted', on); $('#killText').textContent = on ? 'Wieder freigeben' : 'Not-Aus'; if (on) { $('#ask').replaceChildren(); this.voice.hush(); this.voice.stop(); this.state('halted', 'Alles ist gestoppt. Soul tut nichts, bis du es freigibst.'); } else { this.cur = null; this.rest(); } }
+  halted(on) { this.haltedNow = on; body.classList.toggle('halted', on); $('#killText').textContent = on ? 'Wieder freigeben' : 'Not-Aus'; if (on) { this.code.dropCard(); $('#ask').replaceChildren(); this.voice.hush(); this.voice.stop(); this.state('halted', 'Alles ist gestoppt. Soul tut nichts, bis du es freigibst.'); } else { this.cur = null; this.rest(); } }
 
   async confirm(r) {
+    if (this.code.on && this.code.st.folder && this.busy && !r.actor) { const was = [this.cur, $('#stateLine').textContent]; this.state('waiting', r.title); sfx.alert(); const v = await this.code.confirm(r); S.confirmReply(r.id, v); return this.busy ? this.state(was[0] || 'thinking', was[1]) : this.rest(); }
     const before = [this.cur, $('#stateLine').textContent]; this.state('waiting', r.title); sfx.alert(); let keep = null; if (r.allowRemember) { keep = h('<label class="row" style="border:0;padding:4px 0"><span>In dieser Sitzung nicht mehr fragen</span></label>'); const i = h('<input type="checkbox" class="switch">'); keep.append(i); }
     const v = await ask({ title: r.title, text: [r.actor ? `Der Agent „${r.actor}“ fragt.` : '', r.critical ? 'Das ist ein größerer Eingriff, bitte kurz prüfen.' : ''].filter(Boolean).join(' '), detail: r.detail, extra: keep, critical: r.critical, buttons: [{ label: 'Nicht erlauben', value: false }, { label: 'Erlauben', cls: 'go', value: () => (keep && keep.querySelector('input').checked ? 'remember' : true) }] }); S.confirmReply(r.id, v || false); if (this.busy) this.state(before[0] || 'thinking', before[1]); else this.rest();
   }
@@ -134,7 +138,7 @@ class App {
   makeVoice() {
     this.voice = new Voice({
       settings: () => this.settings, hasLocal: () => !!this.voiceInfo.installed, onError: (t) => toast(t, 'err'), onSpeaking: (on) => { if (!this.busy) on ? this.state('speaking', '') : this.rest(); }, onSpeakLevel: (l) => { this.being.speak = l; },
-      onLevel: (l) => { this.being.level = l; $('#meter').style.transform = `scaleX(${l})`; }, onPartial: (t) => { $('#input').placeholder = t || 'Sag oder schreib, was du brauchst'; }, onWake: () => { sfx.wake(); this.being.burst(); }, onText: (t) => this.send(t),
+      onLevel: (l) => { this.being.level = l; $('#meter').style.transform = `scaleX(${l})`; }, onPartial: (t) => { $('#input').placeholder = t || (this.code.on ? 'Was soll Soul programmieren?' : 'Sag oder schreib, was du brauchst'); }, onWake: () => { sfx.wake(); this.being.burst(); }, onText: (t) => this.send(t),
       onMic: (m) => { $('#micBtn').classList.toggle('on', m !== 'off'); $('#micBtn').title = m === 'off' ? 'Mikrofon (Strg+Leertaste)' : m === 'wake' ? `Wartet auf „${this.settings.voice.wakeWordPhrase}“. Klicken zum Ausschalten` : 'Hört zu. Klicken zum Ausschalten'; body.classList.toggle('listening', m === 'active'); m === 'off' ? sfx.micOff() : sfx.micOn(); this.rest(); },
     });
   }
@@ -162,13 +166,13 @@ class App {
   drawAtts() { const b = $('#atts'); b.innerHTML = ''; this.atts.forEach((a, i) => { const e = h(`<button class="att" title="Entfernen">${a.url ? `<img src="${a.url}" alt="">` : icon('file')}<span>${esc(a.name)}</span></button>`); e.onclick = () => { this.atts.splice(i, 1); this.drawAtts(); }; b.append(e); }); }
   setPlan(on) { this.plan = on; $('#planBtn').classList.toggle('on', on); this.stats(); }
   async send(text) {
-    text = (text ?? $('#input').value).trim(); if (!text && !this.atts.length) return; if (this.busy) { toast('Soul arbeitet noch. Mit Esc abbrechen.'); return; } if (this.haltedNow) return toast('Not-Aus ist aktiv. Erst oben rechts wieder freigeben.', 'warn');
+    text = (text ?? $('#input').value).trim(); if (!text && !this.atts.length) return; if (this.code.on) return this.code.send(text); if (this.busy) { toast('Soul arbeitet noch. Mit Esc abbrechen.'); return; } if (this.haltedNow) return toast('Not-Aus ist aktiv. Erst oben rechts wieder freigeben.', 'warn');
     if (/^\/(neu|new)$/i.test(text)) { $('#input').value = ''; this.grow(); return this.newChat(); } let plan = this.plan; const m = /^\/plan\s+([\s\S]+)/i.exec(text); if (m) { plan = true; text = m[1]; } if (/^\/init$/i.test(text)) text = 'Sieh dir das offene Projekt gründlich an und schreibe eine SOUL.md mit Aufbau, Befehlen und wichtigen Regeln, damit du später sofort weiterarbeiten kannst.';
     const atts = this.atts; this.atts = []; this.drawAtts(); $('#input').value = ''; this.grow(); this.voice.hush(); if ($('.hello')) this.chat.reset(); this.chat.finish(); this.chat.user(text, atts); this.setBusy(true); this.layout(); this.state('thinking'); this.chat.begin(this.brain.name); this.chat.dots(true); sfx.send(); this.being.burst(); if (this.sheets.cur && innerWidth < 1180) this.sheet(null);
     try { await S.send(text, atts.map(({ url, ...a }) => a), { planMode: plan }); if (plan) this.setPlan(false); } catch (e) { this.chat.finish(); this.setBusy(false); this.chat.sys(e.message, true); this.rest(); }
   }
   wire() {
-    const i = $('#input'); i.oninput = () => this.grow(); i.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); this.send(); } }; $('#sendBtn').onclick = () => (this.busy ? S.cancel() : this.send()); $('#micBtn').onclick = () => this.mic(); $('#planBtn').onclick = () => this.setPlan(!this.plan); $('#attachBtn').onclick = () => $('#fileInput').click(); $('#fileInput').onchange = (e) => { this.attach([...e.target.files]); e.target.value = ''; }; $('#brainBtn').onclick = () => this.sheet(this.sheets.cur === 'brain' ? null : 'brain'); $('#killBtn').onclick = () => S.killSwitch(!this.haltedNow).catch(oops);
+    const i = $('#input'); i.oninput = () => this.grow(); i.onkeydown = (e) => { if (this.code.inputKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); this.send(); } }; $('#sendBtn').onclick = () => (this.busy && !(this.code.on && i.value.trim()) ? S.cancel() : this.send()); $('#micBtn').onclick = () => this.mic(); $('#planBtn').onclick = () => this.setPlan(!this.plan); $('#attachBtn').onclick = () => $('#fileInput').click(); $('#fileInput').onchange = (e) => { this.attach([...e.target.files]); e.target.value = ''; }; $('#brainBtn').onclick = () => this.sheet(this.sheets.cur === 'brain' ? null : 'brain'); $('#killBtn').onclick = () => S.killSwitch(!this.haltedNow).catch(oops);
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#ask').children.length) return; if (this.voice.speaking) this.voice.hush(); if (this.busy) S.cancel(); else if (this.sheets.cur) this.sheet(null); } if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); this.mic(); } if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); this.newChat(); } if (e.ctrlKey && /^[1-9]$/.test(e.key)) { const s = SHEETS[+e.key - 1]; if (s) this.sheet(this.sheets.cur === s[0] ? null : s[0]); } });
     addEventListener('resize', () => (this.sheets.cur ? this.sheet(this.sheets.cur) : this.layout())); addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) this.attach([...e.dataTransfer.files]); }); addEventListener('paste', (e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); this.attach(f); } });
   }

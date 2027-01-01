@@ -120,7 +120,7 @@ class Permissions {
 
   async confirm(req) {
     this.assertRunning();
-    const ok = await this.confirmFn({ id: crypto.randomUUID(), actor: this.actorName || null, ...req });
+    const sent = { id: crypto.randomUUID(), actor: this.actorName || null, ...req }, ok = await this.confirmFn(sent); if (sent.said) req.said = sent.said; // what the user wrote next to a no
     this.log({ type: 'confirm', title: req.title, detail: String(req.detail || '').slice(0, 400), approved: ok, critical: !!req.critical });
     return ok;
   }
@@ -134,8 +134,8 @@ class Permissions {
     critical = critical || catastrophic;
     if (!critical && mode === 'auto') return true;
     if (!critical && grantKey && this.sessionGrants.has(grantKey)) return true;
-    const ok = await this.confirm({ category: cat, categoryLabel: CATEGORIES[cat] || cat, title, detail, critical, allowRemember: !critical && !!grantKey });
-    if (!ok) throw new PermissionError('Vom Nutzer abgelehnt: ' + (title || cat));
+    const req = { category: cat, categoryLabel: CATEGORIES[cat] || cat, title, detail, critical, allowRemember: !critical && !!grantKey }, ok = await this.confirm(req);
+    if (!ok) throw new PermissionError(`Vom Nutzer abgelehnt: ${title || cat}${req.said ? `. Er sagt dazu: „${req.said}“` : ''}`);
     if (ok === 'remember' && grantKey) this.sessionGrants.add(grantKey);
     return true;
   }
@@ -183,4 +183,4 @@ function inBase(p, base, kind) {
   return path.resolve(base, ...parts.slice(1));
 }
 
-module.exports = { Permissions, PermissionError, CATEGORIES, ACCESS, isCriticalCommand, isCatastrophicCommand, isSecretCommand, isInside, SECRET_FILE };
+module.exports = { Permissions, PermissionError, CATEGORIES, ACCESS, isCriticalCommand, isCatastrophicCommand, isSecretCommand, isInside, realPath, SECRET_FILE };

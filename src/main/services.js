@@ -18,6 +18,7 @@ const { Workshop } = require('./workshop');
 const { PcHelper } = require('./helpers/pc');
 const { ScreenService } = require('./screen');
 const { VoiceService, WindowsStt } = require('./voice');
+const { CodeSpace } = require('./code/space');
 const files = require('./tools/files');
 
 /** host: { dataDir, docsDir, skillsDir, localDir, icon, emit, confirm, rendererCall, compact, isCompact, getWindow, focus, notify, shell, fork } */
@@ -34,17 +35,18 @@ function createServices(host) {
   };
   s.perms = new Permissions({ store, logDir: dataDir, confirmFn: host.confirm, emit });
   s.engine = new Engine({ modelsDir: modelsDir(), settings: () => store.get().brain, emit, logDir: path.join(localDir, 'logs') });
-  s.modelsDir = modelsDir;
+  s.modelsDir = modelsDir; s.toolsDir = path.join(localDir, 'tools'); // programs Soul sets up itself, for example Java
+  try { require('./java/setup').adopt(s.toolsDir); } catch { /* without it Java is looked up again when it is needed */ }
   s.brains = new Brains({ engine: s.engine, store, profiles: s.profiles });
   s.browser = new SoulBrowser({ icon: host.icon, log: (e) => s.perms.log({ type: 'browser', ...e }) });
   s.screen = new ScreenService(host.getWindow || (() => null));
   s.voice = new VoiceService({ dir: () => path.join(modelsDir(), 'voice'), emit, fork: host.fork });
   s.stt = new WindowsStt((ev) => emit('stt', ev));
 
-  s.makeToolCtx = ({ toolId, signal, conv, progress, recordChange, actor = 'main', actorName = null, projects = s.projects }) => ({
+  s.makeToolCtx = ({ toolId, signal, conv, progress, recordChange, actor = 'main', actorName = null, projects = s.projects, perms = s.perms }) => ({
     toolId, signal, conv, progress, actor, actorName, projects, emit, dataDir, store, shell: host.shell,
     recordChange: (c) => { s.known.add(path.resolve(c.path).toLowerCase()); if (recordChange) recordChange(c); },
-    perms: actorName ? s.perms.forActor(actorName) : s.perms,
+    perms: actorName ? s.perms.forActor(actorName) : perms, tools: s.toolsDir,
     memory: s.memory, conversations: s.conversations, profiles: s.profiles, engine: s.engine, brains: s.brains, manager: s.manager, skills: s.skills, knowledge: s.knowledge,
     pc: s.pc, pcLock: s.pcLock, screen: s.screen, browser: s.browser, workshop: s.workshop,
     previewTest: (url, o) => s.workshop.preview(url, o),
@@ -61,6 +63,7 @@ function createServices(host) {
   s.readAhead = (ms = 600) => { clearTimeout(s.aheadTimer); s.aheadTimer = setTimeout(() => { if (!s.agent.busy && !s.perms.halted && !s.manager.activeCount() && (process.env.SOUL_ENGINE_URL || s.brains.status().loaded)) s.preload().catch(() => {}); }, ms); };
   s.manager = new AgentManager(s);
   s.agent = new Agent(s);
+  s.code = new CodeSpace(s);
 
   /** When background agents are done, Soul reads their reports and sums them up in the chat they came from. */
   s.deliverReports = () => {
@@ -79,10 +82,10 @@ function createServices(host) {
   s.idleTimer = setInterval(() => { if (s.agent.busy || s.manager.activeCount()) { s.touch = Date.now(); return; } if (s.engine.running.size && Date.now() - s.touch > 40 * 60000) { s.engine.stopAll(); emit('brain-state', { state: 'sleeping', name: s.brains.label(s.brains.activeProfile()) }); } }, 60000);
   if (s.idleTimer.unref) s.idleTimer.unref();
 
-  const last = s.conversations.list()[0];
+  const last = s.conversations.list().find((c) => c.kind !== 'code'); // sessions of the code workspace are opened there
   s.conv = (last && s.conversations.load(last.id)) || s.conversations.create('Soul');
-  s.halt = () => { s.perms.halt(); s.agent.cancel(); s.manager.stopAll(); files.stopAllProcesses(); s.pc.stop(); s.pcLock.release(); s.stt.stop(); s.workshop.close(); s.browser.closeAll(); };
-  s.shutdown = () => { clearTimeout(s.aheadTimer); clearInterval(s.idleTimer); try { if (s.conv) s.conversations.save(s.conv); } catch {} s.manager.shutdown(); files.stopAllProcesses(); s.pc.stop(); s.stt.stop(); s.voice.stop(); s.workshop.close(); s.knowledge.close(); s.engine.cancelDownload(); s.voice.cancel(); s.engine.killNow(); };
+  s.halt = () => { s.perms.halt(); s.agent.cancel(); s.manager.stopAll(); files.stopAllProcesses(); s.pc.stop(); s.pcLock.release(); s.stt.stop(); s.workshop.close(); s.browser.closeAll(); s.code.halt(); };
+  s.shutdown = () => { clearTimeout(s.aheadTimer); clearInterval(s.idleTimer); try { if (s.conv) s.conversations.save(s.conv); } catch {} s.manager.shutdown(); s.code.halt(); files.stopAllProcesses(); s.pc.stop(); s.stt.stop(); s.voice.stop(); s.workshop.close(); s.knowledge.close(); s.engine.cancelDownload(); s.voice.cancel(); s.engine.killNow(); };
   return s;
 }
 module.exports = { createServices };

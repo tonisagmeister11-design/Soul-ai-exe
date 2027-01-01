@@ -4,6 +4,7 @@
 const PACKS = {
   core: { label: 'Grundlagen', tools: ['load_tools', 'open', 'project_open', 'list_files', 'read_file', 'write_file', 'edit_file', 'run_command', 'web_search', 'web_read', 'todo_write', 'memory_save'] },
   code: { label: 'Programmieren: suchen, mehrfach bearbeiten, Git, Server starten, Vorschau testen', tools: ['glob_files', 'grep_search', 'multi_edit', 'show_preview', 'start_process', 'process_control', 'git', 'delete_path', 'file_versions'] },
+  java: { label: 'Java und Minecraft: Java einrichten, Mod oder Plugin anlegen, Klassen nachschlagen, bauen, testen', tools: ['java_project', 'java_api', 'java_build', 'java_setup', 'pixel_image'] },
   build: { label: 'Programme bauen: Compiler installieren, EXE/JAR erstellen, EXE komprimieren, ZIP', tools: ['detect_toolchains', 'install_toolchain', 'build_executable', 'compress_exe', 'create_archive', 'extract_archive'] },
   pc: { label: 'PC bedienen: Bildschirm sehen, Maus, Tastatur, zeichnen, Fenster', tools: ['screen_look', 'mouse', 'keyboard', 'draw', 'window', 'system_info'] },
   browser: { label: 'Webseiten wie ein Mensch bedienen: öffnen, lesen, klicken, tippen, scrollen', tools: ['browser_open', 'browser_look', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back'] },
@@ -19,6 +20,7 @@ const ORDER = Object.keys(PACKS);
 
 const HINTS = [
   ['code', /\b(programmier|code|coden|skript|script|website|webseite|homepage|spiel(e|s)?\b|game|app\b|software|bug|fehler im|html|css|java|python|typescript|javascript|c\+\+|c#|rust|golang|kotlin|lua|php|ruby|swift|sql|react|unity|unreal|godot|roblox|minecraft|mod\b|plugin|datapack|server|git\b|repo|projekt|refactor|debug|teste? )/i],
+  ['java', /(\bjava\b|minecraft|\bfabric\b|neoforge|\bforge\b|\bpaper\b|\bspigot\b|\bbukkit\b|\bmods?\b|gradle|\bplugin\b)/i],
   ['build', /(\bexe\b|\.exe|exe-?datei|installer|kompilier|compil|\bjar\b|\bmsi\b|\bapk\b|verpack|komprimier|packen|entpack|\bzip\b|\bbau(e|en)\b.*(programm|app))/i],
   ['pc', /(\böffne|\bstarte?\b|paint|zeichne|\bmale?\b|\bmalen\b|desktop|bildschirm|screenshot|klick|maus|tastatur|tipp|fenster|word\b|excel|notepad|editor|explorer|einstellungen|programm (öffnen|starten)|mein(em|en)? (pc|computer)|spotify|discord|steam)/i],
   ['browser', /(youtube|browser|webseite öffnen|website öffnen|\.com|\.de\b|\.tv\b|kanal|google|amazon|twitch|instagram|tiktok|reddit|wikipedia|im internet|online|log ?in|video)/i],

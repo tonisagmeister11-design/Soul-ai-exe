@@ -14,7 +14,7 @@ class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name 
  * Notes from the program itself look like tool results to the model's chat template. As ordinary user messages they would
  * make the template drop all earlier thoughts, and the engine would have to read the whole task again.
  */
-function asSent(messages) { return messages.map((m) => (m.role === 'user' && typeof m.content === 'string' && /^\[(System|Selbstkontrolle)\]/.test(m.content) ? { ...m, content: `<tool_response>\n${m.content}\n</tool_response>` } : m)); }
+function asSent(messages) { return messages.map((x) => { if (x.turn === undefined) return x; const { turn, ...m } = x; return m; }).map((m) => (m.role === 'user' && typeof m.content === 'string' && /^\[(System|Selbstkontrolle)\]/.test(m.content) ? { ...m, content: `<tool_response>\n${m.content}\n</tool_response>` } : m)); }
 const usable = (t) => !t || !t.available || t.available(); // tools that need a program which is not installed
 function toolDefs(registry, packs, allow) {
   const all = new Map(registry.definitions().map((d) => [d.function.name, d]));
@@ -178,4 +178,4 @@ async function summarize(o, ep, tailBudget) {
   conv.compactions = (conv.compactions || 0) + 1; conv.lastContextTokens = 0;
 }
 
-module.exports = { runLoop, asSent, Cancelled, thinkingBudget, thinkingParams, sampling, toolDefs, clip, textOf };
+module.exports = { runLoop, asSent, Cancelled, thinkingBudget, thinkingParams, sampling, summarize, toolDefs, clip, textOf };

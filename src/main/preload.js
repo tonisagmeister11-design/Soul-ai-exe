@@ -14,6 +14,7 @@ const api = {}; const map = {
   readFile: 'file:read', saveAs: 'file:saveAs', saveData: 'file:saveData', reveal: 'file:reveal', openFile: 'file:open', pickFolder: 'dialog:folder', openLink: 'link:open', servePreview: 'preview:serve',
   voiceStatus: 'voice:status', installVoice: 'voice:install', cancelVoice: 'voice:cancel', removeVoice: 'voice:remove', speak: 'voice:speak', listen: 'voice:listen', sttStart: 'voice:sttStart', sttStop: 'voice:sttStop', compact: 'window:compact',
 };
+api.code = Object.fromEntries(['enter', 'leave', 'open', 'pick', 'create', 'forget', 'state', 'send', 'mode', 'clear', 'compact', 'sessions', 'resume', 'points', 'rewind', 'tree', 'read', 'save', 'make', 'rename', 'trash', 'find', 'search', 'changes', 'revert', 'reveal', 'shell', 'shellInput', 'shellStop', 'remember', 'processes', 'processStop'].map((k) => [k, (...a) => call('code:' + k, ...a)]));
 for (const [k, ch] of Object.entries(map)) api[k] = (...a) => call(ch, ...a);
 api.extractFile = (file) => call('file:extract', webUtils.getPathForFile(file)); // only works with a real file object the user picked or dropped
 api.confirmReply = (id, answer) => ipcRenderer.send('confirm:reply', id, answer);

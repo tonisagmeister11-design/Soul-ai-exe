@@ -40,6 +40,7 @@ function defaultSettings(docsDir) {
     permissions: { ...require('./permissions').ACCESS.standard },
     workspaceDir: path.join(docsDir, 'SOUL Projects'),
     allowedDirs: [],
+    code: { recent: [], mode: 'edit' }, // code workspace: folders opened last, how changes are approved
     ui: { reducedMotion: false, introEnabled: true, introSound: true, quality: 'auto', setupDone: false },
   };
 }

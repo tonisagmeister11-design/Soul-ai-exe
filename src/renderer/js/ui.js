@@ -6,7 +6,7 @@ export const h = (html) => { const t = document.createElement('template'); t.inn
 export const base = (p) => String(p || '').split(/[\\/]/).pop();
 export const num = (n, d = 0) => Number(n || 0).toLocaleString('de-DE', { maximumFractionDigits: d });
 export const bytes = (n) => (n < 1000 ? num(n) + ' B' : n < 1e6 ? num(n / 1e3, 1) + ' KB' : n < 1e9 ? num(n / 1e6, 1) + ' MB' : num(n / 1e9, 1) + ' GB');
-export const took = (ms) => (ms < 950 ? num(ms) + ' ms' : ms < 60000 ? num(ms / 1000, ms < 10000 ? 1 : 0) + ' s' : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`);
+export const took = (ms) => (ms < 950 ? num(ms) + ' ms' : ms < 60000 ? num(ms / 1000, ms < 10000 ? 1 : 0) + ' s' : ((s) => `${Math.floor(s / 60)} min ${s % 60} s`)(Math.round(ms / 1000)));
 export const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'gerade eben' : s < 3600 ? `vor ${Math.floor(s / 60)} min` : s < 86400 ? `vor ${Math.floor(s / 3600)} h` : new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }); };
 const P = {
   chat: 'M4 5h16v11H9l-5 4z', team: 'M12 8a3 3 0 1 0 0-.01M5 14a2.4 2.4 0 1 0 0-.01M19 14a2.4 2.4 0 1 0 0-.01M7 20c.4-3 2.3-5 5-5s4.6 2 5 5', brain: 'M12 5a3 3 0 0 0-5.6-1.300A3.2 3.2 0 0 0 4 9a3.5 3.5 0 0 0 .3 6A3.3 3.3 0 0 0 9 20a3 3 0 0 0 3-2zM12 5a3 3 0 0 1 5.6-1.300A3.2 3.2 0 0 1 20 9a3.5 3.5 0 0 1-.3 6A3.3 3.3 0 0 1 15 20a3 3 0 0 1-3-2M8 10c1 0 2 .6 2 2M16 10c-1 0-2 .6-2 2',

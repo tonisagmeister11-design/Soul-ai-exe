@@ -92,7 +92,7 @@ else {
       fork: (file) => utilityProcess.fork(file, [], { serviceName: 'Soul Stimme', stdio: 'ignore' }),
     });
     registerIpc(svc, { send, win: () => win, setCompact, isCompact: () => !!compact, killSwitch });
-    ipcMain.on('confirm:reply', (_e, id, answer) => { const c = confirms.get(id); if (c) { confirms.delete(id); c.resolve(answer === 'remember' ? 'remember' : !!answer); } if (win) win.flashFrame(false); });
+    ipcMain.on('confirm:reply', (_e, id, answer) => { const c = confirms.get(id); if (c) { confirms.delete(id); if (answer && typeof answer === 'object') { c.req.said = String(answer.said || '').slice(0, 2000); answer = false; } c.resolve(answer === 'remember' ? 'remember' : answer === true); } if (win) win.flashFrame(false); });
     ipcMain.on('renderer:reply', (_e, id, payload) => { const p = calls.get(id); if (!p) return; calls.delete(id); clearTimeout(p.timer); p.resolve(payload); });
     createWindow(); createTray();
     if (!globalShortcut.register('CommandOrControl+Alt+Q', () => killSwitch(true))) console.warn('Tastenkürzel für den Not-Aus ist belegt');

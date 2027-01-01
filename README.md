@@ -22,11 +22,13 @@ Eine ältere Version („SOUL AI“) wird ersetzt. Gespräche, Projekte und Erin
 | Soul Pro | Qwen4 35B-A3B | 38 GB | 24 GB RAM, oder 16 GB RAM mit 8 GB Grafikspeicher | 24 |
 | Soul Ultra | Muse Glimmer 1.5 30B | 15 GB | 12 GB Grafikspeicher | 31 |
 | Soul Max | DeepSeek V4.1 Flash | 215 GB | 128 GB RAM und 12 GB Grafikspeicher | 39 |
-| Heretic | Qwen3.8 27B Heretic | 13 GB | 16 GB Grafikspeicher | – |
+| Soul Heretic Mini | Qwen3.5 4B Heretic | 3,5 GB | 8 GB RAM | – |
+| Soul Heretic Plus | Qwen3.5 9B Heretic | 6,4 GB | 8 GB Grafikspeicher oder 16 GB RAM | – |
+| Soul Heretic Ultra | Qwen3.8 27B Heretic | 13 GB | 16 GB Grafikspeicher | – |
 
 \* Artificial Analysis Intelligence Index v5.1, Stand 1. Januar 2027, gemessen an den ungeschrumpften Originalen bei höchster Denkstufe. Soul nutzt verkleinerte Fassungen und denkt meist kürzer, im Alltag ist es also etwas weniger. Für die Gehirne ohne Zahl gibt es dort keinen aktuellen Messwert.
 
-**Soul Max** ist noch auf keinem passenden PC mit Soul getestet. **Heretic** ist ein Modell, dem fast alle Verweigerungen entfernt wurden. Es ist nur für Erwachsene, Soul fragt vor dem Download nach und wählt es nie von allein. Freigaben und Not-Aus gelten dort genauso. Wer schon ein Gehirn aus einer früheren Fassung geladen hat, kann es weiter benutzen.
+**Soul Max** ist noch auf keinem passenden PC mit Soul getestet. **Soul Heretic** gibt es in drei Größen. Das sind Modelle, denen fast alle Verweigerungen entfernt wurden. Es ist nur für Erwachsene, Soul fragt vor dem Download nach und wählt es nie von allein. Freigaben und Not-Aus gelten dort genauso. Wer schon ein Gehirn aus einer früheren Fassung geladen hat, kann es weiter benutzen.
 
 Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini reicht für Fragen; Programme bedienen und programmieren klappt erst ab Soul Basis brauchbar, größere Gehirne machen weniger Fehler. Ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. Grafikkarten von NVIDIA, AMD und Intel werden über Vulkan genutzt.
 

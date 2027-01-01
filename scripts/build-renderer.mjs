@@ -17,7 +17,7 @@ await esbuild.build({
 });
 fs.copyFileSync('src/workshop/workshop.html', path.join(out, 'workshop.html'));
 fs.copyFileSync('src/renderer/index.html', path.join(out, 'index.html'));
-fs.copyFileSync('src/renderer/styles.css', path.join(out, 'styles.css'));
+for (const f of ['styles.css', 'code.css']) fs.copyFileSync('src/renderer/' + f, path.join(out, f));
 const fonts = { 'unbounded-400': '@fontsource/unbounded/files/unbounded-latin-400-normal', 'unbounded-800': '@fontsource/unbounded/files/unbounded-latin-800-normal', instrument: '@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal', mono: '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal' };
 for (const [name, file] of Object.entries(fonts)) fs.copyFileSync(`node_modules/${file}.woff2`, path.join(out, 'fonts', name + '.woff2'));
 console.log('renderer built ->', out);

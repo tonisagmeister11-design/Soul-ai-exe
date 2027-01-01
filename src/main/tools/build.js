@@ -689,4 +689,4 @@ function tools() {
   ];
 }
 
-module.exports = { tools, upxPack, inspectArtifact, detectLanguage, findJavaMain, resolveCmd, dotnetSdk, detectToolchains, INSTALLABLE, RECIPES };
+module.exports = { tools, runStep, spawnCmd, upxPack, inspectArtifact, detectLanguage, findJavaMain, resolveCmd, dotnetSdk, detectToolchains, INSTALLABLE, RECIPES };

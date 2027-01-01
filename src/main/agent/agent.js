@@ -1,6 +1,6 @@
 'use strict';
 // Main chat agent: owns the visible conversation, turns loop events into UI events and tracks file changes for "undo".
-const { runLoop, Cancelled, toolDefs, asSent } = require('./loop');
+const { runLoop, Cancelled, toolDefs, asSent, summarize } = require('./loop');
 const { chat } = require('../brain/client');
 const { thinkingBudget, thinkingParams } = require('../brain/thinking');
 const { systemPrompt, contextBlock, justAsking } = require('./prompt');
@@ -8,18 +8,37 @@ const { guessPacks, BASE } = require('./toolpacks');
 const H = require('./history');
 
 class Agent {
-  constructor(ctx) { this.ctx = ctx; this.abort = null; this.busy = false; this.speed = 0; }
+  constructor(ctx) { this.ctx = ctx; this.abort = null; this.busy = false; this.speed = 0; this.queue = []; }
   emit(type, data) { this.ctx.emit('agent', { type, ...data }); }
   cancel() { if (this.abort) this.abort.abort(); }
+
+  /** What a conversation works with: the chat and the code workspace differ in instructions, tools and how changes are approved. */
+  frame(conv, profile) {
+    const code = conv && conv.kind === 'code' ? this.ctx.code : null, own = (profile && profile.packs) || [];
+    if (code) return { code, base: code.packs(conv), own, system: () => code.system(conv, profile), allow: code.allowed(this.ctx.registry), ctx: { projects: code.projectsFor(conv), perms: code.permsFor(conv) } };
+    return { code: null, base: BASE, own, system: () => systemPrompt(this.ctx.store.get(), profile), allow: undefined, ctx: {} };
+  }
+
+  /** Written while Soul is still working: it reads this before its next step, or as the next task if it is done by then. */
+  enqueue(text) { if (!this.busy) throw new Error('Soul arbeitet gerade nicht.'); this.queue.push(text); this.emit('queue', { texts: [...this.queue] }); return this.queue.length; }
+  takeQueue() { const q = this.queue.splice(0); if (!q.length) return []; for (const t of q) this.conv.ui.push({ role: 'user', text: t, attachments: [], ts: Date.now(), between: true }); this.emit('queue', { texts: [], read: q }); return q.map((t) => `Der Nutzer schreibt dir während der Arbeit: ${t}\nBerücksichtige das ab jetzt.`); }
+
+  /** Makes room: the conversation so far is replaced by notes. */
+  async compact(conv) {
+    if (this.busy) throw new Error('Soul arbeitet bereits an einer Aufgabe.'); if (conv.messages.length < 4) throw new Error('Das Gespräch ist noch kurz, da gibt es nichts zusammenzufassen.');
+    this.busy = true; this.abort = new AbortController(); const before = conv.lastContextTokens || H.estimate(conv.messages);
+    try { const ep = await this.ctx.brains.endpoint(this.ctx.brains.activeProfile()); await summarize({ conv, signal: this.abort.signal, sink: { notice: () => {} } }, ep, Math.floor(ep.ctx * 0.06)); conv.lastContextTokens = H.estimate(conv.messages) + 3500; conv.lastCount = conv.messages.length; conv.ui.push({ role: 'system', text: 'Das Gespräch wurde zusammengefasst.', ts: Date.now() }); return { before, after: conv.lastContextTokens }; }
+    finally { this.busy = false; this.abort = null; this.ctx.conversations.save(conv); }
+  }
 
   /** Lets the engine read the instructions, tools and the conversation so far ahead of time; the next answer then only has to process the new message. */
   async warm(ep, profile) {
     if (this.warming) this.warming.ctl.abort();
-    const c = this.ctx.conv, past = (c && c.messages && c.messages.length && c.format === 2 && c.messages) || [], packs = new Set([...BASE, ...((c && c.packs) || []), ...((profile && profile.packs) || [])]);
-    const system = (c && c.system && c.profileId === (profile ? profile.id : null) && c.system) || systemPrompt(this.ctx.store.get(), profile);
+    const c = this.ctx.conv, past = (c && c.messages && c.messages.length && c.format === 2 && c.messages) || [], f = this.frame(c, profile), packs = new Set([...f.base, ...((c && c.packs) || []), ...f.own]);
+    const system = (c && c.system && c.profileId === (profile ? profile.id : null) && c.system) || f.system();
     const chosen = this.ctx.store.get().brain.thinking, setting = profile && profile.thinking !== 'auto' ? profile.thinking : chosen; // the same level as the next turn, otherwise reading ahead would be in vain
     const own = this.warming = { ctl: new AbortController(), conv: c, packs, system, sink: null }, t0 = Date.now(); let over; own.done = new Promise((r) => { over = r; });
-    try { const r = await chat(ep, { messages: [{ role: 'system', content: system }, ...asSent(past), { role: 'user', content: 'Hallo' }], tools: toolDefs(this.ctx.registry, packs), max_tokens: 1, cache_prompt: true, ...thinkingParams(ep, setting, thinkingBudget(setting, this.speed, ep.fast)) }, { signal: own.ctl.signal, on: { progress: (p) => { if (own.sink) own.sink.progress(p); } } }); this.ctx.emit('brain-state', { state: 'warm', ms: Date.now() - t0, tokens: r.usage && r.usage.prompt_tokens }); return r; } finally { if (this.warming === own) this.warming = null; over(); }
+    try { const r = await chat(ep, { messages: [{ role: 'system', content: system }, ...asSent(past), { role: 'user', content: 'Hallo' }], tools: toolDefs(this.ctx.registry, packs, f.allow), max_tokens: 1, cache_prompt: true, ...thinkingParams(ep, setting, thinkingBudget(setting, this.speed, ep.fast)) }, { signal: own.ctl.signal, on: { progress: (p) => { if (own.sink) own.sink.progress(p); } } }); this.ctx.emit('brain-state', { state: 'warm', ms: Date.now() - t0, tokens: r.usage && r.usage.prompt_tokens }); return r; } finally { if (this.warming === own) this.warming = null; over(); }
   }
   /**
    * A message arrives while Soul is still reading ahead. If it is reading exactly what this turn needs, let it finish: the
@@ -32,7 +51,7 @@ class Agent {
     await w.done; this.abort.signal.removeEventListener('abort', stop); return true;
   }
 
-  /** One user turn. attachments: [{kind:'image',mediaType,data,name} | {kind:'text',name,text}] · opts: { planMode, auto } */
+  /** One user turn. attachments: [{kind:'image',mediaType,data,name} | {kind:'text',name,text}] · opts: { planMode, auto, shown, open } · shown: what the user really typed, open: what is open in the editor */
   async send(conv, userText, attachments = [], opts = {}) {
     if (this.busy) throw new Error('Soul arbeitet bereits an einer Aufgabe.');
     this.busy = true; this.abort = new AbortController(); this.conv = conv;
@@ -41,25 +60,25 @@ class Agent {
       this.ctx.perms.assertRunning();
       H.migrate(conv);
       conv.autoRounds = opts.auto ? (conv.autoRounds || 0) + 1 : 0; // turns started by agent reports since the user last wrote
-      const profile = brains.activeProfile();
-      if (!conv.system || conv.profileId !== (profile ? profile.id : null)) { conv.system = systemPrompt(store.get(), profile); conv.profileId = profile ? profile.id : null; conv.lastContextTokens = 0; }
-      const packs = new Set([...BASE, ...(conv.packs || [])]);
-      if (!justAsking(userText)) for (const p of guessPacks(userText)) packs.add(p); // new tools mean reading everything again: not for a question that only mentions Python
-      for (const p of (profile && profile.packs) || []) packs.add(p);
-      if (opts.planMode) packs.add('plan'); else packs.delete('plan');
+      const profile = brains.activeProfile(), frame = this.frame(conv, profile);
+      if (!conv.system || conv.profileId !== (profile ? profile.id : null)) { conv.system = frame.system(); conv.profileId = profile ? profile.id : null; conv.lastContextTokens = 0; }
+      const packs = new Set([...frame.base, ...(conv.packs || [])]), said = opts.shown || userText;
+      if (!justAsking(said)) for (const p of guessPacks(said)) if (!frame.code || !['pc', 'browser'].includes(p)) packs.add(p); // new tools mean reading everything again: not for a question that only mentions Python
+      for (const p of frame.own) packs.add(p);
+      if (opts.planMode) packs.add('plan'); else if (!frame.code) packs.delete('plan');
       this.repairDangling(conv);
       conv.planMode = !!opts.planMode; conv.planApproved = false;
       this.turnId = 't' + Date.now().toString(36); this.turnChanges = new Map();
 
-      const q = opts.auto ? '' : userText;
-      const block = contextBlock(this.ctx, q, { planMode: conv.planMode, skills: this.ctx.skills.suggest(q, profile), knowledge: this.ctx.knowledge.forPrompt(q, profile), agents: this.ctx.manager.brief() });
+      const q = opts.auto ? '' : said, skills = this.ctx.skills.suggest(q, profile);
+      const block = frame.code ? await frame.code.context(conv, q, { open: opts.open, skills, agents: this.ctx.manager.brief() }) : contextBlock(this.ctx, q, { planMode: conv.planMode, skills, knowledge: this.ctx.knowledge.forPrompt(q, profile), agents: this.ctx.manager.brief() });
       const text = [block, ...attachments.filter((a) => a.kind === 'text').map((a) => `<datei name="${a.name}">\n${a.text}\n</datei>`), userText].join('\n\n');
       const images = attachments.filter((a) => a.kind === 'image');
-      conv.messages.push({ role: 'user', content: images.length ? [...images.map((a) => ({ type: 'image_url', image_url: { url: `data:${a.mediaType};base64,${a.data}` } })), { type: 'text', text }] : text });
+      conv.messages.push({ role: 'user', content: images.length ? [...images.map((a) => ({ type: 'image_url', image_url: { url: `data:${a.mediaType};base64,${a.data}` } })), { type: 'text', text }] : text, turn: this.turnId });
       if (opts.auto) conv.ui.push({ role: 'system', text: opts.label || 'Agenten haben berichtet.', ts: Date.now() });
       else {
-        conv.ui.push({ role: 'user', text: userText, attachments: attachments.map((a) => ({ name: a.name, kind: a.kind })), ts: Date.now() });
-        if (conv.title === 'Neue Unterhaltung') conv.title = userText.replace(/\s+/g, ' ').slice(0, 60);
+        conv.ui.push({ role: 'user', text: said, turnId: this.turnId, attachments: attachments.map((a) => ({ name: a.name, kind: a.kind })), ts: Date.now() });
+        if (conv.title === 'Neue Unterhaltung') conv.title = said.replace(/\s+/g, ' ').slice(0, 60);
       }
       conv.packs = [...packs]; conversations.save(conv);
       this.emit('turn_start', { convId: conv.id, auto: !!opts.auto });
@@ -71,10 +90,10 @@ class Agent {
           conv: live, registry: this.ctx.registry, signal: this.abort.signal, sink,
           endpoint: () => brains.endpoint(profile), restart: () => brains.restart(profile), speed: () => this.speed,
           params: { temperature: profile ? profile.temperature : s.brain.temperature, thinking: profile && profile.thinking !== 'auto' ? profile.thinking : s.brain.thinking },
-          selfCheck: s.brain.selfCheck, share: this.ctx.manager.activeCount() ? 0.55 : 0.82,
-          halted: () => this.ctx.perms.halted, inbox: () => this.ctx.manager.takeReports(conv.id),
+          allow: frame.allow, selfCheck: s.brain.selfCheck, share: this.ctx.manager.activeCount() ? 0.55 : 0.82,
+          halted: () => this.ctx.perms.halted, inbox: () => [...this.ctx.manager.takeReports(conv.id), ...this.takeQueue()],
           log: (e) => this.ctx.perms.log({ type: 'tool', ...e }),
-          makeCtx: (c) => this.ctx.makeToolCtx({ ...c, toolId: c.id, conv: live, actor: 'main', recordChange: (x) => this.recordChange(x) }),
+          makeCtx: (c) => this.ctx.makeToolCtx({ ...c, ...frame.ctx, toolId: c.id, conv: live, actor: 'main', recordChange: (x) => this.recordChange(x) }),
         });
       } finally { Object.assign(conv, live, { packs: [...packs], planMode: false }); H.settle(conv.messages, !this.speed || this.speed < 15); conv.lastContextTokens = H.estimate(conv.messages) + 3500; conv.lastCount = conv.messages.length; }
       this.finishChanges(conv);
@@ -86,7 +105,9 @@ class Agent {
       conv.ui.push({ role: 'system', text: msg, error: !cancelled, ts: Date.now() });
       this.emit('turn_end', { convId: conv.id, ok: false, cancelled, error: msg, code: e && e.code });
     } finally {
+      const stopped = this.abort && this.abort.signal.aborted, rest = this.queue.splice(0);
       this.busy = false; this.abort = null; conversations.save(conv);
+      if (rest.length) { this.emit('queue', { texts: [], back: stopped ? rest.join('\n') : null, next: stopped ? null : rest.join('\n') }); if (!stopped && !this.ctx.perms.halted) { const o = { planMode: opts.planMode }; setTimeout(() => { if (!this.busy && this.ctx.conv === conv) this.send(conv, rest.join('\n'), [], o).catch(() => {}); }, 60); return; } }
       if (this.ctx.onTurnFinished) this.ctx.onTurnFinished(conv);
     }
   }
@@ -112,7 +133,7 @@ class Agent {
     };
   }
 
-  recordChange(c) { if (this.turnChanges && !this.turnChanges.has(c.path)) this.turnChanges.set(c.path, c); }
+  recordChange(c) { if (this.conv && this.conv.kind === 'code') this.ctx.code.track(this.conv, c); if (this.turnChanges && !this.turnChanges.has(c.path)) this.turnChanges.set(c.path, c); }
   finishChanges(conv) {
     if (this._flush) this._flush();
     if (!this.turnChanges || !this.turnChanges.size) return;

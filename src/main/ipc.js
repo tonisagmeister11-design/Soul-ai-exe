@@ -13,8 +13,9 @@ const files = require('./tools/files');
 
 function registerIpc(svc, ui) {
   const { send, win, setCompact, isCompact, killSwitch } = ui;
-  const h = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => { try { return await fn(...args); } catch (e) { return { __error: describeError(e), code: e && e.code }; } });
-  const convPayload = (c) => ({ id: c.id, title: c.title, ui: c.ui, usage: c.usage, compactions: c.compactions || 0, contextTokens: c.lastContextTokens || 0 });
+  const h = (ch, fn) => ipcMain.handle(ch, async (e0, ...args) => { if (e0.senderFrame && e0.senderFrame.parent) return { __error: 'Nicht erlaubt' }; try { return await fn(...args); } catch (e) { return { __error: describeError(e), code: e && e.code }; } });
+  const convPayload = (c) => ({ id: c.id, title: c.title, ui: c.ui, usage: c.usage, compactions: c.compactions || 0, contextTokens: c.lastContextTokens || 0, kind: c.kind || 'chat', folder: c.folder || null, mode: c.mode || null });
+  const chats = () => svc.conversations.list().filter((c) => c.kind !== 'code');
   const brainInfo = async (force) => {
     const hw = await svc.engine.hardware(force), rec = catalog.recommend(hw), cfg = svc.store.get().brain;
     return { hw, recommended: rec, selected: cfg.base, dir: svc.engine.modelsDir, status: svc.brains.status(), download: svc.engine.download ? { id: svc.engine.download.id, ...svc.engine.download.progress } : null,
@@ -25,7 +26,7 @@ function registerIpc(svc, ui) {
 
   h('app:init', () => ({
     version: app.getVersion(), platform: process.platform, settings: svc.store.get(), access: svc.perms.access(), categories: CATEGORIES,
-    conversation: convPayload(svc.conv), conversations: svc.conversations.list(), projects: svc.projects.list(), activeProject: svc.projects.active(),
+    conversation: convPayload(svc.conv), conversations: chats(), projects: svc.projects.list(), activeProject: svc.projects.active(),
     models: svc.profiles.list(), agents: svc.manager.list(), brain: svc.brains.status(), installed: svc.engine.installedIds(), external: !!process.env.SOUL_ENGINE_URL,
     memoryCount: svc.memory.list().length, skillCount: svc.skills.list().length, toolCount: svc.registry.count(), oldKeys: svc.store.hasOldKeys(), halted: svc.perms.halted, killShortcut: 'Strg+Alt+Q', voice: svc.voice.status(),
     user: os.userInfo().username, packs: Object.fromEntries(Object.entries(PACKS).filter(([k, v]) => k !== 'core' && !v.hidden).map(([k, v]) => [k, v.label])),
@@ -105,10 +106,31 @@ function registerIpc(svc, ui) {
     svc.conv.ui.push({ role: 'system', text: `Rückgängig gemacht: ${res.restored.length} wiederhergestellt, ${res.removed.length} neue Dateien entfernt${res.skipped.length ? ', ' + res.skipped.length + ' übersprungen' : ''}.`, ts: Date.now() });
     svc.conversations.save(svc.conv); svc.perms.log({ type: 'revert', turnId, ...res }); return res;
   });
-  h('conv:list', () => svc.conversations.list());
+  h('conv:list', () => chats());
   h('conv:new', () => { notBusy(); svc.conv = svc.conversations.create(svc.brains.status().name); svc.readAhead(); return convPayload(svc.conv); });
   h('conv:load', (id) => { notBusy(); const c = svc.conversations.load(id); if (!c) throw new Error('Gespräch nicht gefunden'); svc.conv = c; setTimeout(() => svc.deliverReports(), 500); svc.readAhead(); return convPayload(c); });
-  h('conv:delete', (id) => { if (svc.conv.id === id) notBusy(); svc.conversations.remove(id); if (svc.conv.id === id) svc.conv = svc.conversations.create('Soul'); return { list: svc.conversations.list(), current: convPayload(svc.conv) }; });
+  h('conv:delete', (id) => { if (svc.conv.id === id) notBusy(); svc.conversations.remove(id); if (svc.conv.id === id) svc.conv = svc.conversations.create('Soul'); return { list: chats(), current: convPayload(svc.conv) }; });
+
+  // ---- code workspace
+  const code = svc.code, view = async () => ({ state: await code.state(), conversation: convPayload(svc.conv) });
+  h('code:enter', async () => { notBusy(); await code.enter(); return view(); });
+  h('code:leave', () => { notBusy(); return convPayload(code.leave()); });
+  h('code:open', async (dir) => { notBusy(); await code.open(dir); return view(); });
+  h('code:pick', async () => { notBusy(); const r = await dialog.showOpenDialog(win(), { title: 'Projektordner öffnen', properties: ['openDirectory', 'createDirectory'], defaultPath: code.folder || svc.store.get().workspaceDir }); if (r.canceled) return null; await code.open(r.filePaths[0]); return view(); });
+  h('code:create', async (name) => { notBusy(); await code.create(name); return view(); });
+  h('code:forget', (dir) => code.forget(dir));
+  h('code:state', () => code.state());
+  h('code:send', async (text, attachments, open) => {
+    text = String(text || ''); if (svc.conv.kind !== 'code') throw new Error('Es ist kein Ordner offen.'); if (svc.agent.busy) { if ((attachments || []).length || /^\//.test(text)) throw new Error('Soul arbeitet noch. Befehle und Anhänge gehen erst danach.'); svc.agent.enqueue(text); return { queued: true }; }
+    const p = await code.prepare(text, attachments || []); svc.touch = Date.now(); svc.agent.send(svc.conv, p.task || 'Sieh dir die angehängten Dateien an.', p.atts, { shown: text, open, planMode: p.plan || svc.conv.mode === 'plan' }).catch(() => {}); return { started: true };
+  });
+  h('code:mode', (m) => code.setMode(m)); h('code:clear', () => { notBusy(); return convPayload(code.clear()); }); h('code:compact', () => svc.agent.compact(svc.conv));
+  h('code:sessions', () => code.sessions()); h('code:resume', (id) => { notBusy(); return convPayload(code.resume(id)); });
+  h('code:points', () => code.points()); h('code:rewind', async (id, o) => { notBusy(); return { ...(await code.rewind(id, o)), conversation: convPayload(svc.conv) }; });
+  h('code:tree', (rel) => code.tree(rel)); h('code:read', (rel) => code.read(rel)); h('code:save', (rel, text, mtime) => code.save(rel, text, mtime)); h('code:make', (rel, dir) => code.make(rel, dir)); h('code:rename', (a, b) => code.rename(a, b)); h('code:trash', (rel) => code.trash(rel));
+  h('code:find', (q) => code.find(q)); h('code:search', (q) => code.search(q)); h('code:changes', (src) => code.changes(src)); h('code:revert', (rel) => { notBusy(); return code.revert(rel); }); h('code:reveal', (rel) => { svc.shell.showItemInFolder(code.at(rel)); return true; });
+  h('code:shell', (cmd, share) => code.shell(cmd, share)); h('code:shellInput', (t) => { code.term.input(String(t)); return true; }); h('code:shellStop', () => { code.term.stop(); return true; }); h('code:remember', (line) => code.remember(line));
+  h('code:processes', () => files.listProcesses()); h('code:processStop', (name) => files.stopProcess(name));
 
   h('memory:list', () => svc.memory.list()); h('memory:add', (m) => svc.memory.add(m)); h('memory:update', (id, p) => svc.memory.update(id, p)); h('memory:delete', (id) => svc.memory.remove(id));
   h('memory:clear', () => { svc.memory.clear(); svc.perms.log({ type: 'memory', action: 'geleert' }); return true; });

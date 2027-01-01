@@ -21,7 +21,7 @@ export class Chat {
   work() {
     const t = this.t(); if (t.work) return t.work; this.endText(); const d = h('<details class="work live" open><summary><span>Arbeitet</span></summary><div></div></details>'); t.el.append(d); t.work = { el: d, list: d.lastChild, n: 0, t0: Date.now(), bad: 0 }; return t.work;
   }
-  closeWork() { const t = this.turn, w = t && t.work; if (!w) return; t.work = null; this.endThink(); w.el.classList.remove('live'); const n = w.n; if (!n && !w.list.children.length) return w.el.remove(); w.el.querySelector('summary span').textContent = n ? `${num(n)} ${n === 1 ? 'Schritt' : 'Schritte'}, ${took(Date.now() - w.t0)}${w.bad ? `, ${w.bad} mit Fehler` : ''}` : `Nachgedacht, ${took(Date.now() - w.t0)}`; if (n > 1 || !n) w.el.open = false; }
+  closeWork() { const t = this.turn, w = t && t.work; if (!w) return; t.work = null; this.endThink(); w.el.classList.remove('live'); const n = w.n; if (!n && !w.list.children.length) return w.el.remove(); w.el.querySelector('summary span').textContent = n ? `${num(n)} ${n === 1 ? 'Schritt' : 'Schritte'}, ${took(Date.now() - w.t0)}${w.bad ? `, ${w.bad} mit Fehler` : ''}` : `Nachgedacht, ${took(Date.now() - w.t0)}`; if ((n > 1 || !n) && !this.app.code.on) w.el.open = false; }
   step(ic, html, cls = '') { const s = h(`<div class="step ${cls}">${icon(ic)}<div class="t">${html}</div><div class="m"></div><div class="x" hidden></div></div>`); this.work().list.append(s); this.down(); return s; }
   unfold(s, node, open) { const x = s.lastElementChild; x.replaceChildren(node); x.hidden = !open; s.classList.add('can'); s.querySelector('.t').onclick = () => { x.hidden = !x.hidden; }; }
 
@@ -32,7 +32,7 @@ export class Chat {
     const t = this.t(); this.dots(false); if (!t.text) { if (!delta.trim()) return; delta = delta.replace(/^\s+/, ''); this.closeWork(); t.text = { el: h('<div class="text live"></div>'), raw: '' }; t.el.append(t.text.el); }
     t.text.raw += delta; if (!t.text.raf) t.text.raf = requestAnimationFrame(() => { if (!t.text) return; t.text.raf = 0; t.text.el.innerHTML = markdown(t.text.raw); this.down(); });
   }
-  endText() { const t = this.turn, x = t && t.text; if (!x) return; cancelAnimationFrame(x.raf); x.el.innerHTML = markdown(x.raw); x.el.classList.remove('live'); links(x.el); t.text = null; }
+  endText() { const t = this.turn, x = t && t.text; if (!x) return; cancelAnimationFrame(x.raf); x.el.innerHTML = markdown(x.raw); x.el.classList.remove('live'); links(x.el); this.app.code.links(t.el); t.text = null; }
 
   // ---- tools
   pending(id, name) { const t = this.t(); this.dots(false); this.endThink(); if (t.steps.has(id)) return t.steps.get(id); const s = this.step(iconOf(name), sentence(name, {}), 'run'); s.querySelector('.m').innerHTML = '<span class="spin"></span>'; const o = { s, name, buf: '', input: {}, t0: Date.now() }; t.steps.set(id, o); t.work.n++; return o; }
@@ -55,11 +55,11 @@ export class Chat {
     if (d && !Object.keys(o.input).length) { o.input = { path: d.path, query: d.query, url: d.url, name: d.name || d.title, title: d.title, command: d.command, content: d.content, target: d.detail, id: d.id }; for (const k in o.input) if (o.input[k] == null) delete o.input[k]; if (Object.keys(o.input).length) this.label(o); }
     o.s.querySelector('.m').textContent = [remark(d), r.ms > 1500 ? took(r.ms) : ''].filter(Boolean).join(', ');
     if (!r.ok) { o.s.classList.add('bad'); t.work.bad++; const e = h(`<div class="d">${esc(String(r.text || '').split('\n').find((l) => l.trim()) || 'Fehler').slice(0, 240)}</div>`); o.s.lastElementChild.before(e); }
-    const x = details(r.name, d, r); if (x) { if (x.open) { if (t.last) t.last.hidden = true; t.last = o.s.lastElementChild; } this.unfold(o.s, x.el, x.open && fresh); } else { o.s.lastElementChild.hidden = true; if (!o.term) { o.s.classList.remove('can'); o.s.querySelector('.t').onclick = null; } }
+    if (d && d.path) o.s.dataset.path = d.path; const coding = this.app.code.on, x = details(r.name, d, r); if (x && coding && d && d.type === 'file-diff') x.open = (d.added || 0) + (d.removed || 0) <= 40; this.app.code.links(t.el); if (x) { if (x.open) { if (t.last && !coding) t.last.hidden = true; t.last = o.s.lastElementChild; } this.unfold(o.s, x.el, x.open && fresh); } else { o.s.lastElementChild.hidden = true; if (!o.term) { o.s.classList.remove('can'); o.s.querySelector('.t').onclick = null; } }
     if (r.ok && isPiece(d)) this.result(d, { fresh }); this.down();
   }
   result(d, { fresh = true, by = '' } = {}) {
-    const k = keyOf(d), old = k && this.pieces.get(k), el = piece(d, { fresh, app: this.app }); if (!el) return; if (by) el.querySelector('header span').textContent = [by, el.querySelector('header span').textContent].filter(Boolean).join(', ');
+    if (this.app.code.on && d.type === 'preview') return; const k = keyOf(d), old = k && this.pieces.get(k), el = piece(d, { fresh, app: this.app }); if (!el) return; if (by) el.querySelector('header span').textContent = [by, el.querySelector('header span').textContent].filter(Boolean).join(', ');
     if (k) this.pieces.set(k, el); if (old && old.isConnected && this.turn && this.turn.el.contains(old)) { el.style.animation = 'none'; old.replaceWith(el); return; } if (old && d.type === 'todos') old.remove(); const t = this.turn; if (t) t.el.append(el); else this.add(el); this.down();
   }
   finish() { const t = this.turn; if (!t) return; this.dots(false); this.endText(); this.closeWork(); if (!t.el.querySelector(':scope > :not(.by)')) t.el.remove(); this.turn = null; }

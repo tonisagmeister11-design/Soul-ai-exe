@@ -38,7 +38,7 @@ async function snapshot(ctx, abs) {
     const root = projectDir(ctx);
     const rel = isInside(abs, root) ? path.relative(root, abs) : abs.replace(/[:\\/]+/g, '_');
     const dir = path.join(root, '.soul', 'history', rel);
-    await fsp.mkdir(dir, { recursive: true });
+    await fsp.mkdir(dir, { recursive: true }); const off = path.join(root, '.soul', 'history', '.gitignore'); if (!fs.existsSync(off)) await fsp.writeFile(off, '*\n'); // backups never end up in the user's repository
     const dst = path.join(dir, new Date().toISOString().replace(/[:.]/g, '-') + '.bak');
     await fsp.copyFile(abs, dst);
     return dst;
@@ -108,11 +108,12 @@ function trimOutput(s, max = 30000) {
 }
 
 function shellSpawn(command, cwd) {
+  const env = { PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', ...process.env };
   if (process.platform === 'win32') {
     const pre = '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $ProgressPreference="SilentlyContinue"; ';
-    return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', pre + command], { cwd, windowsHide: true, env: process.env });
+    return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', pre + command], { cwd, windowsHide: true, env });
   }
-  return spawn('bash', ['-lc', command], { cwd, env: process.env });
+  return spawn('bash', ['-lc', command], { cwd, env });
 }
 function killTree(child) {
   if (!child || child.exitCode !== null) return;
@@ -146,6 +147,13 @@ function serveStatic(root) {
 
 // ---------- background processes ----------
 const processes = new Map(); // name -> {child, log, cwd, command, started}
+/** Starts something that keeps running; its output can be read later with process_control. */
+function background(ctx, name, command, start, cwd) {
+  if (processes.has(name)) { killTree(processes.get(name).child); processes.delete(name); } const child = start(), entry = { child, log: '', cwd, command, started: Date.now(), exit: null }, add = (d) => { entry.log = (entry.log + d.toString('utf8')).slice(-60000); ctx.emit('process-output', { name, chunk: d.toString('utf8') }); };
+  child.stdout.on('data', add); child.stderr.on('data', add); child.on('error', (e) => { add(e.message); entry.exit = -1; }); child.on('close', (c) => { entry.exit = c; }); processes.set(name, entry); ctx.perms.log({ type: 'process-start', name, command, cwd }); return entry;
+}
+const listProcesses = () => [...processes.entries()].map(([name, p]) => ({ name, command: p.command, running: p.exit === null, code: p.exit, started: p.started, output: p.log.slice(-8000) }));
+function stopProcess(name) { const p = processes.get(name); if (p) { killTree(p.child); processes.delete(name); } return listProcesses(); }
 function stopAllProcesses() { for (const [n, p] of processes) { killTree(p.child); processes.delete(n); } }
 
 function tools() {
@@ -220,6 +228,7 @@ function tools() {
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
         const old = fs.existsSync(abs) ? await fsp.readFile(abs, 'utf8').catch(() => null) : null;
+        if (ctx.perms.approveEdit) await ctx.perms.approveEdit({ abs, before: old, after: inp.content });
         const { existed, backup } = await trackBefore(ctx, abs);
         await fsp.mkdir(path.dirname(abs), { recursive: true });
         await fsp.writeFile(abs, inp.content, 'utf8');
@@ -238,6 +247,7 @@ function tools() {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
         const src = await readText(abs);
         const n = inp.old_text ? src.split(inp.old_text).length - 1 : 0, out = swap(src, inp, 'old_text steht so nicht in der Datei. Lies die Stelle mit read_file und übernimm sie genau.');
+        if (ctx.perms.approveEdit) await ctx.perms.approveEdit({ abs, before: src, after: out });
         await trackBefore(ctx, abs);
         await fsp.writeFile(abs, out, 'utf8');
         ctx.perms.log({ type: 'file-edit', path: abs, replacements: inp.replace_all ? n : 1 });
@@ -311,14 +321,7 @@ function tools() {
       async run(inp, ctx) {
         const cwd = await workDir(ctx, inp.cwd);
         await ctx.perms.requireCommand(inp.command, { title: 'Hintergrundprozess starten', detail: `${inp.command}\nOrdner: ${cwd}`, grantKey: 'proc:' + inp.command.split(/\s+/)[0].toLowerCase() });
-        if (processes.has(inp.name)) { killTree(processes.get(inp.name).child); processes.delete(inp.name); }
-        const child = shellSpawn(inp.command, cwd);
-        const entry = { child, log: '', cwd, command: inp.command, started: Date.now(), exit: null };
-        const add = (d) => { entry.log = (entry.log + d.toString('utf8')).slice(-60000); ctx.emit('process-output', { name: inp.name, chunk: d.toString('utf8') }); };
-        child.stdout.on('data', add); child.stderr.on('data', add);
-        child.on('close', (c) => { entry.exit = c; });
-        processes.set(inp.name, entry);
-        ctx.perms.log({ type: 'process-start', name: inp.name, command: inp.command, cwd });
+        const entry = background(ctx, inp.name, inp.command, () => shellSpawn(inp.command, cwd), cwd);
         await new Promise((r) => setTimeout(r, (inp.wait_sec ?? 4) * 1000));
         const urls = [...new Set((entry.log.match(/https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?[^\s'"]*/g) || []))];
         return { text: `Prozess "${inp.name}" ${entry.exit === null ? 'läuft' : 'beendet (Code ' + entry.exit + ')'}.\nAusgabe:\n${trimOutput(entry.log, 8000)}${urls.length ? '\nErkannte URLs: ' + urls.join(', ') : ''}`, display: { type: 'process', name: inp.name, command: inp.command, running: entry.exit === null, output: entry.log.slice(-6000), urls } };
@@ -388,4 +391,4 @@ async function listTree(root, depth, max) {
   return { items, text: lines.join('\n') };
 }
 
-module.exports = { swap, readText, tools, syntaxProblem, looseFind, projectDir, serveStatic, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };
+module.exports = { swap, readText, tools, syntaxProblem, looseFind, projectDir, serveStatic, background, listProcesses, stopProcess, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };

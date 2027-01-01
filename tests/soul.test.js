@@ -56,14 +56,17 @@ test('recommends a brain that fits the machine', () => {
 });
 test('earlier brains stay usable but are only offered to those who have them', () => {
   assert.ok(catalog.get('soul-max') && catalog.get('soul-ultra')); assert.ok(!catalog.offered().some((b) => b.old));
-  assert.deepEqual(catalog.offered().map((b) => b.name), ['Soul Mini', 'Soul Basis', 'Soul Plus', 'Soul Pro', 'Soul Ultra', 'Soul Max', 'Heretic']);
+  assert.deepEqual(catalog.offered().map((b) => b.name), ['Soul Mini', 'Soul Basis', 'Soul Plus', 'Soul Pro', 'Soul Ultra', 'Soul Max', 'Soul Heretic Mini', 'Soul Heretic Plus', 'Soul Heretic Ultra']);
   assert.ok(catalog.offered((id) => id === 'soul-max').some((b) => b.id === 'soul-max'));
 });
-test('Heretic is a tier of its own that only the user can choose', () => {
-  const h = catalog.get('soul-heretic'); assert.ok(h.special && /18|Erwachsene/.test(h.warn)); assert.equal(catalog.resolve('nimm Heretic'), 'soul-heretic');
-  for (const ramGB of [4, 8, 16, 32, 64, 128]) for (const vramGB of [0, 6, 8, 12, 16, 24, 48]) { assert.notEqual(catalog.recommend({ ramGB, vramGB }), 'soul-heretic'); assert.notEqual(catalog.resolve('das beste', { ramGB, vramGB }), 'soul-heretic'); }
+test('Soul Heretic comes in three sizes that only the user can choose', () => {
+  const all = catalog.offered().filter((b) => /Heretic/.test(b.name)); assert.equal(all.length, 3); for (const h of all) assert.ok(h.special && /18/.test(h.note) && /Erwachsene/.test(h.warn), h.name);
+  for (const ramGB of [4, 8, 16, 32, 64, 128]) for (const vramGB of [0, 6, 8, 12, 16, 24, 48]) { assert.ok(!catalog.get(catalog.recommend({ ramGB, vramGB })).special); assert.ok(!catalog.get(catalog.resolve('das beste', { ramGB, vramGB })).special); }
+  const pick = (q, ramGB, vramGB) => catalog.resolve(q, { ramGB, vramGB }); // without a size it is the strongest one this PC runs well
+  assert.equal(pick('nimm Heretic', 8, 0), 'soul-heretic-mini'); assert.equal(pick('nimm Heretic', 16, 8), 'soul-heretic-plus'); assert.equal(pick('nimm Heretic', 32, 8), 'soul-heretic-plus'); assert.equal(pick('nimm Heretic', 32, 16), 'soul-heretic');
+  assert.equal(catalog.resolve('Heretic Mini'), 'soul-heretic-mini'); assert.equal(catalog.resolve('wechsle zu Heretic Ultra'), 'soul-heretic'); assert.equal(catalog.resolve('nimm mini'), 'soul-mini'); assert.equal(catalog.resolve('nimm plus'), 'soul-plus');
   const brains = (ids) => new Brains({ engine: { installedIds: () => ids }, store: { get: () => ({ brain: { base: 'auto' } }) } }).mainBase();
-  assert.equal(brains(['soul-basis', 'soul-heretic']), 'soul-basis'); assert.equal(brains(['soul-heretic']), 'soul-heretic');
+  assert.equal(brains(['soul-basis', 'soul-heretic-mini', 'soul-heretic']), 'soul-basis'); assert.equal(brains(['soul-heretic']), 'soul-heretic');
 });
 test('every brain gets only thinking levels its template knows, and the level stays the same while the budget varies', () => {
   const known = { 'soul-pro': ['low', 'high', 'xhigh'], 'soul-ultra': ['low', 'high', 'xhigh'], 'soul-max': ['low', 'high', 'xhigh'], 'soul-ultra-2': ['low', 'medium', 'high', 'xhigh'], 'soul-max-2': ['low', 'high', 'max'], 'soul-heretic': ['low', 'medium', 'xhigh'] };
