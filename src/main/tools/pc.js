@@ -10,6 +10,7 @@ const { findCanvas, findPalette, nearest, overlap } = require('../canvas');
 
 const num = z.number();
 const RUNNABLE = /\.(exe|bat|cmd|ps1|vbs|msi|scr|com|js|jse|wsf|hta|reg)$/i;
+const PAINTS = /^(mspaint|paintdotnet|paintstudio.*|krita|gimp.*|photoshop|affinity.*|inkscape|mypaint|sketchbook.*|clipstudiopaint)$/i; // here a whole drawing works better than single strokes
 let lastElements = []; // numbered controls from the latest screen_look
 
 const TYPE_DE = { Button: 'Knopf', Edit: 'Eingabefeld', ComboBox: 'Auswahl', CheckBox: 'Kästchen', RadioButton: 'Option', MenuItem: 'Menü', TabItem: 'Reiter', ListItem: 'Eintrag', Hyperlink: 'Link', TreeItem: 'Baumeintrag', Slider: 'Regler', Document: 'Dokument', SplitButton: 'Knopf', Pane: 'Bereich', Image: 'Bild', Text: 'Text', Custom: 'Element' };
@@ -68,7 +69,7 @@ function tools() {
         }
         await ctx.perms.require('apps', { title: 'Programm öffnen', detail: t + (inp.args ? ' ' + inp.args.join(' ') : ''), grantKey: 'app:' + t.toLowerCase() });
         ctx.perms.log({ type: 'open-app', target: t, args: inp.args });
-        let r = 'Gestartet: ' + t;
+        let r = 'Gestartet: ' + t, paints = false;
         const ALIAS = { paint: 'mspaint', editor: 'notepad', rechner: 'calc', 'taschenrechner': 'calc', 'explorer': 'explorer', 'eingabeaufforderung': 'cmd', word: 'winword', excel: 'excel', powerpoint: 'powerpnt' };
         if (process.platform === 'win32') {
           const target = ALIAS[t.toLowerCase()] || t;
@@ -77,9 +78,9 @@ function tools() {
             if (target === t) throw web(e); r = await ctx.pc.call('open', { target: t, args: inp.args || null }, 30000).catch((x) => { throw web(x); });
           }
           await wait(1800);
-          const w = await ctx.pc.call('active').catch(() => null); if (w && w.title) r += `\nAktives Fenster jetzt: "${w.title}" (${w.process})`;
+          const w = await ctx.pc.call('active').catch(() => null); if (w && w.title) { r += `\nAktives Fenster jetzt: "${w.title}" (${w.process})`; paints = PAINTS.test(w.process || ''); }
         } else { const { spawn } = require('child_process'); await new Promise((res, rej) => { const c = spawn(t, inp.args || [], { detached: true, stdio: 'ignore' }); c.on('error', () => rej(new Error('Programm nicht gefunden: ' + t))); c.on('spawn', () => { c.unref(); res(); }); }); }
-        return { text: String(r) + '\nZum Bedienen: screen_look.', display: { type: 'pc-action', action: 'Programm geöffnet', detail: t } };
+        return { text: String(r) + (paints ? '\nZum Malen: draw mit deiner ganzen Zeichnung als SVG, es findet Malfläche und Farben selbst.' : '\nZum Bedienen: screen_look.'), display: { type: 'pc-action', action: 'Programm geöffnet', detail: t } };
       },
     },
     {
@@ -119,7 +120,7 @@ function tools() {
         } finally { if (mod) await ctx.pc.call('keyup', mod); }
         ctx.perms.log({ type: 'mouse', action: inp.action, ...p }); await wait(450);
         const w = await ctx.pc.call('active').catch(() => null);
-        return { text: `Maus: ${inp.action}${name}. Aktives Fenster: "${w ? w.title : '?'}". Mit screen_look prüfen.`, display: { type: 'pc-action', action: 'Maus: ' + inp.action, detail: name.trim() || (inp.x != null ? `${Math.round(inp.x)}, ${Math.round(inp.y)}` : '') } };
+        return { text: `Maus: ${inp.action}${name}. Aktives Fenster: "${w ? w.title : '?'}". ${inp.action === 'drag' && w && PAINTS.test(w.process || '') ? 'Für ein Bild nimm statt einzelner Striche draw mit der ganzen Zeichnung als SVG.' : 'Mit screen_look prüfen.'}`, display: { type: 'pc-action', action: 'Maus: ' + inp.action, detail: name.trim() || (inp.x != null ? `${Math.round(inp.x)}, ${Math.round(inp.y)}` : '') } };
       },
     },
     {

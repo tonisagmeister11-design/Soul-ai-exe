@@ -210,3 +210,8 @@ test('a message that arrives while Soul reads ahead uses that work instead of th
   for (const [c, packs] of [[{ system: 'S' }, ['pc']], [conv, ['pc', 'design3d']]]) { [w] = mk(); a.warming = w; assert.equal(await a.joinWarm(c, new Set(packs), sink), false); assert.ok(w.ctl.signal.aborted); }
   [w] = mk(); a.warming = w; const q = a.joinWarm(conv, new Set(['pc']), sink); a.abort.abort(); await q; assert.ok(w.ctl.signal.aborted, 'Abbrechen wirkt sofort');
 });
+test('a stroke with the mouse in a drawing program points to the drawing tool, elsewhere it does not', async () => {
+  const run = buildRegistry().get('mouse').run, mk = (proc) => ({ actor: 'a', actorName: 'A', perms: { require: async () => {}, log() {} }, pcLock: { take() {} }, ui: { compact() {} }, screen: { toScreen: (x, y) => ({ x, y }) }, pc: { call: async (n) => (n === 'active' ? { title: 'Fenster', process: proc } : true) } });
+  const go = async (proc, action) => (await run({ action, x: 1, y: 2, x2: 3, y2: 4 }, mk(proc))).text;
+  assert.match(await go('mspaint', 'drag'), /draw mit der ganzen Zeichnung/); assert.match(await go('mspaint', 'click'), /screen_look/); assert.match(await go('explorer', 'drag'), /screen_look/);
+});
