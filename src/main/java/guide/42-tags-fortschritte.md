@@ -36,7 +36,7 @@ public class Fortschritte {
 ältere:
 - 1.20.6: Ordner in der Mehrzahl: `tags/blocks`, `tags/items`, `advancements`; gemeinsame Tags bei Forge und NeoForge unter `forge:` statt `c:`
 - 1.20.1: `Advancement` statt `AdvancementHolder`; Symbol mit `{"item":"…"}` statt `id`
-- 1.18.1: Tags im Code mit `BlockTags.bind` oder Fabrics `TagFactory` statt `TagKey.create`
+- 1.18.1: Tags im Code mit Forges `BlockTags.createOptional` oder Fabrics `TagFactory.BLOCK.create`; `TagKey` gibt es noch nicht
 - 1.16.5: Werkzeugstufe im Code mit `harvestLevel` und `harvestTool` statt Tags `mineable/…`
 - 1.12.2: keine Tags, sondern Forges `OreDictionary.registerOre`; Fortschritte in `assets/<id>/advancements/`
 - 1.11.2: `Achievement` und `AchievementPage` statt Fortschritten

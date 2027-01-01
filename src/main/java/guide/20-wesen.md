@@ -3,7 +3,7 @@ für: fabric neoforge
 wörter: wesen mob monster tier entity kreatur boss ki ai goal ziel angreifen folgen zähmen attribut leben spawnen spawn ei natürlich
 Ein Wesen braucht: Klasse, `EntityType` im Register, Attribute (ohne sie stürzt das Spiel beim Spawnen ab), auf dem Client einen Renderer und eine Textur, dazu Beute, Name `entity.<id>.<name>` und meist ein Spawn-Ei.
 
-Die passende Basisklasse wählen: `Monster` (feindlich), `Animal` (Zucht), `TamableAnimal` (zähmbar), `PathfinderMob` (sonstige), `FlyingMob`-Verhalten über `FlyingMoveControl`. Oder eine fertige Klasse wie `Zombie` erweitern.
+Die passende Basisklasse wählen: `Monster` (feindlich), `Animal` (Zucht), `TamableAnimal` (zähmbar), `PathfinderMob` (sonstige), fliegende mit `FlyingMoveControl`. Oder eine fertige Klasse wie `Zombie` erweitern.
 
 ```java beide/Waechter.java
 public class Waechter extends Monster {

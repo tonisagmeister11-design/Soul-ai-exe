@@ -27,7 +27,7 @@ function score(c, q) { let n = 0; for (const w of q) { if (c.keys.some((k) => k 
 const fitting = (c, loader) => !loader || !c.loaders.length || c.loaders.includes(loader) || (loader === 'forge' && c.loaders.includes('neoforge'));
 
 /** Shared examples name what was registered like on Fabric. On NeoForge that is a holder, the thing itself comes from get(). */
-const neo = (code) => code.replace(/\bMod(?:Items|Blocks|Tools|Food|Components|BlockEntities|Menus|Entities|Sounds|Rezepte)\.[A-Z][A-Z_]+\b(?!\s*[.(])/g, '$&.get()');
+const neo = (code) => code.replace(/\bMod(?:Items|Blocks|Tools|Food|Components|BlockEntities|Menus|Entities|Sounds|Rezepte)\.[A-Z][A-Z_]+\b(?!\s*[.(])/g, '$&.get()').replace(/\bModFluids\.[A-Z][A-Z_]+\b(?!\.get)/g, '$&.get()');
 
 /** One chapter as text for this loader and version. Names of older versions are only shown to those who need them. */
 function render(c, { loader = '', version = '' } = {}) {

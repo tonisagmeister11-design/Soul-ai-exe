@@ -107,7 +107,7 @@ public class BeispielClient {
 Öffnen immer auf dem Server: `player.openMenu(menuProvider)`. Braucht der Client beim Öffnen zusätzliche Daten, nimm bei Fabric `ExtendedMenuType` und `ExtendedMenuProvider`. Ohne Bild geht es auch mit `g.fill(...)` und `g.text(...)`.
 
 ältere:
-- 1.21.11: `MenuScreens.register(MenuType, ScreenConstructor)`, gezeichnet wird in `AbstractContainerScreen.renderBg` mit `GuiGraphics.blit`
+- 1.21.11: `MenuScreens.register(MenuType, ScreenConstructor)`, bei NeoForge im Ereignis `RegisterMenuScreensEvent`, gezeichnet wird in `AbstractContainerScreen.renderBg` mit `GuiGraphics.blit`
 - 1.20.1: `AbstractContainerScreen.renderBg`, dazu `Screen.renderBackground` und `AbstractContainerScreen.renderTooltip` selbst in `render` aufrufen
 - 1.19.4: statt `GuiGraphics` ein `PoseStack` und `RenderSystem.setShaderTexture`
 - 1.12.2: `Container` und `GuiContainer`, geöffnet über `IGuiHandler` mit `EntityPlayer.openGui`
