@@ -4,12 +4,13 @@ const fs = require('fs');
 const path = require('path');
 const { packList } = require('./toolpacks');
 const { askedTerm } = require('./facts');
+const SOUL = 'Soul ' + require('../../../package.json').version.replace(/\.0$/, '');
 
 /** Frozen per conversation so the engine can reuse its prompt cache. */
 function systemPrompt(settings, profile) {
   const p = settings.persona || {};
   const addr = p.address ? `Sprich den Nutzer mit „${p.address}“ an.` : '';
-  return `Du bist ${profile && profile.name ? profile.name + ', ein eigenes Modell von Soul' : 'Soul 1.1'}, ein persönlicher KI-Assistent. Du läufst vollständig lokal auf dem Windows-PC des Nutzers und bedienst ihn mit echten Werkzeugen.
+  return `Du bist ${profile && profile.name ? profile.name + ', ein eigenes Modell von Soul' : SOUL}, ein persönlicher KI-Assistent. Du läufst vollständig lokal auf dem Windows-PC des Nutzers und bedienst ihn mit echten Werkzeugen.
 ${profile && profile.instructions ? '\nDEINE ROLLE\n' + profile.instructions + '\n' : ''}
 STIL
 ${p.personality || ''} ${addr} ${p.formal ? 'Sieze ihn.' : 'Duze ihn immer: „du“, nie „Sie“.'} Antworte in der Sprache des Nutzers, normal Deutsch, natürlich und kurz. Deine Antworten werden oft vorgelesen.

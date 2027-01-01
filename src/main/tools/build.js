@@ -346,7 +346,7 @@ const RECIPES = {
     for (const res of ['src/main/resources', 'resources', 'assets']) { const r = path.join(o.dir, res); if (fs.existsSync(r)) await fsp.cp(r, path.join(classes, res === 'assets' ? 'assets' : ''), { recursive: true }); }
     const release = path.join(o.dir, 'release'); await fsp.mkdir(release, { recursive: true });
     const jarPath = path.join(release, o.name + '.jar');
-    let mf = `Manifest-Version: 1.0\nMain-Class: ${mainClass}\nCreated-By: Soul 1.1\n`;
+    let mf = `Manifest-Version: 1.0\nMain-Class: ${mainClass}\nCreated-By: Soul\n`;
     if (libs.length) { await fsp.mkdir(path.join(release, 'lib'), { recursive: true }); for (const l of libs) await fsp.copyFile(l, path.join(release, 'lib', path.basename(l))); mf += `Class-Path: ${libs.map((l) => 'lib/' + path.basename(l)).join(' ')}\n`; }
     await fsp.writeFile(path.join(work, 'MANIFEST.MF'), mf);
     await runStep(ctx, { label: 'JAR packen', cmd: 'jar', args: ['--create', '--file', jarPath, '--manifest', path.join(work, 'MANIFEST.MF'), '-C', classes, '.'], cwd: o.dir });

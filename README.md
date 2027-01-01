@@ -1,4 +1,4 @@
-# Soul 1.1
+# Soul 1.2
 
 Persönlicher KI-Assistent für Windows. Soul läuft **vollständig auf deinem PC**: kein Konto, kein API-Key, keine Kosten pro Nachricht. Nach dem ersten Start funktioniert es auch ohne Internet.
 
@@ -6,7 +6,7 @@ Persönlicher KI-Assistent für Windows. Soul läuft **vollständig auf deinem P
 
 ## Installation
 
-1. `Soul-1.1-Setup.exe` ausführen. Admin-Rechte sind nicht nötig. Der Installer ist nicht signiert, deshalb zeigt Windows beim ersten Mal eine Warnung: *Weitere Informationen → Trotzdem ausführen*.
+1. `Soul-1.2-Setup.exe` ausführen. Admin-Rechte sind nicht nötig. Der Installer ist nicht signiert, deshalb zeigt Windows beim ersten Mal eine Warnung: *Weitere Informationen → Trotzdem ausführen*.
 2. Soul starten. Es schaut sich deinen PC an und schlägt ein passendes Gehirn vor. Der Download passiert einmal (2 bis 38 GB, je nach Gehirn; Soul Max 215 GB).
 3. Festlegen, wie viel Soul am PC darf.
 

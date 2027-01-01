@@ -30,6 +30,10 @@ function perms(settings, confirmFn) { const dir = tmp(); return { dir, p: new P.
 const listen = (handler) => new Promise((r) => { const s = http.createServer(handler); s.listen(0, '127.0.0.1', () => r({ s, url: 'http://127.0.0.1:' + s.address().port })); });
 
 // ------------------------------------------------------------------ no cloud
+test('the version is the same everywhere', () => {
+  const root = path.join(__dirname, '..'), v = require('../package.json').version.replace(/\.0$/, ''), read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  assert.ok(read('src/renderer/index.html').includes(`<b>Soul</b><i>${v}</i>`)); assert.ok(read('README.md').startsWith(`# Soul ${v}\n`)); assert.ok(read('README.md').includes(`Soul-${v}-Setup.exe`)); assert.ok(read('.github/release-notes.md').startsWith(`## Soul ${v}\n`)); assert.ok(read('.github/release-notes.md').includes(`Soul-${v}-Setup.exe`));
+});
 test('no cloud AI service, no API key anywhere in the program', () => {
   const bad = /anthropic|openai\.com|generativelanguage|openrouter|\/\/api\.(x|groq|mistral)\.|sk-ant|x-api-key/i, hits = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.(js|html|css|ps1)$/.test(e.name)) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (bad.test(l)) hits.push(path.relative('.', f) + ':' + (i + 1) + ' ' + l.trim().slice(0, 100)); }); } };
