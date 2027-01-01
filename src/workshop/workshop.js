@@ -99,7 +99,7 @@ function forgotten(src) {
   return out;
 }
 window.runModel = async (code, formats) => {
-  const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; const src = strip(code), simplex = new SimplexNoise({ random: rng(7) }); let result;
+  const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; let src = strip(code); const simplex = new SimplexNoise({ random: rng(7) }); let result;
   const extra = {
     RoundedBoxGeometry, ConvexGeometry, ParametricGeometry, CSG, BufferGeometryUtils, Brush, Evaluator, SUBTRACTION, ADDITION, INTERSECTION, mergeGeometries: BufferGeometryUtils.mergeGeometries,
     TextGeometry: function (text, o = {}) { return new TextGeometry(String(text), { font: new FontLoader().parse(fontJson), size: 0.1, depth: 0.02, ...o, ...(o.height && !o.depth ? { depth: o.height } : {}) }); },
@@ -108,7 +108,8 @@ window.runModel = async (code, formats) => {
   const lib = Object.assign(Object.create(null), LIB, SCAFFOLD, extra), env = { ...lib, THREE: lib, scene, canvasTexture, random: rng(1234567), noise: (x = 0, y = 0, z = 0) => simplex.noise3d(x, y, z), require: () => lib };
   try {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
-    let fn; try { fn = new AF(...Object.keys(env), '"use strict"; return await (async () => {\n' + src + '\n})();'); } catch (e) { return { error: 'Syntaxfehler: ' + e.message + (twice(src, e.message) || syntaxHint(src)) }; }
+    const compile = (code) => new AF(...Object.keys(env), '"use strict"; return await (async () => {\n' + code + '\n})();');
+    let fn; try { const one = singly(src, compile); src = one.src; if (one.gone.length) warnings.push(`wortgleich doppelte Zeilen wurden nur einmal ausgeführt: ${one.gone.slice(0, 4).join(' ')}`); fn = one.fn; } catch (e) { return { error: 'Syntaxfehler: ' + e.message + (twice(src, e.message) || syntaxHint(src)) }; }
     result = await fn(...Object.values(env));
   } catch (e) {
     const loop = /\bat (?:animate|animation|render|loop|tick|update|frame)\w* \(/i.test(e.stack || ''); let any = false; scene.traverse((o) => { any = any || o.isMesh; });
@@ -161,6 +162,20 @@ window.runModel = async (code, formats) => {
   const n = (x) => +x.toFixed(size.length() < 1 ? 3 : 2);
   return { files, preview, poster, fit, warnings, stats: { meshes, triangles: Math.round(tris), size: [n(size.x), n(size.y), n(size.z)], minY: n(box.min.y), animations: clips.length } };
 };
+/** Small models repeat a line such as "const h = 2.5;" when they change a passage. If both lines are word for word the same, the second one is left out (as an empty line, so that line numbers stay right). */
+function singly(src, compile) {
+  const gone = [], clash = /Identifier '([\w$]+)' has already been declared/;
+  for (;;) {
+    try { return { src, fn: compile(src), gone }; } catch (e) {
+      const m = clash.exec(e.message || ''); if (!m || gone.length > 30) throw e;
+      const lines = src.split('\n'), decl = new RegExp(`^(?:const|let|var)\\s+${m[1].replace(/\$/g, '\\$')}\\s*=.*;\\s*(?://.*)?$`), at = lines.map((l, i) => [l.trim(), i]).filter(([l]) => decl.test(l));
+      const without = (i) => lines.map((l, n) => (n === i ? '' : l)).join('\n'), solved = (code) => { try { compile(code); return true; } catch (x) { const k = clash.exec(x.message || ''); return !!k && k[1] !== m[1]; } };
+      // leaving out either of the two must solve it, then they stand next to each other and not one of them inside a function
+      const pair = at.flatMap(([l, i]) => at.filter(([k, j]) => j < i && k === l).map(([, j]) => [j, i])).find(([j, i]) => solved(without(i)) && solved(without(j)));
+      if (!pair) throw e; gone.push(lines[pair[1]].trim()); src = without(pair[1]);
+    }
+  }
+}
 /** A name that exists twice: show both places, the engine only says the name. */
 function twice(src, msg) {
   const m = /Identifier '([\w$]+)' has already been declared/.exec(msg || ''); if (!m) return ''; const at = src.split('\n').map((l) => l.trim()).filter((l) => new RegExp(`^(?:const|let|var|function|class)\\s+${m[1].replace(/\$/g, '\\$')}\\b`).test(l)).map((l) => `"${l.slice(0, 90)}"`);
