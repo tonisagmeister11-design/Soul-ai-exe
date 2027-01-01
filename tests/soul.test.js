@@ -291,6 +291,7 @@ test('a search that only finds similar words says so', () => {
   assert.equal(missingTerm('Flurzelmurks Minecraft Definition', [hit('Minecraft Wiki', 'Glossary')], 'Flurzelmurks'), 'flurzelmurks', 'own guesses in the search do not hide it');
 });
 test('the word a question is about', () => {
+  const { justAsking } = require('../src/main/agent/prompt'); assert.ok(justAsking('Was ist gerade die neueste Version von Python?')); assert.ok(justAsking('Was ist Blender?')); for (const t of ['Schreibe ein Python-Skript', 'Kannst du mir ein Spiel in Java programmieren?', 'Modelliere eine Rakete', 'Öffne auf YouTube den Kanal von Gronkh und sag mir, wie viele Abonnenten er hat.', 'Öffne Paint und male ein einfaches Haus mit Tür, Dach und Sonne.']) assert.ok(!justAsking(t), t);
   const { askedTerm } = require('../src/main/agent/facts');
   for (const [q, w] of [['Was ist ein Flurzelmurks?', 'Flurzelmurks'], ['was bedeutet das Wort „Quarkonium“?', 'Quarkonium'], ['Was heißt Rizz?', 'Rizz'], ['Hey Soul, was ist Photosynthese', 'Photosynthese'], ['Was ist die neueste Version von Python?', null], ['Wer ist Kanzler?', null], ['Was ist los mit dir?', null]]) assert.equal(askedTerm(q), w, q);
 });

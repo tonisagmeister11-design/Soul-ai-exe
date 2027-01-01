@@ -2,7 +2,7 @@
 // Main chat agent: owns the visible conversation, turns loop events into UI events and tracks file changes for "undo".
 const { runLoop, Cancelled, toolDefs, asSent } = require('./loop');
 const { chat } = require('../brain/client');
-const { systemPrompt, contextBlock } = require('./prompt');
+const { systemPrompt, contextBlock, justAsking } = require('./prompt');
 const { guessPacks, BASE } = require('./toolpacks');
 const H = require('./history');
 
@@ -42,7 +42,7 @@ class Agent {
       const profile = brains.activeProfile();
       if (!conv.system || conv.profileId !== (profile ? profile.id : null)) { conv.system = systemPrompt(store.get(), profile); conv.profileId = profile ? profile.id : null; conv.lastContextTokens = 0; }
       const packs = new Set([...BASE, ...(conv.packs || [])]);
-      for (const p of guessPacks(userText)) packs.add(p);
+      if (!justAsking(userText)) for (const p of guessPacks(userText)) packs.add(p); // new tools mean reading everything again: not for a question that only mentions Python
       for (const p of (profile && profile.packs) || []) packs.add(p);
       if (opts.planMode) packs.add('plan'); else packs.delete('plan');
       this.repairDangling(conv);

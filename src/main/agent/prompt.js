@@ -47,6 +47,8 @@ function needsLookup(text, now = new Date()) {
   return /(^|[\s(])(aktuell\w*|derzeit\w*|momentan\w*|zurzeit|heute|gestern|morgen|dieses jahr|letzte[sn]? (jahr|woche|monat)|neue?ste[rnsm]?|kürzlich|nachrichten|news|wetter|aktienkurs|kurs|preis|kostet|kosten|kanzler\w*|bundeskanzler\w*|präsident\w*|weltmeister\w*|deutscher meister|tabellenführer)(?=[\s?!.,)]|$)/i.test(t);
 }
 
+const justAsking = (text) => needsLookup(text) || !!askedTerm(text);
+
 /** Small brains know today's date and still call last year the future. */
 function pastYear(text, now = new Date()) { const y = (String(text).match(/(?<!\d)20\d\d(?!\d)/g) || []).map(Number).filter((n) => n < now.getFullYear()); return y.length ? ` Das Jahr ${Math.max(...y)} ist schon vorbei, was damals stattfinden sollte, ist also entschieden.` : ''; }
 
@@ -70,4 +72,4 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   return `<kontext>\n${lines.join('\n')}\n</kontext>`;
 }
 
-module.exports = { systemPrompt, contextBlock, needsLookup, pastYear };
+module.exports = { systemPrompt, contextBlock, needsLookup, justAsking, pastYear };
