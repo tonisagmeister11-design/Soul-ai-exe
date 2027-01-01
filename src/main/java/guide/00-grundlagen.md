@@ -3,7 +3,7 @@ für: fabric neoforge forge paper
 kern: ja
 wörter: grundlagen vorgehen anfang start ablauf
 Arbeite in dieser Reihenfolge, dann klappt es:
-1. Version und Lader festlegen (Fabric, NeoForge, Forge oder Paper). Sagt der Nutzer nichts: Fabric und die neueste Version. Projekt mit `java_project` anlegen, nie von Hand.
+1. Version und Lader festlegen (Fabric, NeoForge, Forge oder Paper). Sagt der Nutzer nichts: Fabric und die neueste Version. Für 1.12.2 und älter gibt es nur Forge (`kind: forge`). Projekt mit `java_project` anlegen, nie von Hand.
 2. Zu jedem Teil zuerst `minecraft_guide` lesen (zum Beispiel „Block mit Inventar“), dann Klassen und Methoden mit `java_api` prüfen. Dateien des Spiels (Rezepte, Modelle, Beute) zeigt `minecraft_lookup`. Dein eigenes Gedächtnis kennt meist alte Namen.
 3. Kleine Schritte: eine Sache schreiben, `java_build`, Fehler beheben, dann die nächste.
 4. Zu jedem Gegenstand und Block gehören Dateien: Modell, Textur (`pixel_image`), Name in `lang/en_us.json` und `de_de.json`, bei Blöcken auch Blockstate, Beute und Werkzeug-Tag. Fehlt eine, sieht man lila-schwarz oder der Block lässt nichts fallen.

@@ -65,8 +65,11 @@ Du kannst weiterschreiben, während Soul arbeitet. Es liest die Nachricht beim n
 
 ## Java und Minecraft
 
-Soul richtet Java (Eclipse Temurin) und Gradle selbst ein und fragt vorher. Welche Versionen von Minecraft, Fabric, NeoForge oder Paper zusammenpassen, schaut es live nach.
+Soul richtet Java (Eclipse Temurin) und Gradle selbst ein und fragt vorher. Welche Versionen von Minecraft, Fabric, NeoForge oder Paper zusammenpassen, schaut es live nach. Auch ältere Versionen gehen, mit Forge zum Beispiel 1.20.1, 1.12.2 und 1.7.10.
 
+- **Wissen ab Werk:** Jedes Gehirn, auch Heretic und die kleinen, bekommt zu deiner Anfrage die passenden Kapitel eines eigenen Minecraft-Handbuchs: Gegenstände, Blöcke, Maschinen, Wesen, Weltgenerierung, Netzwerk, Mixins und mehr. Jedes Java-Beispiel darin wurde gegen die echten Klassen des Spiels kompiliert, für 26.4.1, 1.21.1, 1.20.1, 1.12.2 und 1.7.10.
+- **Neue Version, kein Problem:** „Stell meine Mod auf die neueste Minecraft-Version um“ passt die Baudateien an, vergleicht beide Spielversionen genau an den Stellen, die deine Mod benutzt, und Soul baut den Code danach um.
+- **Launcher, Mods und Clients:** Soul öffnet den Minecraft Launcher, sucht Mods bei Modrinth, baut sie samt nötiger Zusatzmods ein, tauscht sie aus, schaltet sie ab oder fügt selbst programmierte Mods und Clients hinzu. Auch Prism, MultiMC und CurseForge werden erkannt. Geschlossene Clients wie Lunar oder Badlion lassen sich nicht verändern.
 - **Echte Namen statt Raten:** Minecraft ändert sich mit jeder Version. Soul schlägt Klassen und Methoden in den Dateien nach, mit denen die Mod wirklich gebaut wird, auf Wunsch auch im lesbar gemachten Quelltext.
 - **Fehler verstehen:** Zu Fehlern des Compilers bekommt Soul dazu, was es stattdessen gibt. Fehlende Texturen und Modelle findet es vor dem Start.
 - **Wirklich testen:** Soul startet einen Minecraft-Server mit der Mod, schickt Befehle und liest das Protokoll. Dafür musst du der Minecraft-EULA zustimmen. Aussehen und Gefühl im Spiel prüfst du selbst.

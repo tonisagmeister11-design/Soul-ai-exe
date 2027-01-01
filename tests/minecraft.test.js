@@ -55,3 +55,16 @@ test('upgrade: notices moved folders and changed formats by itself', () => {
   const r = U.compareFormats(game('1', { ...many('recipes', { type: 'minecraft:x', result: { item: 'm:s' } }), ...many('tags/item', { values: ['a'] }) }), game('2', { ...many('recipe', { type: 'minecraft:x', result: { id: 'm:s' } }), ...many('tags/item', { values: ['a'] }) }), dir);
   assert.deepEqual(r.renames, [['data/*/recipes', 'data/*/recipe']]); assert.match(r.text, /alt: .*"item"[\s\S]*neu: .*"id"/); assert.doesNotMatch(r.text, /tags/); fs.rmSync(dir, { recursive: true, force: true });
 });
+test('old versions: chapters made for that version reach the brain, with code and without today\'s names', () => {
+  const g = require('../src/main/java/guide');
+  for (const [text, o, want, not] of [['mach mir ein schwert das brennt für 1.12.2', {}, /onItemRightClick[\s\S]*EnumActionResult/, /InteractionResult\./], ['baue eine kiste mit inventar', { kind: 'forge', version: '1.7.10' }, /getStackInSlotOnClosing/, /IBlockState s|BlockEntityTicker/], ['fabric mod 1.20.1 mit einer maschine', {}, /load\(CompoundTag/, /loadAdditional/], ['neuer gegner', { kind: 'neoforge', version: '1.21.1' }, /extends Monster[\s\S]*|getBaseExperience/, /EntityTypes\./], ['mod 1.20.1 forge mit paket', {}, /SimpleChannel/, /CustomPacketPayload/]]) {
+    const r = g.forPrompt(text, o); assert.ok(r, text); assert.match(r.text, want, text); assert.doesNotMatch(r.text, not, text); assert.ok(r.text.length < 16000, text + ' ' + r.text.length);
+  }
+  assert.equal(g.forPrompt('installiere node 1.20.1', {}), null); assert.doesNotMatch(g.forPrompt('mach eine mod mit schwert', {}).text, /FMLPreInit|^## Forge 1/m);
+});
+test('java_project: old versions become Forge projects with their own Java', async () => {
+  const P = require('../src/main/java/project'), n = P.names({ name: 'Rubin Mod' });
+  const a = P.files('forge', { mc: '1.12.2', java: 8, rfg: '2.0.10' }, { names: n, name: 'Rubin "Mod"', description: '' }).files; assert.match(a['build.gradle'], /retrofuturagradle/); assert.match(a['src/main/java/de/rubinmod/RubinMod.java'], /name = "Rubin \\"Mod\\""/); JSON.parse(a['src/main/resources/mcmod.info']);
+  const b = P.files('forge', { mc: '1.20.1', java: 17, forge: '1.20.1-47.4.32', dev: '2.0.152' }, { names: n, name: 'Rubin Mod', description: '' }).files; assert.match(b['build.gradle'], /legacyforge/); assert.match(b['src/main/resources/META-INF/mods.toml'], /loaderVersion="\[47,\)"/);
+  for (const [k, v, m] of [['fabric', '1.12.2', /kind forge/], ['neoforge', '1.20.1', /kind forge/], ['forge', '26.4.1', /neoforge/]]) await assert.rejects(P.versions(k, v), m);
+});

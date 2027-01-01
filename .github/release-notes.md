@@ -8,7 +8,10 @@ Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt 
 
 ### Neu in 1.2
 - **Soul Code:** eigene Programmier-Umgebung mit Dateien, Editor, Terminal, Vorschau und Übersicht aller Änderungen. Du entscheidest, ob Soul erst fragt, direkt ändert oder nur plant, und kannst jederzeit zurückspulen
-- **Java und Minecraft:** Soul programmiert Java-Programme, Fabric- und NeoForge-Mods und Paper-Plugins, schlägt die echten Minecraft-Klassen nach und testet auf einem echten Server. Java und Gradle richtet es nach Rückfrage selbst ein
+- **Java und Minecraft:** Soul programmiert Java-Programme, Mods für Fabric, NeoForge und Forge (auch 1.20.1, 1.12.2 und 1.7.10) und Paper-Plugins, schlägt die echten Minecraft-Klassen nach und testet auf einem echten Server. Java und Gradle richtet es nach Rückfrage selbst ein
+- **Minecraft-Handbuch in jedem Gehirn**, auch in Heretic: Jedes Java-Beispiel darin wurde gegen das echte Spiel kompiliert
+- **Neue Minecraft-Version?** Soul vergleicht alt und neu und stellt deine Mod um
+- **Launcher, Mods und Clients:** „Öffne den Minecraft Launcher und füge Sodium hinzu“, eigene Clients programmieren und einbauen, Mods austauschen oder abschalten
 - **Klügere Gehirne:** Soul Pro ist neu, dazu Soul Ultra (ab 12 GB Grafikspeicher), Soul Max (Workstations mit 128 GB RAM) und Soul Plus Ultra (Server mit 640 GB Speicher). Max und Plus Ultra sind noch nicht auf solchen PCs getestet
 - **Heretic**, ungefiltert und nur ab 18: Soul Ultra hat dafür einen Schalter und läuft mit oder ohne. Für schwächere PCs gibt es Heretic Mini und Plus
 - Logo und Startanimation der früheren Soul sind zurück

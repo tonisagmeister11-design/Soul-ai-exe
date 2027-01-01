@@ -40,7 +40,7 @@ const neo = (code) => code.replace(/\bMod(?:Items|Blocks|Tools|Food|Components|B
 
 /** One chapter as text for this loader and version. Names of older versions are only shown to those who need them. */
 function render(c, { loader = '', version = '' } = {}) {
-  const L = [`## ${c.title}`], want = loader && loader !== 'datapack' ? loader : 'fabric', old = version ? c.older.filter((o) => cmp(o.v, version) >= 0) : [], past = !!version && old.length > 0;
+  const L = [`## ${c.title}`], want = loader && loader !== 'datapack' ? loader : c.loaders.length === 1 ? c.loaders[0] : 'fabric', old = version ? c.older.filter((o) => cmp(o.v, version) >= 0) : [], past = !!version && old.length > 0;
   if (past) { L.push(`Dein Projekt ist für ${version}. Der Code unten zeigt die neueste Version. So hieß es früher (die Angaben gelten für die genannte Version und ältere, die letzte passt am besten):`, ...old.map((o) => `- ${o.v}: ${o.text}`)); }
   for (const p of c.parts) { if (p.text) { L.push(p.text); continue; } if (p.loader && p.loader !== want && !(p.loader === 'beide' && want !== 'paper')) continue; L.push((p.file ? `${p.file}:\n` : '') + '```' + p.lang + '\n' + (p.loader === 'beide' && want !== 'fabric' ? neo(p.code) : p.code) + '\n```'); }
   if (!past && !version && c.older.length) L.push('In älteren Versionen:', ...c.older.map((o) => `- ${o.v}: ${o.text}`)); return L.join('\n');
@@ -51,15 +51,17 @@ const versionOf = (t) => (/\b(1\.\d{1,2}(?:\.\d{1,2})?|2[6-9]\.\d(?:\.\d)?)\b/.e
 const loaderOf = (t) => LOADERS.find((l) => new RegExp('\\b' + l, 'i').test(t)) || (/\b(spigot|bukkit|plugins?)\b/i.test(t) ? 'paper' : /datenpaket/i.test(t) ? 'datapack' : '');
 
 /** The chapters that fit a topic, best first, as long as they fit into the budget (characters). */
-function find(topic, { loader = '', version = '', budget = 14000, max = 3, min = 3, skip = [] } = {}) {
+function find(topic, { loader = '', version = '', budget = 14000, max = 3, min = 3, skip = [], own = false } = {}) {
   const q = words(topic); version = version || versionOf(topic); loader = loader || loaderOf(topic);
-  const hits = all().filter((c) => !skip.includes(c.title)).map((c) => ({ c, n: (score(c, q) + (c.version && version ? 2.5 : 0)) * suits(c, loader, version) })).filter((x) => x.n >= min).sort((a, b) => b.n - a.n), out = []; let room = budget;
-  for (const { c, n } of hits.slice(0, max)) { if (out.length && n < hits[0].n * 0.45) break; const text = render(c, { loader, version }); if (text.length > room) { if (out.length) continue; out.push({ title: c.title, text: text.slice(0, room) + '\n…' }); break; } room -= text.length; out.push({ title: c.title, text }); }
+  const hits = all().filter((c) => !skip.includes(c.title) && (!own || c.version)).map((c) => ({ c, n: (score(c, q) + (c.version && version ? 2.5 : 0)) * suits(c, loader, version) })).filter((x) => x.n >= min).sort((a, b) => b.n - a.n), out = []; let room = budget;
+  for (const { c, n } of hits.slice(0, max)) { if (out.length && n < hits[0].n * 0.45) break; const text = render(c, { loader, version }); if (text.length > room) { if (out.length) continue; const cut = text.slice(0, room), end = cut.lastIndexOf('\n```\n'); out.push({ title: c.title, text: `${end > room / 3 ? cut.slice(0, end + 4) : cut}\n(gekürzt, ganz mit minecraft_guide)` }); break; } room -= text.length; out.push({ title: c.title, text }); }
   return out;
 }
 
 const ABOUT = /minecraft|\bmods?\b|modding|\bfabric\b|\b(neo)?forge\b|\bpaper(mc)?\b|\bspigot\b|\bbukkit\b|datapack|datenpaket|resource ?pack|ressourcenpaket|\bcreeper|redstone|enderman|nether\b/i;
-const isMinecraft = (text) => ABOUT.test(String(text || ''));
+/** "ein Schwert für 1.12.2": a version of the game together with something from the game */
+const VERSIONED = /\b(1\.(7\.10|8(\.\d)?|12(\.\d)?|1[3-9](\.\d)?|2[01](\.\d+)?)|2[6-9]\.\d(\.\d)?)\b/, THINGS = /schwert|spitzhacke|werkzeug|rüstung|\bblock|\bitems?\b|gegenst[aä]nd|\bmobs?\b|gegner|\berze?\b|rezept|biom|verzauber|trank|tränke|\bclient\b/i;
+const isMinecraft = (text) => { const t = String(text || ''); return ABOUT.test(t) || (VERSIONED.test(t) && THINGS.test(t)); };
 /** What every brain gets to read by itself as soon as it is about Minecraft: the basics once, then the chapters for this request.
  *  kind, version: of the open project · shown: titles that are still in the conversation */
 const PLAYS = /launcher|modrinth|curseforge|mod-?pack|\b(install\w*|füge?|lade?|hol\w*|tausch\w*|ersetz\w*|nimm|pack\w*|öffne|start\w*|(de)?aktivier\w*|(aus|ein)schalt\w*|aktualisier\w*)\b.*\b(mods?|clients?|shader\w*|minecraft)\b/i, MAKES = /programmier|\bcod(e|en|est)\b|schreib|entwickl|erstell|\bbau(e|en|st)?\b|eigene[nrs]?\b|selbst|änder|modifizier|umbau|umstell|plugin|datapack|fehler|java\b/i;
@@ -68,11 +70,11 @@ const playing = (text) => PLAYS.test(text) && !MAKES.test(text);
 function forPrompt(text, { kind = '', version = '', shown = [], budget = 9000 } = {}) {
   const play = all().find((c) => c.file === '70-spielen.md'); if (playing(text)) return shown.includes(play.title) ? null : { titles: [play.title], text: 'MINECRAFT-WISSEN (geprüft, gilt mehr als deine Erinnerung)\n\n' + render(play) };
   const game = ['fabric', 'neoforge', 'forge', 'paper'].includes(kind); if (!game && !shown.length && !isMinecraft(text)) return null;
-  const loader = game ? kind : loaderOf(text), ver = version || versionOf(text), one = (c) => c.loaders.length === 1, L = [], titles = [];
+  const loader = game ? kind : loaderOf(text), ver = version || versionOf(text), one = (c) => c.loaders.length === 1, own = !!ver && all().some((c) => c.version && suits(c, loader, ver)), L = [], titles = [];
   const basics = all().filter((c) => c.core && !shown.includes(c.title) && fitting(c, loader) && (c.version ? ver && suits(c, loader, ver) : !one(c) || c.loaders[0] === loader)).map((c) => ({ title: c.title, text: render(c, { loader, version: ver }) }));
   let room = budget; for (const c of basics) { L.push(c.text); titles.push(c.title); room -= c.text.length; }
-  for (const c of find(text, { loader, version: ver, budget: Math.max(2500, room), max: 2, min: 3, skip: [...shown, ...titles] })) { L.push(c.text); titles.push(c.title); } if (!L.length || (!game && !isMinecraft(text) && titles.length === basics.length)) return null;
+  for (const c of find(text, { loader, version: ver, budget: Math.max(own ? budget * 0.7 : 2500, room), max: own ? 1 : 2, min: own ? 7 : 3, skip: [...shown, ...titles], own })) { L.push(c.text); titles.push(c.title); } if (!L.length || (!game && !isMinecraft(text) && titles.length === basics.length)) return null;
   const head = ['MINECRAFT-WISSEN (geprüft, gilt mehr als deine Erinnerung)']; if (ver && cmp(ver, CHECKED) > 0) head.push(`Dein Projekt ist für ${ver}, geprüft ist alles hier für ${CHECKED}. Was sich geändert hat, zeigt minecraft_lookup mit compare_with "${CHECKED}".`);
-  if (basics.length) L.push(`Weitere Kapitel öffnest du mit minecraft_guide: ${all().filter((c) => !c.core && !c.version && fitting(c, loader) && !titles.includes(c.title)).map((c) => c.title).join(', ')}.`); return { titles, text: [...head, ...L].join('\n\n') };
+  if (basics.length) L.push(`Weitere Kapitel öffnest du mit minecraft_guide: ${all().filter((c) => !c.core && (own ? c.version && suits(c, loader, ver) : !c.version) && fitting(c, loader) && !titles.includes(c.title)).map((c) => c.title).join(', ')}.`); return { titles, text: [...head, ...L].join('\n\n') };
 }
 module.exports = { all, neo, find, render, titles, contents, forPrompt, isMinecraft, versionOf, loaderOf, CHECKED, cmp, LOADERS };

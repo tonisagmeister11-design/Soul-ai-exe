@@ -1,6 +1,6 @@
 # Eigene Wesen (Mobs) und ihre KI
 für: fabric neoforge
-wörter: wesen mob monster tier entity kreatur boss ki ai goal ziel angreifen folgen zähmen attribut leben spawnen spawn ei natürlich
+wörter: wesen mob monster tier entity kreatur boss ki ai goal ziel angreifen folgen zähmen attribut leben spawnen spawn ei natürlich gegner monster feind tier
 Ein Wesen braucht: Klasse, `EntityType` im Register, Attribute (ohne sie stürzt das Spiel beim Spawnen ab), auf dem Client einen Renderer und eine Textur, dazu Beute, Name `entity.<id>.<name>` und meist ein Spawn-Ei.
 
 Die passende Basisklasse wählen: `Monster` (feindlich), `Animal` (Zucht), `TamableAnimal` (zähmbar), `PathfinderMob` (sonstige), fliegende mit `FlyingMoveControl`. Oder eine fertige Klasse wie `Zombie` erweitern.
