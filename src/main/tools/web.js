@@ -13,14 +13,22 @@ async function after(ctx, e, action, prefix = '') {
 }
 function current(ctx) { const e = ctx.browser.get(ctx.actor); if (!e) throw new Error('Es ist noch keine Seite offen. Zuerst browser_open aufrufen.'); return e; }
 
+const FILLER = new Set('der die das den dem des ein eine einen was ist sind war wer wie wo wann warum heißt heisst bedeutet bedeutung bedeuten definition erklärung wort begriff deutsch englisch slang jugendsprache jugendwort internet und oder von für mit auf in im zu aus the what is are of mean means meaning word'.split(' '));
+/** Search engines always return something. If the one thing that was asked for is in none of the hits, say so, otherwise a meaning is made up from similar words. */
+function missingTerm(query, results) {
+  const words = [...new Set(String(query).toLowerCase().split(/[^\p{L}\p{N}-]+/u).filter((w) => w.length > 3 && !FILLER.has(w)))]; if (words.length !== 1) return null;
+  const plain = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), hay = plain(results.map((x) => `${x.title} ${x.snippet} ${x.url}`).join(' ')); return hay.includes(plain(words[0])) ? null : words[0];
+}
+const ONLY = 'Nenne nur Angaben, die hier wirklich stehen. Daten, Zahlen und Namen, die hier nicht vorkommen, lässt du weg.';
+
 function tools() {
   return [
     {
       name: 'web_search', kind: 'research', acts: false, description: 'Sucht im Internet und liefert Titel, Adresse und Kurztext der Treffer. Danach mit web_read die besten Seiten lesen.',
       schema: z.object({ query: z.string() }),
       async run(inp, ctx) {
-        await gate(ctx, 'Suche: ' + inp.query); const r = await ctx.browser.search(ctx.actor, inp.query, ctx.signal);
-        return { text: `Treffer (${r.engine}):\n${r.results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet.slice(0, 260)}`).join('\n')}`, display: { type: 'research', query: inp.query, results: r.results.map((x) => ({ title: x.title, url: x.url })) } };
+        await gate(ctx, 'Suche: ' + inp.query); const r = await ctx.browser.search(ctx.actor, inp.query, ctx.signal), lost = missingTerm(inp.query, r.results);
+        return { text: `Treffer (${r.engine}):\n${r.results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet.slice(0, 260)}`).join('\n')}\n${lost ? `ACHTUNG: „${lost}“ kommt in keinem Treffer vor, das sind nur ähnliche Wörter. Sage klar, dass du dazu nichts gefunden hast, denke dir keine Bedeutung aus und frage, woher der Begriff kommt.` : ONLY}`, display: { type: 'research', query: inp.query, results: r.results.map((x) => ({ title: x.title, url: x.url })) } };
       },
     },
     {
@@ -80,4 +88,4 @@ function tools() {
     { name: 'browser_back', kind: 'browser', description: 'Geht im Soul-Browser eine Seite zurück.', schema: z.object({}), async run(_i, ctx) { const e = current(ctx); await ctx.browser.back(e, ctx.signal); return after(ctx, e, 'Zurück'); } },
   ];
 }
-module.exports = { tools, PAY, SEND };
+module.exports = { tools, missingTerm, PAY, SEND };

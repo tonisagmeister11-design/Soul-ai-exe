@@ -284,3 +284,8 @@ test('questions about current things are marked for looking up, everything else 
   for (const q of ['Wer hat die Fußball-WM 2026 gewonnen?', 'Wer ist gerade Bundeskanzler?', 'Was kostet eine PS5?', 'Wie wird das Wetter morgen?', 'Was ist die neueste Version von Python?', 'wer ist aktuell Präsident der USA', 'Wann ist heute das Spiel von Bayern?']) assert.ok(needsLookup(q, now), q);
   for (const q of ['Was bedeutet Entropie?', 'Was heißt Rizz?', 'Wer hat die WM 1990 gewonnen?', 'Wie spät ist es?', 'Öffne Paint und male ein Haus', 'Programmiere ein Spiel mit Highscore 2026', 'Bitte schreib heute ein Gedicht, was mit Schnee', 'Hallo Soul!', 'Wie funktioniert ein Motor?', 'Welcher Tag ist heute?']) assert.ok(!needsLookup(q, now), q);
 });
+test('a search that only finds similar words says so', () => {
+  const { missingTerm } = require('../src/main/tools/web'), hit = (title, snippet = '', url = 'https://x.de') => ({ title, snippet, url });
+  assert.equal(missingTerm('Flurzelmurks Bedeutung', [hit('Murks - Wikipedia', 'Mein Leben ist ein Murks')]), 'flurzelmurks'); assert.equal(missingTerm('Flurzelmurks was ist das', [hit('Glaskörpertrübung')]), 'flurzelmurks');
+  assert.equal(missingTerm('Skibidi Bedeutung slang internet', [hit('Was bedeutet Skibidi?')]), null); assert.equal(missingTerm('Fußball-WM 2026 Gewinner', [hit('Weltmeisterschaft 2026', 'Spanien')]), null, 'several words: similar hits are normal'); assert.equal(missingTerm('E-Auto Bedeutung', [hit('Das Eauto')]), null);
+});
