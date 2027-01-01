@@ -107,6 +107,11 @@ function trimOutput(s, max = 30000) {
   return s.slice(0, max * 0.4) + `\n… [${s.length - max} Zeichen gekürzt] …\n` + s.slice(-max * 0.6);
 }
 
+/** A Jupyter notebook as readable cells with their results. Run it with: jupyter nbconvert --to notebook --execute --inplace <file> */
+function notebook(raw) {
+  let j; try { j = JSON.parse(raw); } catch { return raw; } const t = (x) => (Array.isArray(x) ? x.join('') : String(x || ''));
+  return (j.cells || []).map((c, i) => `# Zelle ${i + 1} (${c.cell_type === 'code' ? 'Code' : 'Text'})\n${t(c.source)}${(c.outputs || []).map((o) => `\n# → ${(o.ename ? `${o.ename}: ${o.evalue}` : t(o.text || (o.data && (o.data['text/plain'] || Object.keys(o.data).join(', '))))).slice(0, 1500)}`).join('')}`).join('\n\n');
+}
 function shellSpawn(command, cwd) {
   const env = { PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', ...process.env };
   if (process.platform === 'win32') {
@@ -199,7 +204,7 @@ function tools() {
     },
     {
       name: 'read_file', kind: 'code',
-      description: 'Liest eine Textdatei mit Zeilennummern (auch PDF und Word), Bilder siehst du als Bild. Für lange Dateien start_line und end_line nutzen.',
+      description: 'Liest eine Textdatei mit Zeilennummern (auch PDF, Word und Jupyter-Notebooks), Bilder siehst du als Bild. Für lange Dateien start_line und end_line nutzen.',
       schema: z.object({ path: z.string(), start_line: z.number().int().min(1).optional(), end_line: z.number().int().min(1).optional() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'read', projectDir(ctx));
@@ -214,7 +219,7 @@ function tools() {
           return { content: withImage(b64, `Bild ${abs}`, mime), text: 'Bild gelesen: ' + abs, display: { type: 'image', title: path.basename(abs), path: abs, dataUrl: `data:${mime};base64,${b64}` } };
         }
         const doc = await require('../documents').extractText(abs);
-        let text = doc !== null ? doc : await fsp.readFile(abs, 'utf8');
+        let text = doc !== null ? doc : await fsp.readFile(abs, 'utf8'); if (/\.ipynb$/i.test(abs)) text = notebook(text);
         const lines = text.split('\n');
         const s = (inp.start_line || 1) - 1, e = inp.end_line || lines.length;
         text = lines.slice(s, e).map((l, i) => String(s + i + 1).padStart(5) + '  ' + l).join('\n');
@@ -330,14 +335,23 @@ function tools() {
     },
     {
       name: 'process_control', kind: 'code',
-      description: 'Hintergrundprozesse: output (Ausgabe lesen), stop oder list.',
-      schema: z.object({ action: z.enum(['output', 'stop', 'list']), name: z.string().optional() }),
-      async run(inp) {
+      description: 'Hintergrundprozesse: output (Ausgabe lesen), wait (warten, bis until in der Ausgabe steht oder er endet), send (text eintippen, mit Enter), stop oder list.',
+      schema: z.object({ action: z.enum(['output', 'wait', 'send', 'stop', 'list']), name: z.string().optional(), until: z.string().max(200).optional().describe('Text oder regulärer Ausdruck'), text: z.string().max(4000).optional(), timeout_sec: z.number().min(1).max(1800).optional() }),
+      async run(inp, ctx) {
         if (inp.action === 'list') return { text: [...processes.entries()].map(([n, p]) => `${n}: ${p.command} – ${p.exit === null ? 'läuft' : 'beendet ' + p.exit}`).join('\n') || 'Keine Prozesse.' };
-        const p = processes.get(inp.name);
-        if (!p) throw new Error('Kein Prozess mit diesem Namen');
-        if (inp.action === 'stop') { killTree(p.child); processes.delete(inp.name); return { text: `Prozess ${inp.name} gestoppt.` }; }
-        return { text: `${p.exit === null ? 'läuft' : 'beendet ' + p.exit}\n${trimOutput(p.log, 12000)}` };
+        const p = processes.get(inp.name) || (processes.size === 1 && !inp.name ? [...processes.values()][0] : null);
+        if (!p) throw new Error(`Kein Prozess mit diesem Namen. Vorhanden: ${[...processes.keys()].join(', ') || 'keiner'}`);
+        if (inp.action === 'stop') { killTree(p.child); for (const [n, x] of processes) if (x === p) processes.delete(n); return { text: 'Prozess gestoppt.' }; }
+        const state = () => (p.exit === null ? 'läuft' : 'beendet ' + p.exit);
+        if (inp.action === 'send') { // what is typed into a shell is a command like any other
+          if (inp.text === undefined) throw new Error('Gib text an.'); if (p.exit !== null) throw new Error('Der Prozess ist schon beendet.'); await ctx.perms.requireCommand(inp.text, { title: 'In ein laufendes Programm eintippen', detail: `${inp.text}\n\nProgramm: ${p.command}`, grantKey: 'send:' + p.command.split(/\s+/)[0].toLowerCase() });
+          const from = p.log.length; p.child.stdin.write(inp.text + '\n'); await new Promise((r) => setTimeout(r, 1500)); return { text: `${state()}\n${trimOutput(p.log.slice(Math.min(from, p.log.length)), 8000) || '(noch keine Antwort)'}` };
+        }
+        if (inp.action === 'wait') {
+          let re = null; if (inp.until) try { re = new RegExp(inp.until, 'i'); } catch { re = new RegExp(inp.until.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } const end = Date.now() + (inp.timeout_sec || 300) * 1000, hit = () => re && re.test(p.log);
+          while (!hit() && p.exit === null && Date.now() < end && !ctx.signal.aborted) await new Promise((r) => setTimeout(r, 300)); const why = hit() ? `„${inp.until}“ ist da` : p.exit !== null ? 'beendet, Code ' + p.exit : ctx.signal.aborted ? 'abgebrochen' : `nach ${inp.timeout_sec || 300} s noch nicht so weit`; return { text: `${why} (${state()})\n${trimOutput(p.log, 8000)}` };
+        }
+        return { text: `${state()}\n${trimOutput(p.log, 12000)}` };
       },
     },
     {

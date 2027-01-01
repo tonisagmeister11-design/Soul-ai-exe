@@ -57,8 +57,9 @@ function runGit(args, cwd, signal) {
   });
 }
 
-const GIT_ACTIONS = ['status', 'diff', 'log', 'show', 'add', 'commit', 'branch', 'checkout', 'init', 'stash', 'restore', 'pull', 'push', 'reset', 'remote', 'blame'];
-const GIT_CRITICAL = new Set(['push', 'reset', 'restore', 'checkout', 'stash', 'pull']);
+const GIT_ACTIONS = ['status', 'diff', 'log', 'show', 'add', 'commit', 'branch', 'checkout', 'init', 'stash', 'restore', 'pull', 'push', 'reset', 'remote', 'blame', 'clone', 'fetch', 'merge', 'tag', 'cherry-pick', 'revert'];
+const GIT_RUNS = /^(--(upload-pack|receive-pack|exec|config|template|separate-git-dir)|-c|-u)(=|$)|^(ext|fd)::/; // would start other programs
+const GIT_CRITICAL = new Set(['merge', 'push', 'reset', 'restore', 'checkout', 'stash', 'pull']);
 const GIT_READONLY = new Set(['status', 'diff', 'log', 'show', 'blame', 'remote']);
 
 function tools() {
@@ -156,7 +157,7 @@ function tools() {
     },
     {
       name: 'git', kind: 'code',
-      description: `Git im Projekt. action: ${GIT_ACTIONS.join(', ')}; args = weitere Argumente. Commits nur, wenn der Nutzer sie möchte.`,
+      description: `Git im Projekt. action: ${GIT_ACTIONS.join(', ')}; args = weitere Argumente (clone: Adresse und Ordner). Commits nur, wenn der Nutzer sie möchte.`,
       schema: z.object({ action: z.enum(GIT_ACTIONS), args: z.array(z.string()).optional(), message: z.string().optional().describe('Commit-Nachricht für action=commit') }),
       async run(inp, ctx) {
         const cwd = projectDir(ctx);
@@ -164,7 +165,8 @@ function tools() {
         if (inp.action === 'status' && !inp.args) args.push('--short', '--branch');
         if (inp.action === 'log' && !inp.args) args.push('--oneline', '--decorate', '-n', '25');
         if (inp.action === 'commit') { if (!inp.message) throw new Error('message fehlt'); args.push('-m', inp.message); }
-        if (inp.args) args.push(...inp.args);
+        if (inp.args) args.push(...inp.args); const odd = (inp.args || []).find((a) => GIT_RUNS.test(a) && !(a === '-u' && inp.action === 'push')); if (odd) throw new Error(`Das Argument ${odd} ist hier nicht erlaubt.`);
+        if (inp.action === 'clone') { const u = (inp.args || []).find((a) => !a.startsWith('-')); if (!/^(https:\/\/|git@|ssh:\/\/)/.test(u || '')) throw new Error('clone braucht eine Adresse, die mit https:// beginnt.'); }
         const forceLike = (inp.args || []).some((a) => /^(--force|-f|--hard|-D|--delete)$/.test(a));
         if (!GIT_READONLY.has(inp.action) || forceLike) {
           if (ctx.conv && ctx.conv.planMode && !ctx.conv.planApproved) throw new Error('Planmodus: Änderungen erst nach Freigabe des Plans (present_plan).');

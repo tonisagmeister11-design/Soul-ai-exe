@@ -215,6 +215,8 @@ const INSTALLABLE = {
   bun: { winget: 'Oven-sh.Bun', label: 'Bun (JavaScript/TypeScript)' },
   deno: { winget: 'DenoLand.Deno', label: 'Deno (JavaScript/TypeScript)' },
   cmake: { winget: 'Kitware.CMake', label: 'CMake' },
+  gh: { winget: 'GitHub.cli', label: 'GitHub CLI (Pull Requests, Issues, Releases)' },
+  ffmpeg: { winget: 'Gyan.FFmpeg', label: 'FFmpeg (Video und Ton)' },
   godot: { winget: 'GodotEngine.GodotEngine', label: 'Godot (Spiele-Engine)' },
   blender: { winget: 'BlenderFoundation.Blender', label: 'Blender (3D)' },
 };
