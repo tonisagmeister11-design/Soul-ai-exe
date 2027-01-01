@@ -18,8 +18,8 @@ function registerIpc(svc, ui) {
   const chats = () => svc.conversations.list().filter((c) => c.kind !== 'code');
   const brainInfo = async (force) => {
     const hw = await svc.engine.hardware(force), rec = catalog.recommend(hw), cfg = svc.store.get().brain;
-    return { hw, recommended: rec, selected: cfg.base, dir: svc.engine.modelsDir, status: svc.brains.status(), download: svc.engine.download ? { id: svc.engine.download.id, ...svc.engine.download.progress } : null,
-      bases: catalog.offered((id) => svc.engine.installed(id)).map((b) => ({ id: b.id, name: b.name, engine: b.engine, license: b.license, note: b.note, stars: b.stars, needRam: b.needRam, needVram: b.needVram || 0, score: b.score || 0, warn: b.warn || '', nativeCtx: b.nativeCtx, bytes: catalog.totalBytes(b), installed: svc.engine.installed(b.id), slow: catalog.slow(b, hw), fits: catalog.fits(b, hw), partial: partial(b) })), voice: svc.voice.status() };
+    return { hw, recommended: rec, selected: cfg.base, heretic: !!cfg.heretic, dir: svc.engine.modelsDir, status: svc.brains.status(), download: svc.engine.download ? { id: svc.engine.download.id, ...svc.engine.download.progress } : null,
+      bases: catalog.offered((id) => svc.engine.installed(id)).map((b) => ({ id: b.id, name: b.name, engine: b.engine, license: b.license, note: b.note, stars: b.stars, needRam: b.needRam, needVram: b.needVram || 0, score: b.score || 0, warn: b.warn || '', of: b.of || '', nativeCtx: b.nativeCtx, bytes: catalog.totalBytes(b), need: svc.engine.need(b), installed: svc.engine.installed(b.id), slow: catalog.slow(b, hw), fits: catalog.fits(b, hw), partial: partial(b) })), voice: svc.voice.status() };
   };
   const partial = (b) => { let n = 0; for (const f of b.files) { const p = svc.engine.fileFor(b, f); for (const x of [p, p + '.part']) try { n += fs.statSync(x).size; } catch {} } return n; };
   const notBusy = () => { if (svc.agent.busy) throw new Error('Bitte zuerst die laufende Aufgabe beenden.'); };
@@ -57,10 +57,11 @@ function registerIpc(svc, ui) {
   h('keys:deleteOld', () => { svc.store.deleteOldKeys(); svc.perms.log({ type: 'secret', action: 'alte API-Keys gelöscht' }); return true; });
 
   h('brain:info', (force) => brainInfo(force));
-  h('brain:install', async (id) => { await svc.engine.install(id); if (svc.store.get().brain.base !== 'auto' && !svc.engine.installed(svc.store.get().brain.base)) svc.store.update({ brain: { base: 'auto' } }); if (!svc.agent.busy) svc.preload().catch((e) => send('brain-state', { state: 'error', error: describeError(e) })); return brainInfo(); });
+  h('brain:install', async (id) => { await svc.engine.install(id); const t = catalog.twin(id), c = svc.store.get().brain; if (t && !!catalog.get(id).special === !!c.heretic && (catalog.get(id).special || svc.brains.mainBase() === t.id)) svc.store.update({ brain: { base: id } }); else if (c.base !== 'auto' && !svc.engine.installed(c.base)) svc.store.update({ brain: { base: 'auto' } }); if (!svc.agent.busy) svc.preload().catch((e) => send('brain-state', { state: 'error', error: describeError(e) })); return brainInfo(); });
   h('brain:cancel', () => { svc.engine.cancelDownload(); return true; });
   h('brain:remove', async (id) => { notBusy(); await svc.engine.remove(id); if (svc.store.get().brain.base === id) svc.store.update({ brain: { base: 'auto' } }); return brainInfo(); });
   h('brain:select', async (id) => { notBusy(); if (id !== 'auto' && !svc.engine.installed(id)) throw new Error('Dieses Gehirn ist noch nicht geladen.'); svc.store.update({ brain: { base: id } }); svc.perms.log({ type: 'brain', to: id }); if (!svc.manager.activeCount()) await svc.engine.stopAll(); svc.preload().catch((e) => send('brain-state', { state: 'error', error: describeError(e) })); return brainInfo(); });
+  h('brain:heretic', async (on) => { notBusy(); const r = svc.brains.heretic(on); svc.perms.log({ type: 'brain', to: on ? 'Soul Ultra mit Heretic' : 'Soul Ultra ohne Heretic' }); if (r.changed) { if (!svc.manager.activeCount()) await svc.engine.stopAll(); svc.preload().catch((e) => send('brain-state', { state: 'error', error: describeError(e) })); } return brainInfo(); });
   h('brain:folder', async () => {
     notBusy(); if (svc.engine.download) throw new Error('Bitte erst den Download beenden.'); const r = await dialog.showOpenDialog(win(), { title: 'Ordner für die Gehirne', properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return brainInfo();
     await svc.engine.stopAll(); svc.voice.stop(); svc.store.update({ brain: { modelsDir: path.join(r.filePaths[0], 'Soul Gehirne') } }); svc.engine.modelsDir = svc.modelsDir(); return brainInfo();

@@ -4,12 +4,17 @@
 const HF = 'https://huggingface.co';
 const GB = 1e9;
 // Settings the makers recommend. effort: which level of thinking the model's own template gets for Soul's settings. The templates refuse levels they do not know.
-const QWEN4 = { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0 }, QWEN4_EFFORT = { short: 'low', normal: 'high', deep: 'high', max: 'xhigh' }, QWEN38_EFFORT = { short: 'low', normal: 'medium', deep: 'xhigh', max: 'xhigh' };
+const QWEN4 = { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0 }, QWEN4_EFFORT = { short: 'low', normal: 'high', deep: 'high', max: 'xhigh' };
 // score: points of the unshrunk original at full thinking on the Artificial Analysis Intelligence Index 5.1 (1 January 2027). Left out where there is no measurement.
 // role table: a lookup table that stays on the SSD and is read row by row, so it needs no memory. visionVram: below this the picture part runs on the processor.
 
 // Models without refusals. Their makers release them for adults only, so the window asks before the first download.
 const HERETIC = 'Diesem Modell wurden fast alle Verweigerungen entfernt. Die Ersteller geben es nur für Erwachsene frei. Es kann Falsches, Anstößiges oder Gefährliches schreiben, prüfe Heikles selbst. Was du damit machst, verantwortest du. Deine Freigaben und der Not-Aus gelten genauso, und Soul wählt es nie von allein.';
+
+// Soul Ultra exists twice, as it is and as Heretic (of: its plain twin). Both look at pictures with the same file, which is only loaded once.
+const GLIMMER_HOME = { repo: 'ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF', rev: '910b6e20c9764098ef08b708df2e2be98a3c8394' };
+const GLIMMER = { temperature: 1, top_p: 0.95, top_k: 64, min_p: 0 }, GLIMMER_EFFORT = { off: 'low', short: 'low', normal: 'medium', deep: 'high', max: 'xhigh' };
+const GLIMMER_EYES = { path: 'mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf', size: 2055298080, sha256: '8934867026bc5c3a34ae42a2fc56b122c30c4e3e8c6724c3ec5ab598371dc107', role: 'vision', ...GLIMMER_HOME };
 
 const BASES = [
   {
@@ -72,16 +77,16 @@ const BASES = [
   {
     id: 'soul-ultra-2', name: 'Soul Ultra', engine: 'Muse Glimmer 1.5 30B (3 Bit)', license: 'Apache-2.0', nativeCtx: 1048576, vision: true, score: 31,
     note: 'Das klügste Gehirn für einen guten Gaming-PC. Braucht eine Grafikkarte mit 12 GB Speicher, ohne sie ist es sehr langsam.',
-    repo: 'ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF', rev: '910b6e20c9764098ef08b708df2e2be98a3c8394', needRam: 24, needVram: 11, gpuGB: 9.94, kvKB: 13.4, visionVram: 15, alwaysThinks: true, stars: 4,
-    sampling: { temperature: 1, top_p: 0.95, top_k: 64, min_p: 0 }, effort: { off: 'low', short: 'low', normal: 'medium', deep: 'high', max: 'xhigh' },
+    ...GLIMMER_HOME, needRam: 24, needVram: 11, gpuGB: 9.94, kvKB: 13.4, visionVram: 15, alwaysThinks: true, stars: 4,
+    sampling: GLIMMER, effort: GLIMMER_EFFORT,
     files: [
       { path: 'Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf', size: 12627774976, sha256: '744d7b43e7b256047920671588dc3e6ad6fb23b99f5cc68e512cfc856c620762', role: 'model' },
-      { path: 'mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf', size: 2055298080, sha256: '8934867026bc5c3a34ae42a2fc56b122c30c4e3e8c6724c3ec5ab598371dc107', role: 'vision' },
+      { ...GLIMMER_EYES },
     ],
   },
   {
     id: 'soul-max-2', name: 'Soul Max', engine: 'DeepSeek V4.1 Flash (1,5 Bit)', license: 'MIT', nativeCtx: 1048576, vision: true, score: 39,
-    note: 'Das stärkste Gehirn, das sich überhaupt noch zu Hause betreiben lässt. Nur für Workstations mit 128 GB RAM und 215 GB Platz auf einer schnellen SSD. Noch auf keinem solchen PC mit Soul getestet.',
+    note: 'Sehr klug und gerade noch zu Hause machbar. Nur für Workstations mit 128 GB RAM und 215 GB Platz auf einer schnellen SSD. Noch auf keinem solchen PC mit Soul getestet.',
     repo: 'ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF', rev: '02631ea947c2548e52b520d72a8fe63d43804bf5', needRam: 118, visionVram: 15, stars: 5,
     sampling: { temperature: 1, top_p: 1, top_k: 0, min_p: 0 }, effort: { short: 'low', normal: 'low', deep: 'high', max: 'max' },
     files: [
@@ -92,6 +97,29 @@ const BASES = [
       { path: 'DeepSeek-V4.1-Flash-1214-GSQ-RCO-IQ1_S-00005-of-00005.gguf', size: 24596993728, sha256: 'd7b32ac2e780d6fe4ccd9785c41d380df6c7b003d7d737f4f72c301152a15db8', role: 'part' },
       { path: 'DeepSeek-V4.1-Flash-1214-Engram-IQ4_NL.gguf', size: 110595290720, sha256: 'ddac0174e07f396ddf1933e651b6e595681cadee1bb8719179ccae79fd3c214a', role: 'table' },
       { path: 'mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf', size: 518043616, sha256: '56150486a6f469ffc780d11fe75a2f6b506e632889c1b46176823ba7bcf3091d', role: 'vision' },
+    ],
+  },
+  {
+    id: 'soul-plus-ultra', name: 'Soul Plus Ultra', engine: 'Kimi K3.1 Pro (2,8 Billionen Parameter, 1,7 Bit)', license: 'Kimi K3.1-Pro License', nativeCtx: 1048576, vision: true, score: 43,
+    note: 'Das derzeit stärkste Modell, das man herunterladen kann. Nur für Server und extreme Workstations: zusammen 640 GB Arbeits- und Grafikspeicher, 600 GB Platz. Noch auf keinem solchen PC mit Soul getestet.',
+    repo: 'KarLexAI/Kimi-K3.1-Pro-GGUF', rev: '0f362b9a0f7072f21571972189142a9ad219811b', needRam: 640, visionVram: 15, stars: 5, kwargs: (thinking, effort) => (thinking ? { thinking, thinking_effort: effort } : { thinking }),
+    sampling: { temperature: 1, top_p: 0.95, top_k: 0, min_p: 0 }, effort: { short: 'low', normal: 'low', deep: 'high', max: 'max' },
+    files: [
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00001-of-00014.gguf', size: 44784790784, sha256: '8fd58bbea98fd024bea81a95ebd8e78c04c8273ce912a025022e52e56b68485a', role: 'model' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00002-of-00014.gguf', size: 44777866880, sha256: '11b5dac76441af0445ddb1ac60d5c03999b12baa6050ca5f0799da621d781854', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00003-of-00014.gguf', size: 43544741536, sha256: 'e255a8364afc91964e290c331deaabf5e919c4fd01cf1a5065b3b65af8912a5c', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00004-of-00014.gguf', size: 44315445024, sha256: '5ea545127cf6680a4d3946062bb87be627349b419bde1069a7cfc59d2538b474', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00005-of-00014.gguf', size: 44315445024, sha256: 'c45a36e4908aef9b5bb35381e53e6ba29226b5006ab8fd316d542e5d1c3639e4', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00006-of-00014.gguf', size: 44315445024, sha256: 'fd473fa6e6ac6d28750b21a2338207a01f613c2f0738ed03e46d91cdf25e88e4', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00007-of-00014.gguf', size: 44315445024, sha256: 'e3d72fb1a93caab910af70fd4cda0755fcad7041109ce9eb12423ce106dfdd53', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00008-of-00014.gguf', size: 44315445024, sha256: 'b7db5a8eff0f7441fd9ad62ca226a9e3275488fe9e5894e2067cffccf3e3b8b8', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00009-of-00014.gguf', size: 44315445024, sha256: 'b39cbab4534c5a2a3948b9ba4ae655c1b68da55159670672f659147fa5822ffd', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00010-of-00014.gguf', size: 44315445024, sha256: '3ab8bc88300b564e07f6306a81aa5cefc1d897d602613d3e71c0c49fd1e003b5', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00011-of-00014.gguf', size: 44315445024, sha256: '7ff2b72b339a4acd756a8b35d2bb5f041e3a4d259a2fe667f8647aa72741d7e9', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00012-of-00014.gguf', size: 44315445024, sha256: 'ef4eedf84ae8f35fe2af853d75e016f574137978bca2d44fef4c12c3fbc1c904', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00013-of-00014.gguf', size: 44970175904, sha256: '9a207a35e394a91aecd9fe15414d42ab182d7362f214e84f5a19c474415ca69f', role: 'part' },
+      { path: 'KLX-IQ1_S/Kimi-K3.1-Pro-KLX-IQ1_S-00014-of-00014.gguf', size: 15760763008, sha256: '68ad7848285504418db40db55328e6a6d73de930d68bf8059afc81f9d9b5149b', role: 'part' },
+      { path: 'mmproj-F16.gguf', size: 903244576, sha256: '909aa4d5ada495a6c85ed16f16f8f557b7221322542f8522f38b242909df1f01', role: 'vision' },
     ],
   },
   {
@@ -113,20 +141,20 @@ const BASES = [
     ],
   },
   {
-    id: 'soul-heretic', special: true, name: 'Soul Heretic Ultra', engine: 'Qwen3.8 27B Heretic (3 Bit)', license: 'Apache-2.0', nativeCtx: 262144, vision: true,
-    note: 'Ungefiltert, das stärkste Heretic: für PCs mit 16 GB Grafikspeicher, ohne sie sehr langsam. Nur ab 18.', warn: HERETIC,
-    repo: '0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF', rev: '97b0e6ba305d82002d2ff7be9dded5333f6a2e97', needRam: 24, needVram: 15, gpuGB: 12.1, kvKB: 65.6, visionVram: 18, stars: 3,
-    sampling: QWEN4, effort: QWEN38_EFFORT,
+    id: 'soul-ultra-heretic', special: true, of: 'soul-ultra-2', name: 'Soul Ultra Heretic', engine: 'Muse Glimmer 1.5 30B Heretic (3 Bit)', license: 'Apache-2.0', nativeCtx: 1048576, vision: true,
+    note: 'Dasselbe Modell wie Soul Ultra, nur ungefiltert. Braucht eine Grafikkarte mit 12 GB Speicher, ohne sie ist es sehr langsam. Nur ab 18.', warn: HERETIC,
+    repo: 'OS-Software/Muse-Glimmer-1.5-30B-Uncensored-Heretic-GGUF', rev: 'cc28c1851d8b9e28f606af13fcb6f069931a8760', needRam: 24, needVram: 11, gpuGB: 9.94, kvKB: 13.4, visionVram: 15, alwaysThinks: true, stars: 4,
+    sampling: GLIMMER, effort: GLIMMER_EFFORT,
     files: [
-      { path: 'RVN-IQ3_M-multilingual.gguf', size: 12580874784, sha256: 'd0d060e9f0625e6eaeb40ce35c3344d6d6b8be2231f6f2a44eb19cc380fbf9fa', role: 'model' },
-      { path: 'mmproj-Qwen3.8-27B-Q8_0.gguf', size: 629247008, sha256: '2e968a6af97ce35d8971890b257b9b7edabf20ad91450501fa53162a19ee33eb', role: 'vision' },
+      { path: 'Muse-Glimmer-1.5-30B-Uncensored-Heretic-RCO-IQ3_XXS.gguf', size: 12627789120, sha256: '4360c687d36c7c8d60d22a905ea6af593ebfd3facbb8ecce9e7daa01f682efdc', role: 'model' },
+      { ...GLIMMER_EYES },
     ],
   },
 ];
 
 function get(id) { return BASES.find((b) => b.id === id) || null; }
 function totalBytes(b) { return b.files.reduce((n, f) => n + f.size, 0); }
-function fileUrl(b, f) { return `${HF}/${b.repo}/resolve/${b.rev}/${f.path.split('/').map(encodeURIComponent).join('/')}`; }
+function fileUrl(b, f) { return `${HF}/${f.repo || b.repo}/resolve/${f.rev || b.rev}/${f.path.split('/').map(encodeURIComponent).join('/')}`; }
 
 /**
  * Pick the strongest base this machine can run at a usable speed.
@@ -134,6 +162,7 @@ function fileUrl(b, f) { return `${HF}/${b.repo}/resolve/${b.rev}/${f.path.split
  */
 function recommend(hw) {
   const ram = hw.ramGB || 0, vram = hw.vramGB || 0;
+  if (ram + vram >= 680 && vram >= 23) return 'soul-plus-ultra';
   if (ram >= 120 && vram >= 11) return 'soul-max-2';
   if (ram >= 15 && vram >= 11) return 'soul-ultra-2';
   if (ram >= 15 && fits(get('soul-pro'), hw)) return 'soul-pro';
@@ -151,20 +180,21 @@ function slow(b, hw) { return !!b.needVram && (hw.vramGB || 0) < b.needVram; }
 /** Brains offered on this PC. special: never chosen by Soul itself, only by the user. Earlier ones only show up for those who still have them. */
 function offered(installed = () => false) { return BASES.filter((b) => !b.old || installed(b.id)); }
 
+/** The other version of a brain that exists plain and as Heretic: Soul Ultra <-> Soul Ultra Heretic. */
+function twin(id) { const b = get(id); return b ? BASES.find((x) => x.of === id || x.id === b.of) || null : null; }
+
 /** "nimm das stärkste", "Soul Plus", "qwen 9b" -> base id */
-function resolve(query, hw) {
-  const q = String(query || '').toLowerCase().trim();
+function resolve(query, hw, installed = () => false) {
+  const q = String(query || '').toLowerCase().trim().replace(/ultra[ -]*plus/, 'plus ultra');
   if (!q) return null;
-  const list = offered(), direct = list.find((b) => b.name.toLowerCase() === q) || BASES.find((b) => b.id === q);
-  if (direct) return direct.id;
-  if (/(stärkst|klügst|schlau|beste|maximal|most)/.test(q)) { const ok = list.filter((b) => !b.special && (!hw || (fits(b, hw) && !slow(b, hw)))); return (ok[ok.length - 1] || BASES[0]).id; }
-  if (/(schnellst|kleinst|leichtest|sparsam)/.test(q)) return BASES[0].id;
-  const family = /heretic/.test(q), has = (b) => new RegExp('(^|\\W)' + b.name.split(' ').pop().toLowerCase() + '($|\\W)').test(q), word = list.find((b) => !!b.special === family && has(b));
-  if (word) return word.id;
-  if (family) { const all = list.filter((b) => b.special), ok = all.filter((b) => !hw || (fits(b, hw) && !slow(b, hw))); return (ok[ok.length - 1] || all[0]).id; }
-  const size = /(\d+)\s*b\b/.exec(q);
-  if (size) { const hit = list.find((b) => new RegExp('\\b' + size[1] + 'B').test(b.engine)); if (hit) return hit.id; }
+  const list = offered(), family = /heretic/.test(q), same = list.filter((b) => !!b.special === family), ok = same.filter((b) => !hw || (fits(b, hw) && !slow(b, hw)));
+  const direct = list.find((b) => b.name.toLowerCase() === q) || BASES.find((b) => b.id === q); if (direct) return direct.id;
+  const has = (b) => new RegExp('(^|\\W)' + b.name.replace(/soul|heretic/gi, '').trim().toLowerCase() + '($|\\W)').test(q), word = same.filter(has).sort((a, b) => b.name.length - a.name.length)[0]; if (word) return word.id;
+  const size = /(\d+)\s*b\b/.exec(q), hit = size && same.find((b) => new RegExp('\\b' + size[1] + 'B').test(b.engine)); if (hit) return hit.id;
+  if (/(schnellst|kleinst|leichtest|sparsam)/.test(q)) return same[0].id;
+  if (family) { const have = ok.filter((b) => installed(b.id)), l = have.length ? have : ok; return (l[l.length - 1] || same[0]).id; }
+  if (/(stärkst|klügst|schlau|beste|maximal|most)/.test(q)) return (ok[ok.length - 1] || BASES[0]).id;
   return null;
 }
 
-module.exports = { BASES, offered, get, totalBytes, fileUrl, recommend, fits, slow, resolve, GB };
+module.exports = { BASES, offered, get, twin, totalBytes, fileUrl, recommend, fits, slow, resolve, GB };

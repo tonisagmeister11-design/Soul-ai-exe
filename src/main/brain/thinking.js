@@ -17,7 +17,7 @@ const ENOUGH = '\nGenug überlegt, ich handle jetzt.\n';
 function thinkingParams(ep, setting, budget, message = ENOUGH) {
   const b = catalog.get(ep.base) || {}, level = b.effort && b.effort[thinkingLevel(setting, ep.fast)], on = budget > 0 && setting !== 'off';
   return {
-    chat_template_kwargs: { enable_thinking: on },
+    chat_template_kwargs: { enable_thinking: on, ...(b.kwargs ? b.kwargs(on, level || (b.effort && b.effort.short)) : {}) }, // kwargs: for templates that call these things by other names
     ...(b.effort && (on || b.alwaysThinks) ? { reasoning_effort: level || b.effort.short } : {}),
     ...(on ? { reasoning_budget_tokens: budget, reasoning_budget_message: message } : b.alwaysThinks ? { reasoning_budget_tokens: 0 } : {}),
   };

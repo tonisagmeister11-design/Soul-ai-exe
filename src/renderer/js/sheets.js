@@ -21,13 +21,25 @@ export const SHEETS = [
   ['agents', 'Agenten', 'team'], ['brain', 'Gehirn und Modelle', 'brain'], ['knowledge', 'Wissen', 'book'], ['skills', 'Skills', 'bolt'], ['projects', 'Projekte', 'folder'], ['history', 'Gespräche', 'chat'], ['memory', 'Erinnerungen', 'note'], ['activity', 'Protokoll', 'list'], ['settings', 'Einstellungen', 'gear'],
 ];
 
+/** Cards for the list: Soul Ultra and its Heretic version share one. */
+export const cardsOf = (info) => info.bases.filter((b) => !b.of).map((b) => ({ b, twin: info.bases.find((x) => x.of === b.id) || null }));
+const adult = (b) => ask({ title: `${b.name} laden?`, text: b.warn, buttons: [{ label: 'Abbrechen', value: false }, { label: 'Ich bin mindestens 18, laden', value: true, cls: 'go' }] });
+/** Switches Soul Ultra between plain and Heretic. Loads the other version first when it is missing. Returns false when the user said no. */
+export async function setHeretic(on, info, pick) {
+  const t = info.bases.find((x) => x.of), want = on ? t : info.bases.find((x) => x.id === t.of), other = on ? info.bases.find((x) => x.id === t.of) : t, running = info.status.base === other.id;
+  if (on && !want.installed && !(await adult(want))) return false;
+  if (!on && !want.installed && running && !(await ask({ title: 'Ultra ohne Heretic laden?', text: `Die normale Fassung fehlt noch auf diesem PC (${bytes(want.need)}). Bis sie da ist, denkt Soul mit dem stärksten anderen Gehirn, das du hast.`, buttons: [{ label: 'Bei Heretic bleiben', value: false }, { label: 'Laden', value: true, cls: 'go' }] }))) return false;
+  await S.hereticBrain(on); if (!want.installed && (on || running)) pick(want); else if (running) toast(on ? 'Heretic ist an.' : 'Heretic ist aus.'); return true;
+}
+
 /** Card for one downloadable brain. Shared by the sheet and the first start. */
-export function brainCard(b, info, { pick, act }) {
-  const d = info.download && info.download.id === b.id ? info.download : null, best = info.recommended === b.id, used = info.status.base === b.id && b.installed;
-  const c = h(`<div class="braincard ${best ? 'best' : ''} ${used ? 'used' : ''} ${b.fits ? '' : 'off'}"><h4>${esc(b.name)}${used ? '<em>aktiv</em>' : best ? '<em>passt zu deinem PC</em>' : ''}<span class="power">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= b.stars ? 'on' : ''}"></i>`).join('')}</span></h4><p>${esc(b.note)}</p><div class="a"></div></div>`); const a = c.lastChild;
+export function brainCard(plain, info, { pick, act, twin }) {
+  const b = twin && info.heretic ? twin : plain, mine = [plain.id, twin && twin.id], d = info.download && mine.includes(info.download.id) ? info.download : null, best = info.recommended === plain.id, used = info.status.base === b.id && b.installed;
+  const c = h(`<div class="braincard ${best ? 'best' : ''} ${used ? 'used' : ''} ${b.fits ? '' : 'off'}"><h4>${esc(plain.name)}${used ? '<em>aktiv</em>' : best ? '<em>passt zu deinem PC</em>' : ''}<span class="power">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= b.stars ? 'on' : ''}"></i>`).join('')}</span></h4><p>${esc(plain.note)}</p><div class="a"></div></div>`); const a = c.lastChild;
+  if (twin) { const l = h(`<label class="heretic ${info.heretic ? 'on' : ''}"><span><b>Heretic</b><small>${info.heretic ? 'An: dasselbe Modell ohne Verweigerungen.' : 'Aus. Einschalten nimmt dasselbe Modell ohne Verweigerungen, nur ab 18.'}</small></span></label>`), i = sw(info.heretic, (on) => act(async () => { if (!(await setHeretic(on, info, pick))) i.checked = !on; }), 'Soul Ultra mit Heretic'); i.disabled = !!d; l.append(i); c.insertBefore(l, a); }
   if (d) { const p = bar(d); p.style.width = '100%'; c.prog = p; a.append(p, btn('Anhalten', () => S.cancelBrain())); }
-  else if (b.installed) { if (!used) a.append(btn('Benutzen', () => act(() => S.selectBrain(b.id)), 'go sm')); if (!used || act.manage) a.append(btn('Löschen', async () => { if (await sure(`${b.name} löschen?`, `Gibt ${bytes(b.bytes)} frei. Du kannst es später wieder laden.`)) await act(() => S.removeBrain(b.id)); })); }
-  else a.append(btn(b.partial > 1e6 ? `Weiter laden (${bytes(b.partial)} von ${bytes(b.bytes)})` : `Laden, ${bytes(b.bytes)}`, async () => { if (!b.warn || await ask({ title: `${b.name} laden?`, text: b.warn, buttons: [{ label: 'Abbrechen', value: false }, { label: 'Ich bin mindestens 18, laden', value: true, cls: 'go' }] })) pick(b); }, best ? 'go sm' : 'sm'));
+  else if (b.installed) { if (!used) a.append(btn('Benutzen', () => act(() => S.selectBrain(b.id)), 'go sm')); if (!used || act.manage) a.append(btn('Löschen', async () => { if (await sure(`${b.name} löschen?`, `Gibt ${bytes(b.need || b.bytes)} frei. Du kannst es später wieder laden.`)) await act(() => S.removeBrain(b.id)); })); }
+  else a.append(btn(b.partial > 1e6 ? `Weiter laden (${bytes(b.partial)} von ${bytes(b.bytes)})` : `Laden, ${bytes(b.need)}`, async () => { if (!b.warn || await adult(b)) pick(b); }, best ? 'go sm' : 'sm'));
   if (!d) a.append(h(`<span class="meta">${esc(b.engine)}, ${b.needVram ? `ab ${b.needVram + 1} GB Grafikspeicher` : `ab ${b.needRam} GB Arbeitsspeicher`}${b.score ? `, etwa ${b.score} Punkte` : ''}${!b.fits ? ', für diesen PC zu groß' : b.slow ? ', hier sehr langsam (zu wenig Grafikspeicher)' : ''}</span>`)); return c;
 }
 
@@ -52,7 +64,7 @@ const PAGES = {
     const info = await S.brain(); const hw = info.hw, g = hw.gpus && (hw.gpus.find((x) => !x.integrated) || hw.gpus[0]);
     el.append(h(`<p class="lead">Alles läuft auf diesem PC, ohne Konto und ohne API. Gefunden: ${num(hw.ramGB)} GB Arbeitsspeicher${g ? `, ${esc(g.name)}${hw.vramGB ? ` mit ${num(hw.vramGB)} GB` : ''}` : ''}, ${hw.cores || hw.threads} Kerne.</p>`));
     const box = h('<div class="brains"></div>'); el.append(box); const act = async (fn) => { await fn(); app.refreshBrain(); app.sheet('brain'); }; act.manage = true; let cards = {};
-    for (const b of info.bases) { if (b.warn && !box.querySelector('.family')) box.append(h('<p class="family"><b>Heretic</b>Dieselben Modelle, denen die Verweigerungen entfernt wurden. In drei Größen, nur ab 18.</p>')); const c = brainCard(b, info, { act, pick: async (x) => { app.install(x.id); setTimeout(() => app.sheet('brain'), 250); } }); cards[b.id] = c; box.append(c); }
+    for (const { b, twin } of cardsOf(info)) { if (b.warn && !box.querySelector('.family')) box.append(h('<p class="family"><b>Heretic</b>Modelle, denen die Verweigerungen entfernt wurden, nur ab 18. Diese beiden sind für schwächere PCs. Das stärkste Heretic schaltest du oben bei Soul Ultra ein.</p>')); const c = brainCard(b, info, { act, twin, pick: async (x) => { app.install(x.id); setTimeout(() => app.sheet('brain'), 250); } }); cards[b.id] = c; if (twin) cards[twin.id] = c; box.append(c); }
     el.append(h('<div style="height:10px"></div>'), row('Speicherort', esc(info.dir), btn('Ändern', () => act(() => S.brainFolder()))));
     el.append(h('<h3>Eigene Modelle</h3><p></p>'), h('<p class="lead">Ein eigenes Modell ist ein Gehirn mit fester Rolle, eigenem Wissen, Skills und Werkzeugen. Es kann hier im Chat antworten oder als Agent im Hintergrund arbeiten.</p>'));
     const models = await S.models(), active = app.brain.profile; const mine = h('<div></div>'); el.append(mine);
@@ -105,7 +117,7 @@ const PAGES = {
     sect('Ordner'); el.append(row('Arbeitsordner', esc(s.workspaceDir), btn('Ändern', async () => { const p = await S.pickFolder(); if (p) { await set({ workspaceDir: p }); app.sheet('settings'); } }))); for (const d of s.allowedDirs) el.append(row(esc(base(d)), esc(d), btn('Entfernen', async () => { await set({ allowedDirs: s.allowedDirs.filter((x) => x !== d) }); app.sheet('settings'); }))); el.append(btn('Weiteren Ordner freigeben', async () => { const p = await S.pickFolder(); if (p) { await set({ allowedDirs: [...s.allowedDirs, p] }); app.sheet('settings'); } }));
     sect('Darstellung'); const qu = sel([['auto', 'Automatisch'], ['low', 'Sparsam'], ['medium', 'Mittel'], ['high', 'Hoch']], s.ui.quality); qu.onchange = () => { set({ ui: { quality: qu.value } }); toast('Gilt ab dem nächsten Start.'); }; el.append(field('Animationen', qu), row('Startanimation', '', sw(s.ui.introEnabled, (on) => set({ ui: { introEnabled: on } }))), row('Töne', '', sw(s.ui.introSound, (on) => set({ ui: { introSound: on } }))), row('Weniger Bewegung', '', sw(s.ui.reducedMotion, (on) => set({ ui: { reducedMotion: on } }))));
     if (app.init.oldKeys) { sect('Alte API-Keys'); el.append(row('Von einer früheren Version gespeichert', 'Soul benutzt sie nicht mehr.', btn('Löschen', async () => { await S.deleteOldKeys(); app.init.oldKeys = false; app.sheet('settings'); }, 'no sm'))); }
-    sect('Über'); el.append(h(`<p class="lead">Soul ${esc(app.init.version)}. Läuft vollständig auf diesem PC mit freien Modellen: Qwen (Apache 2.0), llama.cpp (MIT), Whisper (MIT), Supertonic (OpenRAIL-M). Skills aus freien GitHub-Projekten, die Quellen stehen beim Programm.</p>`));
+    sect('Über'); el.append(h(`<p class="lead">Soul ${esc(app.init.version)}. Läuft vollständig auf diesem PC mit freien Modellen: Qwen und Muse Glimmer (Apache 2.0), DeepSeek (MIT), Kimi K3.1 Pro (eigene Lizenz), llama.cpp (MIT), Whisper (MIT), Supertonic (OpenRAIL-M). Skills aus freien GitHub-Projekten, die Quellen stehen beim Programm.</p>`));
     return { 'voice-download': () => {} };
   },
 };

@@ -68,15 +68,16 @@ function tools() {
     } },
     {
       name: 'switch_model', kind: 'model',
-      description: 'Wechselt, wer im Chat antwortet: ein eigenes Modell, "soul" für das normale Soul, oder ein anderes Basis-Gehirn wie "Soul Plus" oder "das stärkste".',
+      description: 'Wechselt, wer im Chat antwortet: ein eigenes Modell, "soul" für das normale Soul, oder ein anderes Basis-Gehirn wie "Soul Plus" oder "das stärkste". Soul Ultra gibt es mit und ohne Heretic: "Heretic an", "Heretic aus".',
       schema: z.object({ model: z.string() }),
       async run(inp, ctx) {
         const q = inp.model.trim(), own = ctx.profiles.find(q);
         if (own) { ctx.store.update({ brain: { activeModel: own.id } }); ctx.emit('brain-state', { state: 'selected', ...ctx.brains.status() }); return { text: `Ab der nächsten Nachricht antwortet „${own.name}“.`, display: { type: 'model-switch', name: own.name } }; }
         if (/^(soul|standard|normal)$/i.test(q)) { ctx.store.update({ brain: { activeModel: null } }); ctx.emit('brain-state', { state: 'selected', ...ctx.brains.status() }); return { text: 'Ab der nächsten Nachricht antwortet wieder das normale Soul.', display: { type: 'model-switch', name: 'Soul' } }; }
-        const id = catalog.resolve(q, await ctx.engine.hardware()); if (!id) throw new Error('Das kenne ich nicht. Mit model_list siehst du alle Modelle.');
+        const off = /heretic/i.test(q) && /\b(aus|ohne|off|weg)\b/i.test(q), now = ctx.brains.mainBase(), id = off ? (catalog.twin(now) ? 'soul-ultra-2' : 'auto') : catalog.resolve(q, await ctx.engine.hardware(), (x) => ctx.engine.installed(x)); if (!id) throw new Error('Das kenne ich nicht. Mit model_list siehst du alle Modelle.');
+        if (id === 'auto') { ctx.store.update({ brain: { base: id, heretic: false } }); ctx.emit('brain-state', { state: 'selected', ...ctx.brains.status() }); return { text: `Heretic ist aus. Ab der nächsten Nachricht denkt ${ctx.brains.label(null)}.`, display: { type: 'model-switch', name: ctx.brains.label(null) } }; }
         const b = catalog.get(id); if (!ctx.engine.installed(id)) throw new Error(`${b.name} ist noch nicht auf diesem PC (${(catalog.totalBytes(b) / 1e9).toFixed(1)} GB). Der Nutzer kann es unter „Gehirn“ herunterladen.`);
-        ctx.store.update({ brain: { base: id } }); ctx.emit('brain-state', { state: 'selected', ...ctx.brains.status() });
+        ctx.store.update({ brain: catalog.twin(id) ? { base: id, heretic: !!b.special } : { base: id } }); ctx.emit('brain-state', { state: 'selected', ...ctx.brains.status() });
         return { text: `Gehirn gewechselt zu ${b.name} (${b.engine}). Es wird mit der nächsten Nachricht geladen.`, display: { type: 'model-switch', name: b.name } };
       },
     },

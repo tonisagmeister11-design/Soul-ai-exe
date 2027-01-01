@@ -4,6 +4,8 @@
 const BASE = { B: 'byte', C: 'char', D: 'double', F: 'float', I: 'int', J: 'long', S: 'short', Z: 'boolean', V: 'void' };
 const WORDS = [[1, 'public'], [4, 'protected'], [8, 'static'], [0x400, 'abstract'], [0x10, 'final']];
 const dot = (n) => n.replace(/\//g, '.');
+let naming = null; // for games with scrambled names: internal name -> readable internal name, set while one class is read
+const real = (n) => (n && naming && naming(n)) || n;
 
 /** Reads one type of a descriptor or generic signature starting at i. Names stay complete, short() cuts them later. */
 function type(s, i) {
@@ -13,6 +15,10 @@ function type(s, i) {
   if (c === 'T') { const e = s.indexOf(';', i); return [s.slice(i + 1, e), e + 1]; }
   if (c === '*') return ['?', i + 1]; if (c === '+') { const [t, j] = type(s, i + 1); return ['? extends ' + t, j]; } if (c === '-') { const [t, j] = type(s, i + 1); return ['? super ' + t, j]; }
   if (c !== 'L') throw new Error('Unbekannter Typ ' + s.slice(i, i + 20));
+  if (naming) { const e = /[;<]/.exec(s.slice(i + 1)).index + i + 1, n = real(s.slice(i + 1, e)); if (n !== s.slice(i + 1, e)) { s = s.slice(0, i + 1) + n + s.slice(e); const [t, j] = plainType(s, i); return [t, j - n.length + (e - i - 1)]; } }
+  return plainType(s, i);
+}
+function plainType(s, i) {
   let out = '', j = i + 1;
   for (;;) { const ch = s[j]; if (ch === ';') return [out, j + 1]; if (ch === '<') { const a = []; j++; while (s[j] !== '>') { const [t, k] = type(s, j); a.push(t); j = k; } out += `<${a.join(', ')}>`; j++; continue; } out += ch === '/' ? '.' : ch === '$' ? '.' : ch; j++; }
 }
@@ -23,7 +29,8 @@ function typeParams(s, i) { // <T:Ljava/lang/Object;U::Lfoo;>
 }
 function method(sig) { let [tp, i] = typeParams(sig, 0); const params = []; i++; while (sig[i] !== ')') { const [t, j] = type(sig, i); params.push(t); i = j; } const [ret] = type(sig, i + 1); return { tp, params, ret }; }
 
-function parseClass(buf) {
+function parseClass(buf, rename = null) { naming = rename; try { return readClass(buf); } finally { naming = null; } }
+function readClass(buf) {
   if (buf.length < 10 || buf.readUInt32BE(0) !== 0xcafebabe) throw new Error('Keine Java-Klasse');
   const n = buf.readUInt16BE(8), pool = new Array(n); let p = 10;
   for (let i = 1; i < n; i++) {
@@ -31,7 +38,7 @@ function parseClass(buf) {
     if (t === 1) { const l = buf.readUInt16BE(p + 1); pool[i] = buf.toString('utf8', p + 3, p + 3 + l); p += 3 + l; } else if (t === 7 || t === 8 || t === 16 || t === 19 || t === 20) { pool[i] = buf.readUInt16BE(p + 1); p += 3; }
     else if (t === 5 || t === 6) { p += 9; i++; } else if (t === 15) p += 4; else if (t === 3) { pool[i] = { v: buf.readInt32BE(p + 1) }; p += 5; } else p += 5;
   }
-  const u2 = () => { const v = buf.readUInt16BE(p); p += 2; return v; }, cls = (i) => (i ? pool[pool[i]] : null);
+  const u2 = () => { const v = buf.readUInt16BE(p); p += 2; return v; }, cls = (i) => (i ? real(pool[pool[i]]) : null);
   const attrs = (on) => { for (let k = u2(); k > 0; k--) { const name = pool[u2()], len = buf.readUInt32BE(p); p += 4; const end = p + len; on(name, end); p = end; } };
   let access = u2(); const name = cls(u2()), sup = cls(u2()), ifs = []; for (let k = u2(); k > 0; k--) ifs.push(cls(u2()));
   const member = (isMethod) => {
@@ -43,7 +50,7 @@ function parseClass(buf) {
     });
     if (isMethod) {
       const plain = method(m.desc), g = (() => { try { return sig ? method(sig) : plain; } catch { return plain; } })(); m.tp = g.tp; m.ret = g.ret; m.params = g.params.length === plain.params.length ? g.params : plain.params;
-      let slot = m.access & 8 ? 0 : 1; m.names = plain.params.map((t, i) => { const nm = (mp && mp.length === plain.params.length && mp[i]) || (lvt && lvt[slot]) || null; slot += t === 'long' || t === 'double' ? 2 : 1; return nm; });
+      let slot = m.access & 8 ? 0 : 1; m.names = plain.params.map((t, i) => { let nm = (mp && mp.length === plain.params.length && mp[i]) || (lvt && lvt[slot]) || null; if (/^\$\$\d+$|^☃/.test(nm || '')) nm = null; slot += t === 'long' || t === 'double' ? 2 : 1; return nm; });
     } else { try { m.type = type(sig || m.desc, 0)[0]; } catch { m.type = type(m.desc, 0)[0]; } }
     return m;
   };

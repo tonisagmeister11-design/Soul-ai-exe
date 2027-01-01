@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 async function call(ch, ...args) { const r = await ipcRenderer.invoke(ch, ...args); if (r && typeof r === 'object' && r.__error) throw Object.assign(new Error(r.__error), { code: r.code }); return r; }
 const api = {}; const map = {
   init: 'app:init', boot: 'app:boot', updateSettings: 'settings:update', setAccess: 'access:set', deleteOldKeys: 'keys:deleteOld',
-  brain: 'brain:info', installBrain: 'brain:install', cancelBrain: 'brain:cancel', removeBrain: 'brain:remove', selectBrain: 'brain:select', brainFolder: 'brain:folder',
+  brain: 'brain:info', installBrain: 'brain:install', cancelBrain: 'brain:cancel', removeBrain: 'brain:remove', selectBrain: 'brain:select', hereticBrain: 'brain:heretic', brainFolder: 'brain:folder',
   models: 'models:list', saveModel: 'models:save', removeModel: 'models:remove', activateModel: 'models:activate',
   agents: 'agents:list', startAgent: 'agents:start', stopAgent: 'agents:stop', stopAgents: 'agents:stopAll', removeAgent: 'agents:remove', messageAgent: 'agents:message',
   knowledge: 'knowledge:stats', addKnowledge: 'knowledge:add', cancelKnowledge: 'knowledge:cancel', removeKnowledge: 'knowledge:remove', skills: 'skills:list', readSkill: 'skills:read', removeSkill: 'skills:remove',

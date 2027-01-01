@@ -3,7 +3,7 @@ import { $, h, esc, num, bytes, base, icon, ask, toast, oops } from './ui.js';
 import { Being } from './being.js';
 import * as Logo from './logo.js';
 import { Chat } from './chat.js';
-import { Sheet, SHEETS, brainCard, accessPicker, voiceBox, progressText } from './sheets.js';
+import { Sheet, SHEETS, brainCard, cardsOf, setHeretic, accessPicker, voiceBox, progressText } from './sheets.js';
 import { Voice } from './voice.js';
 import { sfx, setSfx } from './sfx.js';
 import { sentence, plain, formOf, agentAction } from './steps.js';
@@ -51,7 +51,11 @@ class App {
   bar(v) { const b = $('#stateBar'); b.classList.toggle('on', v != null); if (v != null) b.firstChild.style.transform = `scaleX(${v})`; }
 
   refreshBrain() { S.brain().then((i) => { this.brainInfo = i; this.brain = i.status; this.led(); if (this.chat.empty()) this.hello(); }).catch(() => {}); }
-  led() { $('#brainName').textContent = this.brain.base ? this.brain.name : 'Kein Gehirn geladen'; const l = $('#brainBtn .led'); l.className = 'led ' + (this.loading ? 'load' : this.brain.base ? 'ok' : 'err'); }
+  led() {
+    const i = this.brainInfo, t = i && i.bases.find((x) => x.of), on = !!t && this.brain.base === t.id, two = !!t && (on || this.brain.base === t.of), box = $('#hereticBox'), c = box.querySelector('input'); box.hidden = !two; c.checked = on; c.disabled = !!this.dl || this.busy;
+    $('#brainName').textContent = this.brain.base ? (on && !this.brain.profile ? i.bases.find((x) => x.id === t.of).name : this.brain.name) : 'Kein Gehirn geladen'; const l = $('#brainBtn .led'); l.className = 'led ' + (this.loading ? 'load' : this.brain.base ? 'ok' : 'err');
+  }
+  async heretic(on) { try { await setHeretic(on, await S.brain(), (x) => this.install(x.id)); } catch (e) { oops(e); } this.refreshBrain(); if (this.sheets.cur === 'brain') this.sheet('brain'); }
 
   hello() {
     this.chat.reset(); if (this.code.on && this.code.st.folder && this.brain.base) { this.code.hello(this.chat.el); return this.layout(); } const p = this.settings.persona, t = new Date().getHours(), g = t < 5 ? 'Gute Nacht' : t < 11 ? 'Guten Morgen' : t < 18 ? 'Guten Tag' : 'Guten Abend'; const el = h(`<div class="hello"><h1>${esc(g)}${p.address ? ', ' + esc(p.address) : ''}.</h1><div class="ideas"></div></div>`); const box = el.lastChild;
@@ -125,7 +129,7 @@ class App {
     }
   }
   work(name, input) { this.state('working', plain(sentence(name, input))); const f = formOf(name); if (f) this.form(f); else this.form('brain'); }
-  setBusy(b) { this.busy = b; body.classList.toggle('busy', b); $('#sendBtn').title = b ? 'Abbrechen (Esc)' : 'Senden'; }
+  setBusy(b) { this.busy = b; $('#hereticBox input').disabled = b || !!this.dl; body.classList.toggle('busy', b); $('#sendBtn').title = b ? 'Abbrechen (Esc)' : 'Senden'; }
   halted(on) { this.haltedNow = on; body.classList.toggle('halted', on); $('#killText').textContent = on ? 'Wieder freigeben' : 'Not-Aus'; if (on) { this.code.dropCard(); $('#ask').replaceChildren(); this.voice.hush(); this.voice.stop(); this.state('halted', 'Alles ist gestoppt. Soul tut nichts, bis du es freigibst.'); } else { this.cur = null; this.rest(); } }
 
   async confirm(r) {
@@ -150,7 +154,7 @@ class App {
   async setup() {
     if (this.setupOpen) return; this.setupOpen = true; const info = await S.brain(true); this.brainInfo = info; const hw = info.hw, g = hw.gpus && (hw.gpus.find((x) => !x.integrated) || hw.gpus[0]);
     const el = h(`<div class="dialog" style="width:min(720px,calc(100vw - 40px))"><h2>Soul läuft ganz auf deinem PC</h2><p>Kein Konto, kein API-Key, keine Kosten. Dafür lädt Soul einmal sein Gehirn herunter. Gefunden: ${num(hw.ramGB)} GB Arbeitsspeicher${g ? ', ' + esc(g.name) : ''}.</p><div class="brains"></div><h3 style="margin:24px 0 10px">Was darf Soul auf diesem PC?</h3><div class="acc"></div><h3 style="margin:24px 0 10px">Stimme</h3><div class="voi"></div><h3 style="margin:24px 0 10px">Wie soll Soul dich nennen?</h3><div style="display:grid;grid-template-columns:1fr 130px;gap:10px"><input type="text" class="nam"><select class="frm"><option value="1">Sie</option><option value="">du</option></select></div><div class="a"><button class="btn go" data-done>Fertig</button></div></div>`);
-    const box = $('.brains', el); let all = false; const draw = (i) => { box.innerHTML = ''; const list = i.bases.filter((b) => all || b.id === i.recommended || b.installed || (i.download && i.download.id === b.id)); this.cards = {}; for (const b of list) { const c = brainCard(b, i, { act: async (f) => { await f(); redraw(); }, pick: (x) => { this.install(x.id); setTimeout(redraw, 300); } }); this.cards[b.id] = c; box.append(c); } if (!all) { const m = h('<button class="btn sm">Andere Größen zeigen</button>'); m.onclick = () => { all = true; draw(i); }; box.append(m); } }; const redraw = async () => { if (el.isConnected) draw(await S.brain()); };
+    const box = $('.brains', el); let all = false; const draw = (i) => { box.innerHTML = ''; const list = cardsOf(i).filter(({ b, twin }) => all || b.id === i.recommended || [b, twin].some((x) => x && (x.installed || (i.download && i.download.id === x.id)))); this.cards = {}; for (const { b, twin } of list) { const c = brainCard(b, i, { twin, act: async (f) => { await f(); redraw(); }, pick: (x) => { this.install(x.id); setTimeout(redraw, 300); } }); this.cards[b.id] = c; if (twin) this.cards[twin.id] = c; box.append(c); } if (!all) { const m = h('<button class="btn sm">Andere Größen zeigen</button>'); m.onclick = () => { all = true; draw(i); }; box.append(m); } }; const redraw = async () => { if (el.isConnected) draw(await S.brain()); };
     this.setupProgress = (p) => { if (!el.isConnected) return; const c = this.cards[p.id]; if (['installed', 'paused', 'error'].includes(p.phase)) redraw(); else if (c && c.prog) c.prog.set(p); }; draw(info); $('.acc', el).append(accessPicker(this)); $('.voi', el).append(voiceBox(this)); $('.nam', el).value = this.settings.persona.address; $('.frm', el).value = this.settings.persona.formal ? '1' : '';
     const wrap = h('<div></div>'); wrap.append(el); $('#ask').append(wrap); $('[data-done]', el).onclick = async () => { await this.set({ persona: { address: $('.nam', el).value.trim(), formal: !!$('.frm', el).value }, ui: { setupDone: true } }); wrap.remove(); this.setupOpen = false; this.setupProgress = null; if (this.chat.empty()) this.hello(); };
   }
@@ -172,7 +176,7 @@ class App {
     try { await S.send(text, atts.map(({ url, ...a }) => a), { planMode: plan }); if (plan) this.setPlan(false); } catch (e) { this.chat.finish(); this.setBusy(false); this.chat.sys(e.message, true); this.rest(); }
   }
   wire() {
-    const i = $('#input'); i.oninput = () => this.grow(); i.onkeydown = (e) => { if (this.code.inputKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); this.send(); } }; $('#sendBtn').onclick = () => (this.busy && !(this.code.on && i.value.trim()) ? S.cancel() : this.send()); $('#micBtn').onclick = () => this.mic(); $('#planBtn').onclick = () => this.setPlan(!this.plan); $('#attachBtn').onclick = () => $('#fileInput').click(); $('#fileInput').onchange = (e) => { this.attach([...e.target.files]); e.target.value = ''; }; $('#brainBtn').onclick = () => this.sheet(this.sheets.cur === 'brain' ? null : 'brain'); $('#killBtn').onclick = () => S.killSwitch(!this.haltedNow).catch(oops);
+    const i = $('#input'); i.oninput = () => this.grow(); i.onkeydown = (e) => { if (this.code.inputKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); this.send(); } }; $('#sendBtn').onclick = () => (this.busy && !(this.code.on && i.value.trim()) ? S.cancel() : this.send()); $('#micBtn').onclick = () => this.mic(); $('#planBtn').onclick = () => this.setPlan(!this.plan); $('#attachBtn').onclick = () => $('#fileInput').click(); $('#hereticBox input').onchange = (e) => this.heretic(e.target.checked); $('#fileInput').onchange = (e) => { this.attach([...e.target.files]); e.target.value = ''; }; $('#brainBtn').onclick = () => this.sheet(this.sheets.cur === 'brain' ? null : 'brain'); $('#killBtn').onclick = () => S.killSwitch(!this.haltedNow).catch(oops);
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#ask').children.length) return; if (this.voice.speaking) this.voice.hush(); if (this.busy) S.cancel(); else if (this.sheets.cur) this.sheet(null); } if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); this.mic(); } if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); this.newChat(); } if (e.ctrlKey && /^[1-9]$/.test(e.key)) { const s = SHEETS[+e.key - 1]; if (s) this.sheet(this.sheets.cur === s[0] ? null : s[0]); } });
     addEventListener('resize', () => (this.sheets.cur ? this.sheet(this.sheets.cur) : this.layout())); addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) this.attach([...e.dataTransfer.files]); }); addEventListener('paste', (e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); this.attach(f); } });
   }

@@ -71,6 +71,8 @@ class Engine {
   async hardware(force) { if (!this.hw || force) this.hw = await detectHardware(); return this.hw; }
   fileFor(b, f) { return path.join(this.modelsDir, b.id, path.basename(f.path)); }
   installed(id) { const b = catalog.get(id); return !!b && b.files.every((f) => isPinnedFile(this.fileFor(b, f), f.size)); }
+  /** Bytes that really have to be downloaded (or are freed by deleting): files shared with another installed brain do not count. */
+  need(b) { return b.files.filter((f) => !catalog.BASES.some((o) => o.id !== b.id && o.files.some((g) => g.sha256 === f.sha256 && isPinnedFile(this.fileFor(o, g), g.size)))).reduce((n, f) => n + f.size, 0); }
   installedIds() { return catalog.BASES.filter((b) => this.installed(b.id)).map((b) => b.id); }
 
   async install(id) {
@@ -157,10 +159,10 @@ class Engine {
     entry.proc = proc; let tail = '';
     for (const st of [proc.stdout, proc.stderr]) st.on('data', (d) => { tail = (tail + d).slice(-4000); log.write(d); });
     let exited = null; proc.on('error', (e) => { exited = e.message; }); proc.on('exit', (c) => { exited = exited || 'Code ' + c; log.end(); if (entry.up) { if (this.running.get(id) === entry) this.running.delete(id); this.note(); this.emit('brain-state', { id, state: entry.wanted ? 'stopped' : 'crashed', name: b.name }); } });
-    const t0 = Date.now(), url = `http://127.0.0.1:${port}`;
+    const t0 = Date.now(), url = `http://127.0.0.1:${port}`, patience = Math.max(15, catalog.totalBytes(b) / 1e10) * 60000; // the giant ones take long to come off the disk
     for (;;) {
       if (exited) break;
-      if (Date.now() - t0 > 15 * 60000) { proc.kill(); exited = 'Zeitüberschreitung'; break; }
+      if (Date.now() - t0 > patience) { proc.kill(); exited = 'Zeitüberschreitung'; break; }
       try { const r = await fetch(url + '/health', { signal: AbortSignal.timeout(3000) }); if (r.ok) break; } catch {}
       await new Promise((r) => setTimeout(r, 250));
     }

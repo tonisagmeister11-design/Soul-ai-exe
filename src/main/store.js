@@ -30,7 +30,7 @@ function defaultSettings(docsDir) {
   return {
     persona: { address: 'Master', personality: DEFAULT_PERSONALITY, language: 'de-DE', formal: true },
     // Local brain: base = which open model runs ('auto' = strongest installed), activeModel = own model of the user or null
-    brain: { base: 'auto', activeModel: null, contextTokens: 0, thinking: 'auto', temperature: 0.6, selfCheck: true, parallelAgents: 4, useGpu: true, threads: 0, modelsDir: '' },
+    brain: { base: 'auto', heretic: false, activeModel: null, contextTokens: 0, thinking: 'auto', temperature: 0.6, selfCheck: true, parallelAgents: 4, useGpu: true, threads: 0, modelsDir: '' },
     access: 'standard',
     background: { keepRunning: true },
     voice: {

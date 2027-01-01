@@ -20,6 +20,12 @@ class Brains {
     return this.engine.endpoint(id);
   }
   async restart(profile) { const id = this.baseFor(profile); if (id && !process.env.SOUL_ENGINE_URL) { const r = this.engine.running.get(id); if (r && r.proc && r.proc.exitCode !== null) this.engine.running.delete(id); } }
+  /** Soul Ultra with or without Heretic. Only changes what runs when that version is on this PC; missing = it has to be downloaded first. */
+  heretic(on) {
+    const now = this.mainBase(), here = catalog.get(now), pair = catalog.twin(now) ? now : 'soul-ultra-2', t = catalog.twin(pair), want = !!catalog.get(pair).special === !!on ? pair : t.id, active = now === pair;
+    const brain = { heretic: !!on }, missing = !this.engine.installed(want); if (active && !missing) brain.base = want; else if (active && !on && here.special) brain.base = 'auto';
+    this.store.update({ brain }); return { want, missing, changed: this.mainBase() !== now };
+  }
   label(profile) { const b = catalog.get(this.baseFor(profile)); return profile ? profile.name : b ? b.name : 'Soul'; }
   status() {
     const p = this.activeProfile(), base = this.baseFor(p), b = catalog.get(base), run = this.engine.running.get(base);

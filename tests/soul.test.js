@@ -60,20 +60,38 @@ test('recommends a brain that fits the machine', () => {
 });
 test('earlier brains stay usable but are only offered to those who have them', () => {
   assert.ok(catalog.get('soul-max') && catalog.get('soul-ultra')); assert.ok(!catalog.offered().some((b) => b.old));
-  assert.deepEqual(catalog.offered().map((b) => b.name), ['Soul Mini', 'Soul Basis', 'Soul Plus', 'Soul Pro', 'Soul Ultra', 'Soul Max', 'Soul Heretic Mini', 'Soul Heretic Plus', 'Soul Heretic Ultra']);
+  assert.deepEqual(catalog.offered().map((b) => b.name), ['Soul Mini', 'Soul Basis', 'Soul Plus', 'Soul Pro', 'Soul Ultra', 'Soul Max', 'Soul Plus Ultra', 'Soul Heretic Mini', 'Soul Heretic Plus', 'Soul Ultra Heretic']);
   assert.ok(catalog.offered((id) => id === 'soul-max').some((b) => b.id === 'soul-max'));
 });
 test('Soul Heretic comes in three sizes that only the user can choose', () => {
   const all = catalog.offered().filter((b) => /Heretic/.test(b.name)); assert.equal(all.length, 3); for (const h of all) assert.ok(h.special && /18/.test(h.note) && /Erwachsene/.test(h.warn), h.name);
   for (const ramGB of [4, 8, 16, 32, 64, 128]) for (const vramGB of [0, 6, 8, 12, 16, 24, 48]) { assert.ok(!catalog.get(catalog.recommend({ ramGB, vramGB })).special); assert.ok(!catalog.get(catalog.resolve('das beste', { ramGB, vramGB })).special); }
   const pick = (q, ramGB, vramGB) => catalog.resolve(q, { ramGB, vramGB }); // without a size it is the strongest one this PC runs well
-  assert.equal(pick('nimm Heretic', 8, 0), 'soul-heretic-mini'); assert.equal(pick('nimm Heretic', 16, 8), 'soul-heretic-plus'); assert.equal(pick('nimm Heretic', 32, 8), 'soul-heretic-plus'); assert.equal(pick('nimm Heretic', 32, 16), 'soul-heretic');
-  assert.equal(catalog.resolve('Heretic Mini'), 'soul-heretic-mini'); assert.equal(catalog.resolve('wechsle zu Heretic Ultra'), 'soul-heretic'); assert.equal(catalog.resolve('nimm mini'), 'soul-mini'); assert.equal(catalog.resolve('nimm plus'), 'soul-plus');
+  assert.equal(pick('nimm Heretic', 8, 0), 'soul-heretic-mini'); assert.equal(pick('nimm Heretic', 16, 8), 'soul-heretic-plus'); assert.equal(pick('nimm Heretic', 32, 8), 'soul-heretic-plus'); assert.equal(pick('nimm Heretic', 32, 12), 'soul-ultra-heretic');
+  assert.equal(catalog.resolve('Heretic', { ramGB: 32, vramGB: 12 }, (id) => id === 'soul-heretic-mini'), 'soul-heretic-mini'); // what is already there comes first
+  assert.equal(catalog.resolve('Heretic Mini'), 'soul-heretic-mini'); assert.equal(catalog.resolve('wechsle zu Heretic Ultra'), 'soul-ultra-heretic'); assert.equal(catalog.resolve('nimm Ultra'), 'soul-ultra-2'); assert.equal(catalog.resolve('nimm mini'), 'soul-mini'); assert.equal(catalog.resolve('nimm plus'), 'soul-plus');
   const brains = (ids) => new Brains({ engine: { installedIds: () => ids }, store: { get: () => ({ brain: { base: 'auto' } }) } }).mainBase();
-  assert.equal(brains(['soul-basis', 'soul-heretic-mini', 'soul-heretic']), 'soul-basis'); assert.equal(brains(['soul-heretic']), 'soul-heretic');
+  assert.equal(brains(['soul-basis', 'soul-heretic-mini', 'soul-ultra-heretic']), 'soul-basis'); assert.equal(brains(['soul-ultra-heretic']), 'soul-ultra-heretic');
+});
+test('Soul Ultra runs with or without Heretic, and the switch only changes Ultra', () => {
+  const make = (have, base = 'auto') => { let s = { brain: { base, heretic: false } }; const b = new Brains({ engine: { installedIds: () => catalog.BASES.filter((x) => have.includes(x.id)).map((x) => x.id), installed: (id) => have.includes(id) }, store: { get: () => s, update: (p) => { s = { brain: { ...s.brain, ...p.brain } }; } } }); return { b, s: () => s.brain }; };
+  const two = make(['soul-plus', 'soul-ultra-2', 'soul-ultra-heretic']); assert.equal(two.b.mainBase(), 'soul-ultra-2');
+  assert.deepEqual(two.b.heretic(true), { want: 'soul-ultra-heretic', missing: false, changed: true }); assert.equal(two.b.mainBase(), 'soul-ultra-heretic'); assert.equal(two.s().heretic, true);
+  assert.equal(two.b.heretic(false).changed, true); assert.equal(two.b.mainBase(), 'soul-ultra-2');
+  const first = make(['soul-plus', 'soul-ultra-2']); assert.deepEqual(first.b.heretic(true), { want: 'soul-ultra-heretic', missing: true, changed: false }); assert.equal(first.b.mainBase(), 'soul-ultra-2'); // stays until the other version is loaded
+  const only = make(['soul-plus', 'soul-ultra-heretic'], 'soul-ultra-heretic'); assert.equal(only.b.heretic(false).missing, true); assert.equal(only.b.mainBase(), 'soul-plus'); // off really means off
+  const other = make(['soul-plus', 'soul-ultra-2', 'soul-ultra-heretic'], 'soul-plus'); assert.equal(other.b.heretic(true).changed, false); assert.equal(other.b.mainBase(), 'soul-plus');
+  const u = catalog.get('soul-ultra-2'), h = catalog.get('soul-ultra-heretic'); assert.equal(catalog.twin(u.id), h); assert.equal(catalog.twin(h.id), u); assert.equal(catalog.twin('soul-max-2'), null);
+  for (const k of ['needRam', 'needVram', 'gpuGB', 'kvKB']) assert.equal(h[k], u[k]); assert.equal(h.files[1].sha256, u.files[1].sha256); assert.match(catalog.fileUrl(h, h.files[1]), /ISTA-DASLab/); assert.match(catalog.fileUrl(h, h.files[0]), /OS-Software.*Heretic/);
+});
+test('Soul Plus Ultra is only for machines with about 640 GB of memory', () => {
+  const p = catalog.get('soul-plus-ultra'); assert.equal(p.score, 43); assert.equal(p.files.length, 15); assert.equal(catalog.twin(p.id), null); assert.ok(catalog.BASES.every((b) => !b.special || !b.score));
+  for (const ramGB of [16, 64, 128, 256, 512]) { assert.ok(!catalog.fits(p, { ramGB, vramGB: 48 })); assert.notEqual(catalog.recommend({ ramGB, vramGB: 48 }), p.id); } assert.equal(catalog.recommend({ ramGB: 768, vramGB: 48 }), p.id);
+  for (const q of ['Plus Ultra', 'nimm Ultra Plus', 'ultraplus']) assert.equal(catalog.resolve(q), p.id, q); assert.equal(catalog.resolve('Soul Plus'), 'soul-plus');
+  const k = thinkingParams({ base: p.id, fast: true }, 'max', 60).chat_template_kwargs; assert.equal(k.thinking, true); assert.equal(k.thinking_effort, 'max'); assert.equal(thinkingParams({ base: p.id, fast: true }, 'off', 0).chat_template_kwargs.thinking, false);
 });
 test('every brain gets only thinking levels its template knows, and the level stays the same while the budget varies', () => {
-  const known = { 'soul-pro': ['low', 'high', 'xhigh'], 'soul-ultra': ['low', 'high', 'xhigh'], 'soul-max': ['low', 'high', 'xhigh'], 'soul-ultra-2': ['low', 'medium', 'high', 'xhigh'], 'soul-max-2': ['low', 'high', 'max'], 'soul-heretic': ['low', 'medium', 'xhigh'] };
+  const known = { 'soul-pro': ['low', 'high', 'xhigh'], 'soul-ultra': ['low', 'high', 'xhigh'], 'soul-max': ['low', 'high', 'xhigh'], 'soul-ultra-2': ['low', 'medium', 'high', 'xhigh'], 'soul-max-2': ['low', 'high', 'max'], 'soul-plus-ultra': ['low', 'high', 'max'], 'soul-ultra-heretic': ['low', 'medium', 'high', 'xhigh'] };
   for (const b of catalog.BASES) for (const fast of [false, true]) for (const set of ['auto', 'off', 'short', 'normal', 'deep', 'max']) {
     const ep = { base: b.id, fast }, budget = thinkingBudget(set, 20, fast), p = thinkingParams(ep, set, budget);
     if (!known[b.id]) assert.equal(p.reasoning_effort, undefined); else if (set !== 'off' || b.alwaysThinks) assert.ok(known[b.id].includes(p.reasoning_effort), `${b.id} ${set} ${p.reasoning_effort}`);
@@ -85,7 +103,7 @@ test('every brain gets only thinking levels its template knows, and the level st
   assert.equal(sampling(u, 0.6).top_k, 64); assert.equal(sampling(u, 0.3).temperature, 0.3); assert.equal(sampling({ base: 'soul-basis' }, 0.6).temperature, 0.6);
 });
 test('a long context never pushes a brain out of the graphics memory', () => {
-  const u = catalog.get('soul-ultra-2'), h = catalog.get('soul-heretic');
+  const u = catalog.get('soul-ultra-2'), h = catalog.get('soul-ultra-heretic');
   for (const [b, vramGB] of [[u, 12], [u, 16], [h, 16], [h, 24]]) { const ctx = pickContext(b, { ramGB: 64, vramGB }); assert.ok(ctx >= 32768); assert.ok(b.gpuGB + ctx * b.kvKB / 1e6 < vramGB, `${b.name} ${vramGB} GB: ${ctx}`); }
   assert.ok(pickContext(u, { ramGB: 64, vramGB: 24 }) > pickContext(u, { ramGB: 64, vramGB: 12 }));
 });
