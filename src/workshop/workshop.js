@@ -74,10 +74,11 @@ function assembly(scene, whole) {
     }
     return all ? hid / all : 0;
   };
-  for (const p of parts) { if (performance.now() > end) break; const q = parts.find((x) => x !== p && !clear(x.o.material) && x.b.intersectsBox(p.b) && x.s.length() > p.s.length() && inside(p, x) > 0.7); if (q) buried.push(`${p.label} bei ${f(p.c)} in ${q.label}`); }
+  for (const p of parts) { if (performance.now() > end) break; const q = parts.find((x) => x !== p && !clear(x.o.material) && x.b.intersectsBox(p.b) && x.s.length() > p.s.length() && inside(p, x) > 0.7); if (q) buried.push(`${p.label} bei ${f(p.c)} in ${q.label} (der reicht von y=${n(q.b.min.y)} bis ${n(q.b.max.y)}, x=${n(q.b.min.x)} bis ${n(q.b.max.x)}, z=${n(q.b.min.z)} bis ${n(q.b.max.z)})`); }
   const spots = new Map(); for (const p of parts) { const k = p.label + f(p.c); spots.set(k, [...(spots.get(k) || []), p]); } for (const l of spots.values()) if (l.length > 1) stacked.push(`${l[0].label} ${l.length}-mal bei ${f(l[0].c)}`);
   // Which way a cylinder lies or a cone points, unless the shape itself was turned: a box around it does not tell.
-  const pose = ({ o }) => {
+  const pose = (p) => turn(p) + (p.s.y < Math.max(p.s.x, p.s.z) * 0.01 && p.s.y < whole.y * 0.01 ? ', ganz flach und waagerecht: von der Seite NICHT zu sehen' : '');
+  const turn = ({ o }) => {
     const g = o.geometry, kind = /^(Cylinder|Cone|Capsule)Geometry$/.exec(g.type), h = g.parameters && (g.parameters.height ?? g.parameters.length); if (!kind || !h || o.isInstancedMesh) return ''; if (!g.boundingBox) g.computeBoundingBox();
     const t = g.boundingBox.max.y - g.boundingBox.min.y; if (Math.abs(t - h - (kind[1] === 'Capsule' ? 2 * (g.parameters.radius ?? 0) : 0)) > t * 0.02) return '';
     const v = new THREE.Vector3(0, 1, 0).applyMatrix3(new THREE.Matrix3().setFromMatrix4(o.matrixWorld)).normalize(), a = ['x', 'y', 'z'].find((k) => Math.abs(v[k]) > 0.9), way = a && { x: ['rechts', 'links'], y: ['oben', 'unten'], z: ['vorne', 'hinten'] }[a][v[a] > 0 ? 0 : 1];
@@ -122,6 +123,8 @@ window.runModel = async (code, formats) => {
     if (o.isPoints || o.isSprite) { drop.push(o); dots++; return; }
     if (o.isLight || o.isCamera || (o.isLine && !o.isMesh) || o.type.endsWith('Helper')) { drop.push(o); return; }
     if (!o.isMesh) return; meshes++; const g = o.geometry; const p = g && g.attributes.position; if (!p || !p.count) { drop.push(o); return; }
+    const corners = g.index ? g.index.count : p.count; // an outline is no surface: whole triangles only, or the export fails
+    if (corners % 3) { const whole3 = corners - (corners % 3); if (!warnings.some((w) => w.startsWith('ein Teil besteht nur'))) warnings.push(`ein Teil besteht nur aus ${corners} Umrisspunkten und ist keine richtige Fläche. Für eine Fläche aus Punkten nimm new THREE.ShapeGeometry(new THREE.Shape(punkte)) oder ExtrudeGeometry für ein Teil mit Dicke`); if (!whole3) { drop.push(o); meshes--; return; } g.setIndex([...Array(whole3).keys()].map((i) => (g.index ? g.index.getX(i) : i))); }
     for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) { p.array[i] = 0; bad++; }
     if (!g.attributes.normal) g.computeVertexNormals(); tris += (g.index ? g.index.count : p.count) / 3 * (o.isInstancedMesh ? o.count : 1); o.castShadow = o.receiveShadow = true;
     if (Array.isArray(o.material)) o.material.forEach((m) => { m.side = m.side ?? THREE.FrontSide; });
