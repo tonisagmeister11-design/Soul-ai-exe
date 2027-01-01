@@ -62,9 +62,13 @@ function assembly(scene, whole) {
   // Parts nobody will ever see because they are inside another one, and equal parts that were all put in the same place.
   const ray = new THREE.Raycaster(), dir = new THREE.Vector3(0.577, 0.611, 0.542).normalize(), buried = [], stacked = [], clear = (m) => [].concat(m).some((x) => x.transparent && x.opacity < 0.95);
   const inside = (p, q) => {
-    const a = world(p), b = world(q); if (!a || !b) return 0; const at = a.attributes.position, step = Math.max(1, Math.floor(at.count / 40)); let n1 = 0, all = 0;
-    for (let i = 0; i < at.count; i += step) { const v = new THREE.Vector3().fromBufferAttribute(at, i); all++; if (!q.b.containsPoint(v)) continue; ray.set(v, dir); const hits = b.boundsTree.raycast(ray.ray, THREE.DoubleSide).map((h) => h.distance).sort((x, y) => x - y).filter((d, k, l) => !k || d - l[k - 1] > 1e-6); if (hits.length % 2) n1++; }
-    return n1 / all;
+    const a = world(p), b = world(q); if (!a || !b) return 0; const at = a.attributes.position, ix = a.index, tris = (ix ? ix.count : at.count) / 3, step = Math.max(1, Math.floor(tris / 300)); let hid = 0, all = 0;
+    const [A, B, C] = [0, 1, 2].map(() => new THREE.Vector3()), t = new THREE.Triangle(A, B, C), m = new THREE.Vector3();
+    for (let i = 0; i < tris; i += step) { // share of the surface; slightly towards the middle, so that parts standing on each other do not count
+      [A, B, C].forEach((v, k) => v.fromBufferAttribute(at, ix ? ix.getX(i * 3 + k) : i * 3 + k)); const area = t.getArea(); all += area; t.getMidpoint(m).lerp(p.c, 0.03); if (!q.b.containsPoint(m)) continue;
+      ray.set(m, dir); const hits = b.boundsTree.raycast(ray.ray, THREE.DoubleSide).map((h) => h.distance).sort((x, y) => x - y).filter((d, k, l) => !k || d - l[k - 1] > 1e-6); if (hits.length % 2) hid += area;
+    }
+    return all ? hid / all : 0;
   };
   for (const p of parts) { if (performance.now() > end) break; const q = parts.find((x) => x !== p && !clear(x.o.material) && x.b.intersectsBox(p.b) && x.s.length() > p.s.length() && inside(p, x) > 0.7); if (q) buried.push(`${p.label} bei ${f(p.c)} in ${q.label}`); }
   const spots = new Map(); for (const p of parts) { const k = p.label + f(p.c); spots.set(k, [...(spots.get(k) || []), p]); } for (const l of spots.values()) if (l.length > 1) stacked.push(`${l[0].label} ${l.length}-mal bei ${f(l[0].c)}`);
