@@ -125,7 +125,7 @@ class App {
       case 'notice': if (e.level === 'warn' || e.level === 'error') toast(e.text, e.level === 'error' ? 'err' : 'warn'); else $('#stateLine').textContent = e.text; break;
       case 'usage': this.usage = e; if (e.contextTokens) this.ctxTokens = e.contextTokens; if (e.ctx) this.ctxMax = e.ctx; this.stats(); break;
       case 'changes': this.late = e; break;
-      case 'turn_end': this.code.dropCard(); this.bar(null); this.voice.flush(); c.finish(); if (this.late) { c.changes(this.late); this.late = null; } if (this.planEl) { this.planEl.remove(); this.planEl = null; } this.setBusy(false); if (!e.ok) { this.voice.hush(); c.sys(e.error, !e.cancelled); if (!e.cancelled) { sfx.error(); this.state('error', e.error); setTimeout(() => this.rest(), 4200); } else this.rest(); if (e.code === 'NO_BRAIN') this.setup(); } else { sfx.done(); this.rest(); } break;
+      case 'turn_end': this.code.dropCard(); this.bar(null); this.voice.flush(); c.finish(); if (this.late) { c.changes(this.late); this.late = null; } if (this.planEl) { this.planEl.remove(); this.planEl = null; } this.setBusy(false); if (!e.ok) { this.voice.hush(); c.sys(e.error, !e.cancelled); if (!e.cancelled) { sfx.error(); this.state('error', e.error); setTimeout(() => this.rest(), 4200); } else this.rest(); if (e.code === 'NO_BRAIN') this.setup(); } else { sfx.done(); this.rest(); } this.code.ready(); break;
     }
   }
   work(name, input) { this.state('working', plain(sentence(name, input))); const f = formOf(name); if (f) this.form(f); else this.form('brain'); }

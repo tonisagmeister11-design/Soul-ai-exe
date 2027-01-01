@@ -30,7 +30,12 @@ export class Code {
   toggle(side) { const k = side === 'l' ? 'hideL' : 'hideR'; this.w[k] = !this.w[k]; this.sizes(this.w.l, this.w.r); }
 
   // ---- in and out
-  async enter() { if (this.on) return; try { this.show(await C.enter()); } catch (e) { if (/beenden|arbeitet/i.test(e.message)) return toast('Soul arbeitet noch. Danach geht es hier weiter.', 'warn'); this.show({ state: await C.state(), conversation: this.app.conv }); oops(e); } }
+  async enter() {
+    if (this.on) return; try { const v = await C.enter(); this.wish = false; this.show(v); } catch (e) { if (/beenden|arbeitet/i.test(e.message)) return this.later(); this.show({ state: await C.state(), conversation: this.app.conv }); oops(e); }
+  }
+  /** Soul is still answering: the workspace opens by itself afterwards, unless the user does something else meanwhile. */
+  later() { if (!this.wish) toast('Soul arbeitet noch. Soul Code öffnet sich gleich danach von selbst.', 'warn'); this.wish = true; if (!this.app.busy) setTimeout(() => this.wish && this.enter(), 600); }
+  ready() { if (!this.wish) return; if ($('#input').value.trim() || this.app.sheets.cur) this.wish = false; else this.enter(); }
   async show(v) {
     const other = this.st.folder !== v.state.folder; this.on = true; this.st = v.state; body.classList.add('coding'); body.classList.toggle('nofolder', !v.state.folder); this.app.being.paused = true; this.app.sheet(null); document.querySelectorAll('#rail button').forEach((b) => b.classList.toggle('on', b.dataset.id === 'code')); this.mode(v.state.mode); this.sizes(this.w.l, this.w.r); $('#input').placeholder = 'Was soll Soul programmieren?';
     if (other) { this.files.clear(); this.cur = null; this.openDirs = new Set(['']); this.term.lines = ''; $('#cOut').innerHTML = ''; $('#cView').innerHTML = ''; this.view = null; this.tab = 'changes'; } if (!v.state.folder) return this.home(); this.start.innerHTML = ''; this.head(); await this.tree(); this.app.show(v.conversation); this.go(this.tab); this.prompt(); $('#input').focus();
