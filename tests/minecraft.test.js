@@ -162,3 +162,11 @@ test('build errors bring the checked lines that do it right, with the constants 
   assert.doesNotMatch(ex('new ToolMaterial(BlockTags.X)', 'neoforge'), /ModItems\.register\(/); assert.match(ex('GameRegistry.registerItem(new Item(), "x");', 'forge', '1.8.9'), /GameRegistry\.registerItem\(/);
   assert.equal(ex('new ToolMaterial(BlockTags.X)', 'fabric', '1.21.1'), '', 'examples of another version would mislead'); assert.equal(ex('foo.bar(1);', 'fabric'), ''); assert.equal(G.example([], {}), '');
 });
+test('resources check: recipes in the wrong place and pictures that are none', () => {
+  const { checkResources } = require('../src/main/java/check'), { png } = require('../src/main/tools/pixel'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-res-')), w = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, 'src/main/resources', f)), { recursive: true }); fs.writeFileSync(path.join(dir, 'src/main/resources', f), t); };
+  w('assets/a/data/a/recipe/x.json', '{}'); w('assets/a/recipe/y.json', '{}'); w('assets/a/textures/item/leer.png', ''); w('assets/a/textures/item/breit.png', png(18, 3, Buffer.alloc(18 * 3 * 4))); w('assets/a/textures/item/gut.png', png(16, 16, Buffer.alloc(1024))); w('assets/a/textures/block/film.png', png(16, 64, Buffer.alloc(4096))); w('data/a/recipe/z.json', '{}');
+  const p = checkResources(dir), t = p.join('\n'); assert.equal(p.length, 4, t); assert.match(t, /src\/main\/resources\/data\/a\/recipe\/x\.json/); assert.match(t, /src\/main\/resources\/data\/a\/recipe\/y\.json/); assert.match(t, /leer\.png: kein gültiges Bild/); assert.match(t, /breit\.png: 18x3/); fs.rmSync(dir, { recursive: true, force: true });
+});
+test('project names: a package with umlauts is put right instead of refused', () => {
+  const { names } = require('../src/main/java/project'); assert.equal(names({ name: 'Größen Rechner', pkg: 'de.max.größen-rechner' }).pkg, 'de.max.groessenrechner'); assert.equal(names({ name: 'Rubin', pkg: 'de.Max.Mod' }).pkg, 'de.max.mod'); assert.throws(() => names({ name: 'Rubin', pkg: 'de.new.x' }), /Paketname/);
+});

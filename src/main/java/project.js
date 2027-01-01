@@ -52,7 +52,8 @@ const plain = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').r
 const KEYWORDS = new Set('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static super switch synchronized this throw throws transient try void volatile while true false null'.split(' '));
 function names({ name, mod_id, pkg }) {
   const id = (mod_id || plain(name).replace(/[^a-z0-9]+/g, '_')).replace(/^[^a-z]+|_+$/g, '').slice(0, 60); if (!/^[a-z][a-z0-9_]{1,63}$/.test(id)) throw new Error('mod_id darf nur Kleinbuchstaben, Ziffern und _ haben und muss mit einem Buchstaben beginnen.');
-  const p = pkg || 'de.' + id.replace(/_/g, ''); if (!/^[a-z][\w]*(\.[a-z][\w]*)*$/.test(p) || p.split('.').some((x) => KEYWORDS.has(x))) throw new Error(`Der Paketname ${p} geht in Java nicht. Beispiel: de.meinname.${id.replace(/_/g, '')}`); return { id, pkg: p, main: pascal(plain(name)) };
+  const OK = /^[a-z][\w]*(\.[a-z][\w]*)*$/; let p = pkg || 'de.' + id.replace(/_/g, ''); if (!OK.test(p)) p = plain(p).split('.').map((x) => x.replace(/[^a-z0-9_]+/g, '').replace(/^[\d_]+/, '')).filter(Boolean).join('.'); // größen-rechner becomes groessenrechner
+  if (!OK.test(p) || p.split('.').some((x) => KEYWORDS.has(x))) throw new Error(`Der Paketname ${p} geht in Java nicht. Beispiel: de.meinname.${id.replace(/_/g, '')}`); return { id, pkg: p, main: pascal(plain(name)) };
 }
 const IGNORE = '.gradle/\nbuild/\nout/\nrun/\nruns/\nbin/\n.idea/\n.vscode/\n*.iml\n.soul/\n';
 // English messages: that way errors look the same on every PC and can be looked up.

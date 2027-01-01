@@ -399,3 +399,12 @@ test('a save window without a file name is recognised, the same agent is started
 test('every tool is described to the user in plain words', () => {
   const s = fs.readFileSync(path.join(__dirname, '../src/renderer/js/steps.js'), 'utf8'); assert.deepEqual(buildRegistry().definitions().map((d) => d.function.name).filter((n) => !new RegExp('\\b' + n + ': \\[').test(s)), []);
 });
+
+test('open: waits for the window of a slow program and says so when it is not in front', { skip: process.platform === 'win32' && 'uses a pretend Windows' }, async () => {
+  const { buildRegistry } = require('../src/main/tools'), run = buildRegistry().get('open').run, real = Object.getOwnPropertyDescriptor(process, 'platform'), note = { title: 'Untitled - Notepad', process: 'notepad', pid: 1, handle: 1 }, paint = { title: 'Untitled - Paint', process: 'mspaint', pid: 2, handle: 2 };
+  const ctx = (after) => { let n = 0; return { perms: { require: async () => {}, log() {} }, pcLock: { take() {} }, ui: { compact() {} }, actor: 'soul', projects: { active: () => null }, store: { get: () => ({ workspaceDir: '/tmp' }) }, signal: new AbortController().signal, pc: { call: async (m) => (m === 'active' ? (++n > after ? paint : note) : 'Gestartet: C:\\Windows\\system32\\mspaint.exe') } }; };
+  Object.defineProperty(process, 'platform', { ...real, value: 'win32' }); try { const [a, b] = await Promise.all([run({ target: 'paint' }, ctx(3)), run({ target: 'paint' }, ctx(99))]); assert.match(a.text, /Aktives Fenster jetzt: "Untitled - Paint"[\s\S]*draw/); assert.match(b.text, /noch nicht vorn[\s\S]*Notepad/); } finally { Object.defineProperty(process, 'platform', real); }
+});
+test('write_file refuses pictures and other files that are no text', async () => {
+  const { buildRegistry } = require('../src/main/tools'), run = buildRegistry().get('write_file').run, ctx = { perms: { checkPath: async (p) => '/tmp/' + p }, projects: { active: () => null }, store: { get: () => ({ workspaceDir: '/tmp' }) } }; await assert.rejects(run({ path: 'a.png', content: '' }, ctx), /pixel_image/); await assert.rejects(run({ path: 'a.jar', content: 'x' }, ctx), /kein Text/);
+});

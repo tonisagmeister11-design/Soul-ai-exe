@@ -1,10 +1,17 @@
-## Soul 1.2
+## Soul 1.2.1
 
 Soul läuft jetzt **vollständig auf deinem PC**. Kein Konto, kein API-Key, keine Kosten.
 
-**Download:** `Soul-1.2-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
+**Download:** `Soul-1.2.1-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
 
 Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt (2 bis 38 GB, Soul Max 215 GB, Soul Plus Ultra 594 GB), dazu auf Wunsch die Stimme (0,5 GB). Wie klug und schnell Soul ist, hängt davon ab: Programme bedienen und programmieren klappt ab „Soul Basis“ brauchbar, ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. 3D-Modelle sind mit den kleineren Gehirnen noch einfach, und einzelne Teile können falsch sitzen; Soul vermisst sein Modell und bessert nach, trifft es aber nicht immer.
+
+### Neu in 1.2.1
+- **Soul Code öffnet sich von selbst**, wenn du darauf klickst, während Soul noch antwortet. Vorher passierte dann nichts
+- **Bessere Hilfe bei Baufehlern:** Klappt ein Mod-Bau nicht, bekommt das Gehirn geprüfte Zeilen aus dem Handbuch gezeigt, die es richtig machen
+- **Mehr Fehler vor dem Spielstart gefunden:** Rezepte am falschen Ort, kaputte oder nicht quadratische Texturen
+- Programme mit Umlauten im Namen lassen sich ohne Umweg als Java-Projekt anlegen
+- Auf langsamen PCs wartet Soul, bis das Fenster eines gestarteten Programms wirklich da ist
 
 ### Neu in 1.2
 - **Soul Code:** eigene Programmier-Umgebung mit Dateien, Editor, Terminal, Vorschau und Übersicht aller Änderungen. Du entscheidest, ob Soul erst fragt, direkt ändert oder nur plant, und kannst jederzeit zurückspulen

@@ -93,13 +93,16 @@ function tools() {
         let r = 'Gestartet: ' + t, paints = false;
         const ALIAS = { paint: 'mspaint', editor: 'notepad', rechner: 'calc', 'taschenrechner': 'calc', 'explorer': 'explorer', 'eingabeaufforderung': 'cmd', word: 'winword', excel: 'excel', powerpoint: 'powerpnt' };
         if (process.platform === 'win32') {
-          const target = ALIAS[t.toLowerCase()] || t;
+          const target = ALIAS[t.toLowerCase()] || t, same = (a, b) => !!a && !!b && a.title === b.title && a.process === b.process, was = await ctx.pc.call('active').catch(() => null);
           try { r = await ctx.pc.call('open', { target, args: inp.args || null }, 30000); } catch (e) {
             const web = (x) => new Error(x.message + (/nicht gefunden/i.test(x.message) && /^[\w-]{2,30}$/.test(t) ? `. Ist die Webseite gemeint, nimm browser_open, zum Beispiel mit https://www.${t.toLowerCase()}.com` : ''));
             if (target === t) throw web(e); r = await ctx.pc.call('open', { target: t, args: inp.args || null }, 30000).catch((x) => { throw web(x); });
           }
           await wait(1800);
-          const w = meet(await ctx.pc.call('active').catch(() => null)); if (w && w.title) { r += `\nAktives Fenster jetzt: "${w.title}" (${w.process})`; paints = PAINTS.test(w.process || ''); }
+          const exe = (/([\w-]+)\.exe/i.exec(String(r)) || [])[1] || target, here = (x) => !!x && String(x.process || '').toLowerCase() === exe.toLowerCase(); let w = await ctx.pc.call('active').catch(() => null);
+          for (let i = 0; i < 8 && same(w, was) && !here(w); i++) { await wait(800); w = await ctx.pc.call('active').catch(() => null); } // slow PCs need a moment until the window is there
+          const late = same(w, was) && !here(w); w = meet(w); if (late && w && w.title) r += `\nDas neue Fenster ist noch nicht vorn, aktiv ist weiter "${w.title}" (${w.process}). Hole es mit window nach vorn, bevor du tippst oder malst.`;
+          else if (w && w.title) { r += `\nAktives Fenster jetzt: "${w.title}" (${w.process})`; paints = PAINTS.test(w.process || ''); }
         } else { const { spawn } = require('child_process'); await new Promise((res, rej) => { const c = spawn(t, inp.args || [], { detached: true, stdio: 'ignore' }); c.on('error', () => rej(new Error('Programm nicht gefunden: ' + t))); c.on('spawn', () => { c.unref(); res(); }); }); }
         return { text: String(r) + (paints ? '\nZum Malen: draw mit deiner ganzen Zeichnung als SVG, es findet Malfläche und Farben selbst.' : '\nZum Bedienen: screen_look.'), display: { type: 'pc-action', action: 'Programm geöffnet', detail: t } };
       },
