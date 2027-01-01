@@ -64,7 +64,7 @@ class Engine {
   constructor({ modelsDir, settings, emit = () => {}, logDir }) {
     this.modelsDir = modelsDir; this.settings = settings; this.emit = emit; this.logDir = logDir;
     this.running = new Map(); // baseId -> { proc, url, key, ctx, slots, ready }
-    this.hw = null; this.download = null; this.stopping = false;
+    this.hw = null; this.download = null; this.stopping = false; this.opening = new Map();
   }
   async hardware(force) { if (!this.hw || force) this.hw = await detectHardware(); return this.hw; }
   fileFor(b, f) { return path.join(this.modelsDir, b.id, path.basename(f.path)); }
@@ -99,9 +99,29 @@ class Engine {
     return hw.ramGB + hw.vramGB >= used + catalog.get(id).needRam + 3;
   }
 
+  /** Engines that are running right now, so that one left over from a crash can be found again. */
+  note() {
+    const list = [...this.running.values()].filter((e) => e.ep && e.proc).map((e) => ({ pid: e.proc.pid, url: e.ep.url, key: e.ep.key })), file = path.join(this.logDir, 'running.json');
+    try { if (list.length) fs.writeFileSync(file, JSON.stringify(list), { mode: 0o600 }); else fs.rmSync(file, { force: true }); } catch {}
+  }
+  /** Ends engines a crashed Soul left behind. Only a server that accepts the random key of back then is certainly our own. */
+  async reap() {
+    const file = path.join(this.logDir, 'running.json'); let list = []; try { list = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return 0; }
+    let n = 0; for (const e of list) {
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(e.url) || !Number.isInteger(e.pid) || e.pid < 2) continue;
+      const ask = (key) => fetch(e.url + '/props', { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
+      if ((await ask(e.key)) && !(await ask('falsch'))) { try { process.kill(e.pid, 'SIGKILL'); n++; } catch {} }
+    }
+    fs.rmSync(file, { force: true }); return n;
+  }
   /** Endpoint of a running server for this base; starts it when needed. exclusive=true stops other bases first. */
-  async endpoint(id, { exclusive = false } = {}) {
+  async endpoint(id, o = {}) { // several agents may ask at the same moment: they all get the same server
+    const open = this.opening.get(id); if (open) return open;
+    const p = this._open(id, o).finally(() => this.opening.delete(id)); this.opening.set(id, p); return p;
+  }
+  async _open(id, { exclusive = false } = {}) {
     if (process.env.SOUL_ENGINE_URL) return { url: process.env.SOUL_ENGINE_URL, key: process.env.SOUL_ENGINE_KEY || 'x', ctx: Number(process.env.SOUL_ENGINE_CTX || 32768), slots: 2, base: id };
+    await (this.reaped = this.reaped || this.reap());
     const cur = this.running.get(id);
     if (cur) return cur.ready;
     if (!this.installed(id)) { const e = new Error('Dieses Gehirn ist noch nicht heruntergeladen.'); e.code = 'NO_BRAIN'; throw e; }
@@ -131,7 +151,7 @@ class Engine {
     const proc = spawn(exe, args, { env: childEnv(exe), cwd: path.dirname(exe), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     entry.proc = proc; let tail = '';
     for (const st of [proc.stdout, proc.stderr]) st.on('data', (d) => { tail = (tail + d).slice(-4000); log.write(d); });
-    let exited = null; proc.on('error', (e) => { exited = e.message; }); proc.on('exit', (c) => { exited = exited || 'Code ' + c; log.end(); if (entry.up) { this.running.delete(id); this.emit('brain-state', { id, state: entry.wanted ? 'stopped' : 'crashed', name: b.name }); } });
+    let exited = null; proc.on('error', (e) => { exited = e.message; }); proc.on('exit', (c) => { exited = exited || 'Code ' + c; log.end(); if (entry.up) { if (this.running.get(id) === entry) this.running.delete(id); this.note(); this.emit('brain-state', { id, state: entry.wanted ? 'stopped' : 'crashed', name: b.name }); } });
     const t0 = Date.now(), url = `http://127.0.0.1:${port}`;
     for (;;) {
       if (exited) break;
@@ -148,6 +168,7 @@ class Engine {
     entry.up = true;
     const ep = { url, key, ctx, slots, base: id, vision: !!vision };
     try { const p = await (await fetch(url + '/props', { headers: { Authorization: 'Bearer ' + key } })).json(); const n = p.default_generation_settings && p.default_generation_settings.n_ctx; if (n) ep.ctx = n; } catch {}
+    entry.ep = ep; this.note();
     this.emit('brain-state', { id, state: 'ready', name: b.name, engine: b.engine, ctx: ep.ctx, ms: Date.now() - t0 });
     return ep;
   }
@@ -156,7 +177,7 @@ class Engine {
     if (e.proc && e.proc.exitCode === null) { const gone = new Promise((r) => e.proc.once('exit', r)); e.proc.kill(); await Promise.race([gone, new Promise((r) => setTimeout(r, 4000))]); }
   }
   async stopAll() { for (const k of [...this.running.keys()]) await this.stop(k); }
-  killNow() { for (const e of this.running.values()) { e.wanted = true; try { e.proc && e.proc.kill(); } catch {} } this.running.clear(); }
+  killNow() { for (const e of this.running.values()) { e.wanted = true; try { e.proc && e.proc.kill(); } catch {} } this.running.clear(); this.note(); }
 }
 
 module.exports = { Engine, detectHardware, parseDevices, threadPlan, pickContext, serverPath };

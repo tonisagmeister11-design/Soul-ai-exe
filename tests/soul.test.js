@@ -194,3 +194,12 @@ test('faulty 3D code is kept, a correction only needs the wrong passage', async 
   await assert.rejects(run({ name: 'Rakete', edits: [{ old_text: 'fehlt', new_text: 'z' }] }, ctx), /nichts geändert/); await assert.rejects(run({ name: 'Andere', edits: [{ old_text: 'a', new_text: 'z' }] }, ctx), /noch keinen Code/);
   assert.deepEqual(seen, ['a(1);\nb(2);', 'a(1);\nc(3);']);
 });
+test('an engine left over from a crash is ended, a foreign program never', async () => {
+  const { Engine } = require('../src/main/brain/engine'), { spawn } = require('child_process'), logDir = tmp(), file = path.join(logDir, 'running.json');
+  const serve = (check) => new Promise((ok) => { const c = spawn(process.execPath, ['-e', `const s=require('http').createServer((q,r)=>{r.statusCode=${check};r.end('{}')});s.listen(0,'127.0.0.1',()=>console.log(s.address().port))`]); c.stdout.once('data', (d) => ok({ c, url: 'http://127.0.0.1:' + String(d).trim() })); });
+  const own = await serve("q.headers.authorization==='Bearer geheim'?200:401"), open = await serve('200'), other = await serve("q.headers.authorization==='Bearer anders'?200:401");
+  fs.writeFileSync(file, JSON.stringify([own, open, other].map((x) => ({ pid: x.c.pid, url: x.url, key: 'geheim' }))));
+  const gone = new Promise((r) => own.c.once('exit', r)), e = new Engine({ modelsDir: tmp(), settings: () => ({}), emit() {}, logDir });
+  assert.equal(await e.reap(), 1); await gone; assert.ok(open.c.exitCode === null && other.c.exitCode === null && !fs.existsSync(file)); open.c.kill(); other.c.kill();
+  assert.equal(await e.reap(), 0);
+});
