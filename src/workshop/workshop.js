@@ -38,7 +38,11 @@ const SCAFFOLD = { OrbitControls: nothing(), requestAnimationFrame: () => 0, set
 function strip(code) { // the usual scaffolding small models add although the environment already provides it
   if (/^\s*(?:const|let|var)\s+window\b/m.test(code)) code = String(code).replace(/\bwindow\.(inner(?:Width|Height)|devicePixelRatio|(?:add|remove)EventListener)\b/g, 'globalThis.$1'); // a part called "window" next to the browser's own
   for (const m of String(code).matchAll(/requestAnimationFrame\(\s*(\w+)\s*\)/g)) code = String(code).replace(new RegExp(`^${m[1]}\\([^()]*\\);?[ \\t]*$`, 'gm'), ''); // an endless animation is not started, it would only turn the model
-  return String(code).replace(/^\s*import\s[^;]*?from\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^\s*import\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^[ \t]*import\b(?!\s*\().*$/gm, '').replace(/^\s*export\s+(default\s+)?/gm, '')
+  return String(code).replace(/^[ \t]*import\s+([^;'"]+?)\s*from\s*['"][^'"]+['"];?[ \t]*$/gm, (_m, what) => { // everything there is can be found in THREE, also under another name
+    const all = /\*\s*as\s+(\w+)/.exec(what), some = /\{([\s\S]*)\}/.exec(what), one = /^(\w+)/.exec(what), out = [];
+    if (all && all[1] !== 'THREE') out.push(`const ${all[1]} = THREE;`); if (one && one[1] !== 'THREE') out.push(`const ${one[1]} = THREE.${one[1]} ?? THREE;`);
+    if (some) out.push(`const {${some[1].replace(/\s+as\s+/g, ': ')}} = THREE;`); return out.join(' ');
+  }).replace(/^\s*import\s*['"][^'"]+['"];?\s*$/gm, '').replace(/^[ \t]*import\b(?!\s*\().*$/gm, '').replace(/^\s*export\s+(default\s+)?/gm, '')
     .replace(/^(\s*)(?:const|let|var)\s+scene\s*=\s*new\s+THREE\.Scene\(\s*\)\s*;?/gm, '$1').replace(/^(\s*)(?:const|let|var)\s+(THREE)\s*=.*$/gm, '$1');
 }
 
@@ -88,14 +92,15 @@ function forgotten(src) {
 }
 window.runModel = async (code, formats) => {
   const scene = new THREE.Group(); scene.name = 'Modell'; const warnings = []; const src = strip(code), simplex = new SimplexNoise({ random: rng(7) }); let result;
-  const env = {
-    ...SCAFFOLD, THREE: LIB, scene, RoundedBoxGeometry, ConvexGeometry, ParametricGeometry, CSG, canvasTexture, random: rng(1234567), BufferGeometryUtils,
-    mergeGeometries: BufferGeometryUtils.mergeGeometries, noise: (x = 0, y = 0, z = 0) => simplex.noise3d(x, y, z),
+  const extra = {
+    RoundedBoxGeometry, ConvexGeometry, ParametricGeometry, CSG, BufferGeometryUtils, Brush, Evaluator, SUBTRACTION, ADDITION, INTERSECTION, mergeGeometries: BufferGeometryUtils.mergeGeometries,
     TextGeometry: function (text, o = {}) { return new TextGeometry(String(text), { font: new FontLoader().parse(fontJson), size: 0.1, depth: 0.02, ...o, ...(o.height && !o.depth ? { depth: o.height } : {}) }); },
   };
+  // Everything can be reached the way the examples on the web do it: as THREE.X, by its bare name, with import or with require.
+  const lib = Object.assign(Object.create(null), LIB, SCAFFOLD, extra), env = { ...lib, THREE: lib, scene, canvasTexture, random: rng(1234567), noise: (x = 0, y = 0, z = 0) => simplex.noise3d(x, y, z), require: () => lib };
   try {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
-    let fn; try { fn = new AF(...Object.keys(env), '"use strict";\n' + src); } catch (e) { return { error: 'Syntaxfehler: ' + e.message + syntaxHint(src) }; }
+    let fn; try { fn = new AF(...Object.keys(env), '"use strict"; return await (async () => {\n' + src + '\n})();'); } catch (e) { return { error: 'Syntaxfehler: ' + e.message + syntaxHint(src) }; }
     result = await fn(...Object.values(env));
   } catch (e) {
     const loop = /\bat (?:animate|animation|render|loop|tick|update|frame)\w* \(/i.test(e.stack || ''); let any = false; scene.traverse((o) => { any = any || o.isMesh; });

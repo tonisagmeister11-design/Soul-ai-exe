@@ -26,7 +26,7 @@ function protocol(messages, from, max) {
     let a = {}; try { a = JSON.parse(c.function.arguments || '{}'); } catch {} const name = c.function.name; if (/^(load_tools|todo_write|project_open)$/.test(name)) continue;
     if (name === 'write_file' && a.path) for (const it of items) if (it.path === a.path) it.old = true;
     const body = Object.entries(a).map(([k, v]) => `${k}: ${cut(typeof v === 'string' ? v : JSON.stringify(v), 5000)}`).join('\n');
-    items.push({ path: a.path, text: `[${name}]\n${body}\n-> ${cut(result.get(c.id) || '(kein Ergebnis)', 1800)}` });
+    items.push({ path: a.path, text: `[${name}]\n${body}\n-> ${cut(result.get(c.id) || '(kein Ergebnis)', 2600)}` });
   }
   const keep = []; let n = 0;
   for (const it of items.filter((i) => !i.old).reverse()) { if (n + it.text.length > max && keep.length) { keep.push('[… frühere Schritte ausgelassen …]'); break; } const t = cut(it.text, max); keep.push(t); n += t.length; }
