@@ -85,7 +85,7 @@ async function runLoop(o) {
       conv.messages.push(msg); const loose = made || stopping ? [] : unsupported(conv.messages, text);
       if (loose.length && !sourced++) { // looked up, but with dates that stand nowhere: once more without them, before the user gets it
         if (o.log) o.log({ tool: 'quellenabgleich', ok: false, ms: 0, summary: loose.join(', ') }); sink.discard(msgId); sink.state('checking');
-        conv.messages.push({ role: 'user', content: `[System] Diese Angaben aus deiner Antwort stehen in keinem Suchergebnis: ${loose.join(', ')}. Schreibe die Antwort an den Nutzer noch einmal vollständig, aber ohne die Sätze mit diesen Angaben und ohne neue Zahlen. Erwähne diesen Hinweis nicht.` }); continue;
+        conv.messages.push({ role: 'user', content: `[System] Diese Angaben aus deiner Antwort stehen in keinem Suchergebnis: ${loose.join(', ')}. Hat der Nutzer ausdrücklich danach gefragt, lies jetzt mit web_read die passende Seite aus den Treffern und antworte mit dem Wert, der dort steht. Sonst schreibe die Antwort noch einmal vollständig, aber ohne die Sätze mit diesen Angaben und ohne neue Zahlen. Erwähne diesen Hinweis nicht.` }); continue;
       }
       sink.end(msgId, 'stop'); finalText = text; if (loose.length) sink.notice('info', 'Nicht in den gefundenen Quellen: ' + loose.join(', '));
       // Self-check: after something was written or built, a second, unbiased look at the result. Only a concrete problem sends Soul back to work.

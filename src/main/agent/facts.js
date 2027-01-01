@@ -11,10 +11,10 @@ function askedTerm(text) {
   const m = /^\s*(?:(?:hey|hallo|soul|und|sag mal)[\s,]+)*was\s+(?:ist|sind|heißt|heisst|bedeutet|bedeuten)\s+(?:(?:eigentlich|das wort|der begriff|ein|eine|einen|der|die|das)\s+)*[„"'‚]?([\p{L}][\p{L}\p{N}-]{3,})[“"'‘]?\s*(?:auf deutsch)?\s*[?.!]*\s*$/iu.exec(String(text || '')); return m ? m[1] : null;
 }
 
-/** Years, dates and ordinal numbers of the answer that were in none of the texts read so far. Empty when nothing was looked up in this turn. */
+/** Years, dates and ordinal numbers of the answer that were in none of the texts found for this question. What an earlier question found does not count: a year always turns up somewhere. Empty when nothing was looked up in this turn. */
 function unsupported(messages, answer) {
   const from = taskOf(messages).index; if (!messages.slice(from + 1).some((m) => (m.tool_calls || []).some((c) => WEB.test(c.function.name)))) return [];
-  const last = messages[messages.length - 1], src = messages.filter((m) => m !== last && m.role !== 'assistant' && !/^\[(System|Selbstkontrolle)\]/.test(plain(m.content))).map((m) => plain(m.content)).join('\n').toLowerCase().replace(/\u00a0/g, ' ');
+  const last = messages[messages.length - 1], src = messages.filter((m, i) => m !== last && m.role !== 'assistant' && (m.role !== 'tool' || i > from) && !/^\[(System|Selbstkontrolle)\]/.test(plain(m.content))).map((m) => plain(m.content)).join('\n').toLowerCase().replace(/\u00a0/g, ' ');
   const has = (n) => new RegExp(`(?<!\\d)0?${n}(?!\\d)`).test(src), text = String(answer).replace(/https?:\/\/\S+/g, ' ').replace(/\*\*|__/g, ''), out = new Set();
   let rest = text.replace(new RegExp(`(?<!\\d)(\\d{1,2})\\.\\s*(${MONTH})(?:\\s+(\\d{4}))?`, 'gi'), (all, d, mon, y) => {
     const k = mon.toLowerCase(), day = new RegExp(`(?<!\\d)0?${+d}\\.\\s*${k.slice(0, 3)}|(?<!\\d)0?${+d}\\.\\s*0?${NUM[k]}\\.|\\d{4}-0?${NUM[k]}-0?${+d}(?!\\d)`); if (!day.test(src) || (y && !has(y))) out.add(all.replace(/\s+/g, ' ')); return ' ';
