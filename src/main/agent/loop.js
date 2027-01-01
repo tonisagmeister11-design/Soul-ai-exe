@@ -5,7 +5,7 @@ const { chat, EngineError } = require('../brain/client');
 const H = require('./history');
 const { toolNames, packOf } = require('./toolpacks');
 const { review } = require('./review');
-const { unsupported } = require('./facts');
+const { unsupported, missingFiles } = require('./facts');
 
 class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name = 'AbortError'; } }
 
@@ -38,7 +38,7 @@ const MAKES = /^(write_file|edit_file|multi_edit|model3d_code|blender_run_script
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, sourced = 0, made = 0, blocked = 0, stopping = false, finalText = ''; const count = new Map();
+  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, stopping = false, finalText = ''; const count = new Map();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -82,6 +82,12 @@ async function runLoop(o) {
       if (r.finish === 'length' && nudges++ < 3) { conv.messages.push(msg, { role: 'user', content: '[System] Deine Antwort wurde abgeschnitten. Mach genau dort weiter.' }); sink.end(msgId, 'length'); continue; }
       const checking = checks > 0 && /^\W*(ok|fertig|erledigt|alles erledigt)\W*$/i.test(text);
       if (checking) { sink.discard(msgId); conv.messages.pop(); return finalText; }
+      const gone = stopping ? [] : missingFiles(conv.messages);
+      if (gone.length && unwritten++ < 2) { // the text is there, the file is not: saying „done“ now would be untrue
+        if (o.log) o.log({ tool: 'dateien-pruefung', ok: false, ms: 0, summary: 'fehlt: ' + gone.join(', ') }); sink.discard(msgId);
+        conv.messages.push(msg, { role: 'user', content: `[System] Verlangt war die Datei ${gone.join(', ')}, du hast sie aber noch nicht geschrieben. Rufe jetzt write_file mit dem vollständigen Inhalt auf. Antworte erst danach.` }); continue;
+      }
+      if (gone.length) sink.notice('warn', 'Nicht angelegt: ' + gone.join(', '));
       conv.messages.push(msg); const loose = made || stopping ? [] : unsupported(conv.messages, text);
       if (loose.length && !sourced++) { // looked up, but with dates that stand nowhere: once more without them, before the user gets it
         if (o.log) o.log({ tool: 'quellenabgleich', ok: false, ms: 0, summary: loose.join(', ') }); sink.discard(msgId); sink.state('checking');

@@ -3,7 +3,7 @@
 // loads a real model and lets it work. Run after "npm run dist:win". Needs playwright-core.
 const assert = require('assert');
 const { execFileSync, spawnSync } = require('child_process');
-const fs = require('fs');
+const os = require('os'), fs = require('fs');
 const path = require('path');
 const { _electron } = require('playwright-core');
 const L = process.env.LOCALAPPDATA, A = process.env.APPDATA, out = path.resolve('ci-shots'); fs.mkdirSync(out, { recursive: true });
@@ -46,7 +46,9 @@ const run = (f, a) => { const r = spawnSync(f, a, { timeout: 600000 }); log(path
   await ask('Öffne den Editor und schreibe dort: Hallo Welt von Soul', 'pc-editor', 10, { desk: true });
   await ask('Öffne Paint und male ein einfaches Haus mit Tür, Dach und Sonne.', 'pc-paint', 14, { desk: true });
   await ask('Öffne auf YouTube den Kanal von Gronkh und sag mir, wie viele Abonnenten er hat.', 'youtube', 10, { desk: true });
-  await ask('Starte einen Agenten im Hintergrund, der in einer Datei gedicht.txt ein kurzes Gedicht über den Winter schreibt.', 'agent', 8); await wait(60000); await snap('agent-spaeter'); log('Agenten:', JSON.stringify(await page.evaluate(() => window.soul.agents())).slice(0, 500));
+  await ask('Starte einen Agenten im Hintergrund, der in einer Datei gedicht.txt ein kurzes Gedicht über den Winter schreibt.', 'agent', 8); await wait(60000); await snap('agent-spaeter'); let ags = []; for (let i = 0; i < 24; i++) { ags = await page.evaluate(() => window.soul.agents()); if (!ags.some((x) => x.status === 'running')) break; await wait(10000); } log('Agenten:', JSON.stringify(ags).slice(0, 500));
+  const poems = []; (function walk(d, n) { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (n < 6) walk(f, n + 1); } else if (/gedicht\.txt$/i.test(e.name)) poems.push(f); } } catch {} })(path.join(os.homedir(), 'Documents'), 0);
+  log('Gedicht-Datei:', poems.length ? poems.map((f) => `${f} (${fs.statSync(f).size} Bytes)`).join(', ') : 'FEHLT'); if (ags.some((x) => x.status === 'done')) assert.ok(poems.length, 'Agent meldet fertig, aber die Datei fehlt');
   log('Not-Aus:', JSON.stringify(await page.evaluate(() => window.soul.killSwitch(true)))); await wait(900); await snap('not-aus'); await page.evaluate(() => window.soul.killSwitch(false));
   const umlaut = path.join(path.parse(L).root, 'Jürgen Größe', 'Soul Gehirne'); await page.evaluate((d) => window.soul.updateSettings({ brain: { modelsDir: d } }), umlaut);
   log('Fehler im Fenster:', JSON.stringify(errors)); await Promise.race([app.evaluate(({ app: a }) => a.quit()).catch(() => {}), wait(20000)]); await wait(6000);

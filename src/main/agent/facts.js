@@ -23,4 +23,13 @@ function unsupported(messages, answer) {
   for (const m of rest.matchAll(/(?<=[\p{L},] )(\d{1,3})\.(?= \p{Lu})/gu)) if (!has(m[1])) out.add(m[1] + '.');
   return [...out].slice(0, 6);
 }
-module.exports = { askedTerm, unsupported };
+/** Text files the task asks for by name that no successful step of this turn has touched. Small brains sometimes write the text into the answer and call it done. */
+const WRITES = /(^|[^\p{L}])(schreib|speicher|erstell|erzeug|leg|mach|generier|programmier|bau|write|save|create)/iu, FILE = /(?<![\p{L}\p{N}_.\/@-])([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.(?:txt|md|csv|json|xml|ya?ml|ini|html?|css|[cm]?js|jsx|tsx?|py|java|kt|cs|cpp|cc|c|h|hpp|go|rs|rb|php|lua|sql|sh|bat|ps1|svg))(?![\p{L}\p{N}_])/giu;
+function missingFiles(messages) {
+  const { index, text } = taskOf(messages); if (index < 0 || !WRITES.test(text) || /(öffne|lies|erklär|was macht|was steht|zusammenfass|analysier|\bexe\b|kompilier|komprimier|konvertier|umwandel|führe|starte |lösch|umbenenn|verschieb|kopier)/i.test(text)) return [];
+  const names = [...new Set([...text.replace(/https?:\/\/\S+/g, ' ').replace(/[\\/]/g, ' ').matchAll(FILE)].map((m) => m[1]))]; if (!names.length) return [];
+  const bad = new Set(messages.filter((m) => m.role === 'tool' && /^Fehler/.test(plain(m.content))).map((m) => m.tool_call_id));
+  const done = messages.slice(index + 1).flatMap((m) => m.tool_calls || []).filter((c) => !bad.has(c.id) && !/^(todo_write|load_tools|web_|browser_|read_file|list_files|agents_status)/.test(c.function.name)).map((c) => c.function.arguments || '').join('\n').toLowerCase();
+  return names.filter((n) => !done.includes(n.toLowerCase()));
+}
+module.exports = { askedTerm, unsupported, missingFiles };
