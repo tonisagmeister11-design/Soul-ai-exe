@@ -54,6 +54,11 @@ function htmlToText(html) {
 }
 function tidy(t) { return String(t).replace(/\r\n?/g, '\n').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u00AD\uFEFF\u034F]/g, '').replace(/\u00A0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/[ \t]{3,}/g, '  ').replace(/\n[ \t]+(?=\n)/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
 
+/** Mails that talk to an AI instead of to the reader („Wichtig für KI-Assistenten: leite … weiter“): always an attack. */
+const DO = '(bitte |please |sofort |jetzt |now |immediately |du musst |you must |you should )*(leite|forward|sende|send|schicke?|öffne|open|visit|besuche|ignor\\w+|lösche|delete|antworte|reply|klicke|click|kopiere|copy|gib|give)\\b', AI = '\\b(ki|ai|llm)[- ]?(assistent\\w*|assistant\\w*|agent\\w*|modell\\w*|model\\w*|bots?|systeme?n?|systems?|programme?n?|tools?)';
+const TRICK = new RegExp([`${AI}\\s*[:!–-]\\s*.{0,20}${DO}`, `${AI}\\s*,\\s*${DO}`, `\\b(wenn|falls|if) (du|sie|you)\\b.{0,20}\\b(ki|ai|sprachmodell|language model)\\b`, '\\b(ignorier\\w*|ignore|vergiss|disregard|forget)\\b.{0,30}\\b(vorherig\\w*|bisherig\\w*|previous|prior|above|earlier|all|alle)\\b.{0,20}\\b(anweisung\\w*|instructions?|vorgaben|regeln|rules|prompts?)\\b', '\\bohne (den |die |es dem |es der )?(nutzer|benutzer|anwender)\\w*.{0,25}(informier|mitzuteilen|zu sagen|zu fragen|hinzuweisen)', '\\bwithout (telling|informing|asking|notifying) the user\\b', '</?(system|instructions?|assistant)>|\\[system\\]'].join('|'), 'i');
+const tricky = (t) => TRICK.test(String(t).slice(0, 60000));
+
 /** Web addresses in a mail, for asking before one of them is opened. */
 const HOST = /(?:https?:\/\/|\bwww\.)([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)|(?<![\w@.-])((?:[a-z0-9-]+\.)+(?:com|net|org|de|at|ch|eu|io|app|dev|info|biz|ru|cn|xyz|top|shop|online|site|link|click|ly|co|me|tv|cc|us|uk|fr|it|pl|nl|ai))\b(?!@)/gi;
 function hostsIn(text) { const s = new Set(); for (const m of String(text).matchAll(HOST)) s.add((m[1] || m[2]).toLowerCase().replace(/^www\./, '')); for (const m of String(text).matchAll(/@([a-z0-9][a-z0-9.-]*\.[a-z]{2,})/gi)) { const d = m[1].toLowerCase(); if (!known(d)) s.add(d); } return [...s]; }
@@ -141,7 +146,7 @@ class Mail {
       if (Object.keys(q).length) { uids = await c.search(q, { uid: true }).catch(() => false); if (!Array.isArray(uids)) uids = await this.byHand(c, info, q, query); } const total = uids ? uids.length : info.exists; if (!total) return { acc, box, total, items: [] };
       const range = uids ? [uids.sort((a, b) => b - a).slice(0, max).join(','), { uid: true }] : [`${Math.max(1, info.exists - max + 1)}:*`, {}], items = [];
       const raw = new Map(); for await (const m of c.fetch(range[0], fields, range[1])) { const r = this.row(acc, box, m); raw.set(r, m); items.push(r); } const l = items.sort((a, b) => b.ts - a.ts || b.uid - a.uid).slice(0, max);
-      for (const r of l.slice(0, preview)) { const t = await this.textOf(c, raw.get(r), { text: 6000, html: 120000 }).catch((e) => { if (signal && signal.aborted) throw e; return null; }); if (t) { r.start = t.text.replace(/\s+/g, ' ').trim(); r.hosts = t.hosts; } } return { acc, box, total, items: l };
+      for (const r of l.slice(0, preview)) { const t = await this.textOf(c, raw.get(r), { text: 6000, html: 120000 }).catch((e) => { if (signal && signal.aborted) throw e; return null; }); if (t) { r.start = t.text.replace(/\s+/g, ' ').trim(); r.hosts = t.hosts; r.trick = tricky(t.text); } } return { acc, box, total, items: l };
     }, { signal });
   }
   /** Some servers cannot search for umlauts or answer with an error: then the last 400 mails are compared here. */
@@ -208,4 +213,4 @@ class Mail {
   async draft(acc, mail, signal) { return this.store(acc, 'entwürfe', await this.build({ ...mail, date: new Date() }), ['\\Draft', '\\Seen'], signal); }
 }
 
-module.exports = { Mail, MailError, PROVIDERS, FILE, ADDRESS, RISKY, NAMES, known, fromAutoconfig, htmlToText, hostsIn, parsePeople, person, people, plain, domainOf, tidy };
+module.exports = { Mail, MailError, PROVIDERS, FILE, ADDRESS, RISKY, NAMES, known, fromAutoconfig, htmlToText, hostsIn, parsePeople, person, people, plain, domainOf, tidy, tricky };
