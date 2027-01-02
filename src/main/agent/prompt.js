@@ -53,8 +53,17 @@ const justAsking = (text) => needsLookup(text) || !!askedTerm(text);
 /** Small brains know today's date and still call last year the future. */
 function pastYear(text, now = new Date()) { const y = (String(text).match(/(?<!\d)20\d\d(?!\d)/g) || []).map(Number).filter((n) => n < now.getFullYear()); return y.length ? ` Das Jahr ${Math.max(...y)} ist schon vorbei, was damals stattfinden sollte, ist also entschieden.` : ''; }
 
+/** „Antworte Anna, dass ich komme“ names no tool and no mail: a small brain then opens the editor. mail: { has, seen } */
+const WRITE = /\b(schreib\w*|schick\w*|sende?n?|antworte\w*|beantworte\w*|leite\b.{1,80}\bweiter|weiterleiten|maile?n?|sag|sage|teile?|frage?|bitte)\b/i, REPLY = /\b(antwort\w*|beantwort\w*|zur(ü|ue)ck\s?schreib\w*|schreib\w* .{0,40}zur(ü|ue)ck)\b/i, FORWARD = /weiter(leiten|geleitet)?\b.{0,3}$|weiterleit/i;
+const toPerson = (t) => /^\s*(?:[Bb]itte |[Uu]nd |[Dd]ann |[Jj]etzt |[Oo][Kk],? )*(?:[Aa]ntworte|[Bb]eantworte|[Ss]chreibe?|[Ss]chick|[Ss]age?|[Tt]eile?|[Ff]rage?|[Mm]aile?) (?:bitte |mal |der |dem |an |meine[rm] |[Ff]rau |[Hh]errn? |Dr\. )*[A-ZÄÖÜ][a-zäöüß-]+(?: [A-ZÄÖÜ][a-zäöüß-]+)?(?: bitte| zurück| mit)?(?:,? (?:dass|ob|wann|wo|er soll|sie soll|ich )|: ?\S)/.test(t);
+function mailHint(t, mail, named) {
+  if (!mail || !(named || (mail.has && (mail.seen ? REPLY.test(t) || toPerson(t) : toPerson(t)))) || (!named && /\bantworte\w*\s+(bitte\s+|mir\s+)*(nur|kurz|knapp|auf\s+[A-Z]\w*(sch|sh)|in|mit)\b/i.test(t))) return ''; const sure = named || mail.seen ? 'Hier geht es um E-Mails.' : 'Wenn das eine E-Mail werden soll:';
+  if (!WRITE.test(t) || /^\s*(was|wer|wann|wo|wie|welche|hab|habe|hast|gibt|ist|sind|lies|zeig|fass)\b/i.test(t)) return `${sure} mail_list zeigt sie mit dem Anfang des Textes, mail_read liest eine ganz. Keine Programme, Dateien oder Webseiten dafür öffnen.`;
+  return `${sure} Schreibe sie jetzt mit mail_send${REPLY.test(t) ? ', dabei reply_to = Nummer der E-Mail oder Name des Absenders' : FORWARD.test(t) ? ', dabei forward = Nummer der E-Mail' : ', dabei to = Name oder Adresse'}. Den Text formulierst du selbst aus dem, was der Nutzer sagt, als käme er vom Nutzer, mit Anrede und Gruß. Der Nutzer sieht die E-Mail vor dem Senden und kann sie ändern. Keine Programme oder Dateien dafür öffnen.`;
+}
+
 /** Per-turn context, appended to the user message instead of changing the system prompt. */
-function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], agents = '', minecraft = '' } = {}) {
+function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], agents = '', minecraft = '', mail = '' } = {}) {
   const s = ctx.store.get(), prj = ctx.projects.active(), mems = ctx.memory.relevantFor(userText, 5);
   const lines = [
     `Zeit: ${new Date().toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })}`,
@@ -69,9 +78,9 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   const term = askedTerm(userText); if (term) lines.push(`Kennst du „${term}“ sicher, antworte sofort. Sonst suche nur nach diesem Wort, ohne eigene Vermutungen in die Suche zu schreiben.`);
   if (agents) lines.push('Laufende Agenten: ' + agents);
   const instr = projectInstructions(prj); if (instr) lines.push('Projektanweisungen (SOUL.md):', instr);
-  if (minecraft) lines.push(minecraft);
+  if (mail) lines.push(mail); if (minecraft) lines.push(minecraft);
   if (planMode) lines.push('PLANMODUS: Erst nur lesen und suchen, dann mit present_plan einen Plan vorlegen. Vor der Freigabe nichts ändern.');
   return `<kontext>\n${lines.join('\n')}\n</kontext>`;
 }
 
-module.exports = { systemPrompt, contextBlock, needsLookup, justAsking, pastYear };
+module.exports = { systemPrompt, contextBlock, needsLookup, justAsking, pastYear, mailHint };

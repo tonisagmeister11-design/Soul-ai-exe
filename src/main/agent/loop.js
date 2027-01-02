@@ -84,7 +84,7 @@ async function runLoop(o) {
       throw e;
     }
     account(o, conv, r);
-    const calls = r.toolCalls.map((c) => { let input = null; try { input = JSON.parse(c.args || '{}'); } catch {} return { id: c.id, name: c.name, input, raw: c.args }; });
+    const calls = r.toolCalls.map((c) => { let input = null; try { input = JSON.parse(c.args || '{}'); } catch {} return { id: c.id, name: c.name, input, raw: c.args }; }).filter((c, i, l) => { const t = registry.get(c.name); return !(t && t.acts === false && l.findIndex((x) => x.name === c.name && x.raw === c.raw) < i); }); // small brains ask for the same mail seven times at once
     const text = r.text.trim();
     const msg = { role: 'assistant', content: r.text || '' };
     if (r.reasoning) msg.reasoning_content = r.reasoning;

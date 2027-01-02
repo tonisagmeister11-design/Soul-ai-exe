@@ -3,7 +3,7 @@
 const { runLoop, Cancelled, toolDefs, asSent, summarize } = require('./loop');
 const { chat } = require('../brain/client');
 const { thinkingBudget, thinkingParams } = require('../brain/thinking');
-const { systemPrompt, contextBlock, justAsking } = require('./prompt');
+const { systemPrompt, contextBlock, justAsking, mailHint } = require('./prompt');
 const { guessPacks, BASE } = require('./toolpacks');
 const H = require('./history');
 const { minecraftFor } = require('../java/teach');
@@ -66,13 +66,14 @@ class Agent {
       const packs = new Set([...frame.base, ...(conv.packs || [])]), said = opts.shown || userText;
       if (!justAsking(said)) for (const p of guessPacks(said)) if (!frame.code || !['pc', 'browser', 'mail'].includes(p)) packs.add(p); // new tools mean reading everything again: not for a question that only mentions Python
       for (const p of frame.own) packs.add(p);
+      const mail = opts.auto || frame.code || !this.ctx.mail ? '' : mailHint(said, { has: this.ctx.mail.has(), seen: !!(conv.mailIds && conv.mailIds.length) }, guessPacks(said).includes('mail') && !justAsking(said)); if (mail) packs.add('mail');
       if (opts.planMode) packs.add('plan'); else if (!frame.code) packs.delete('plan');
       this.repairDangling(conv);
       conv.planMode = !!opts.planMode; conv.planApproved = false;
       this.turnId = 't' + Date.now().toString(36); this.turnChanges = new Map();
 
       const q = opts.auto ? '' : said, skills = this.ctx.skills.suggest(q, profile);
-      const block = frame.code ? await frame.code.context(conv, q, { open: opts.open, skills, agents: this.ctx.manager.brief(), ctx: brains.ctxSize() }) : contextBlock(this.ctx, q, { planMode: conv.planMode, skills, knowledge: this.ctx.knowledge.forPrompt(q, profile), agents: this.ctx.manager.brief(), minecraft: justAsking(q) ? '' : minecraftFor(q, { folder: (this.ctx.projects.active() || {}).path, messages: conv.messages, ctx: brains.ctxSize() }) });
+      const block = frame.code ? await frame.code.context(conv, q, { open: opts.open, skills, agents: this.ctx.manager.brief(), ctx: brains.ctxSize() }) : contextBlock(this.ctx, q, { planMode: conv.planMode, skills, knowledge: this.ctx.knowledge.forPrompt(q, profile), agents: this.ctx.manager.brief(), mail, minecraft: justAsking(q) ? '' : minecraftFor(q, { folder: (this.ctx.projects.active() || {}).path, messages: conv.messages, ctx: brains.ctxSize() }) });
       const text = [block, ...attachments.filter((a) => a.kind === 'text').map((a) => `<datei name="${a.name}">\n${a.text}\n</datei>`), userText].join('\n\n');
       const images = attachments.filter((a) => a.kind === 'image');
       conv.messages.push({ role: 'user', content: images.length ? [...images.map((a) => ({ type: 'image_url', image_url: { url: `data:${a.mediaType};base64,${a.data}` } })), { type: 'text', text }] : text, turn: this.turnId });
