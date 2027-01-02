@@ -13,7 +13,7 @@ const S = require('../java/setup');
 const P = require('../java/project');
 const { ClassIndex, explainErrors } = require('../java');
 const { projectOf } = require('../java/teach');
-const { checkResources } = require('../java/check');
+const { registeredIds, checkResources } = require('../java/check');
 const keep = require('../java/keep');
 const { png, color, pixelTool } = require('./pixel');
 
@@ -105,10 +105,16 @@ async function runInit(ctx) {
   await fsp.writeFile(f, "allprojects { tasks.withType(JavaExec).configureEach { if (name == 'run' || name == 'runServer') { standardInput = System.in; ['file', 'stdin', 'stdout', 'stderr'].each { k -> systemProperty(k + '.encoding', 'UTF-8') } } } }\n"); return f;
 }
 
+/** A command named something that is not registered under that name: then the command is wrong, not the code. */
+function unknownIds(dir, id, answers) {
+  const wrong = [...new Set([...answers.join('\n').matchAll(/Unknown (?:item|block type|block) '([a-z0-9_.-]+:[a-z0-9_./-]+)'/g)].map((m) => m[1]))].filter((x) => id && x.startsWith(id + ':')); if (!wrong.length) return '';
+  const have = registeredIds(dir, id); if (!have.length || wrong.some((x) => have.includes(x))) return ''; return `\n\n${wrong.join(', ')} gibt es nicht, angemeldet ist in deinem Java-Code: ${have.slice(0, 12).join(', ')}. Der Name im Befehl war falsch, nicht die Anmeldung.`;
+}
+
 /** Starts the real game server with the mod, types the given commands and stops it again. */
 async function serve(ctx, p, jdk, commands, limit) {
   const run = ['run', 'runs/server'].map((d) => path.join(p.dir, d)), old = (p.also || []).includes(8), dir = ['neoforge', 'forge'].includes(p.kind) && fs.existsSync(run[1]) ? run[1] : run[0], eula = path.join(dir, 'eula.txt');
-  if (!/eula\s*=\s*true/i.test(read(eula))) { await ctx.perms.require('terminal', { title: 'Minecraft-Server zum Testen starten', detail: 'Der Testserver läuft nur auf diesem PC. Mojang verlangt dafür, dass du der Minecraft-EULA zustimmst:\nhttps://aka.ms/MinecraftEULA\n\nMit „Erlauben“ stimmst du ihr zu.', critical: true }); await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(eula, 'eula=true\n'); }
+  if (!/eula\s*=\s*true/i.test(read(eula))) { await ctx.perms.require('terminal', { title: 'Minecraft-Server zum Testen starten', detail: 'Der Testserver läuft nur auf diesem PC. Mojang verlangt dafür, dass du der Minecraft-EULA zustimmst:\nhttps://aka.ms/MinecraftEULA\n\nMit „Erlauben“ stimmst du ihr zu.', consent: true }); await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(eula, 'eula=true\n'); }
   const sp = path.join(dir, 'server.properties'); if (!fs.existsSync(sp)) await fsp.writeFile(sp, old ? 'level-type=FLAT\nserver-ip=127.0.0.1\nserver-port=25599\nonline-mode=false\nview-distance=4\nspawn-protection=0\nmax-tick-time=-1\n' : 'level-type=minecraft\\:flat\ngenerator-settings={"layers"\\:[{"block"\\:"minecraft\\:bedrock","height"\\:1},{"block"\\:"minecraft\\:dirt","height"\\:2},{"block"\\:"minecraft\\:grass_block","height"\\:1}],"biome"\\:"minecraft\\:plains"}\nserver-ip=127.0.0.1\nserver-port=25599\nonline-mode=false\nview-distance=4\nsimulation-distance=4\nspawn-protection=0\nmax-tick-time=-1\n');
   const init = await runInit(ctx);
   const [cmd, pre] = gradleCmd(p.dir), t0 = Date.now(), label = 'Testserver starten'; ctx.progress({ phase: 'step', label, state: 'on' }); const child = spawnCmd(cmd, [...pre, ...(await extraJdks(ctx, p)), '-I', init, 'runServer', '--console=plain', ...(old ? ['--args=nogui'] : ['neoforge', 'forge'].includes(p.kind) ? [] : ['--args=--nogui'])], { cwd: p.dir, env: { ...process.env, ...S.javaEnv(jdk) } });
@@ -122,7 +128,7 @@ async function serve(ctx, p, jdk, commands, limit) {
     const id = (/"id"\s*:\s*"([^"]+)"/.exec(read(path.join(p.dir, 'src/main/resources/fabric.mod.json'))) || /modId\s*=\s*"([^"]+)"/.exec(read(path.join(p.dir, 'src/main/resources/META-INF/neoforge.mods.toml')) + read(path.join(p.dir, 'src/main/resources/META-INF/mods.toml'))) || /"modid"\s*:\s*"([^"]+)"/.exec(read(path.join(p.dir, 'src/main/resources/mcmod.info'))) || /^name:\s*(\S+)/m.exec(read(path.join(p.dir, 'src/main/resources/plugin.yml'))) || [])[1] || '', ls = out.replace(/\r/g, '').split('\n');
     const bad = ls.filter((l) => /\/(ERROR|FATAL)\]|ERROR\]:|Exception|Caused by|^\s+at .*(\bde\.|mod)/.test(l) && !/^\s+at (java|net\.minecraft|jdk|org\.gradle)/.test(l)), mine = id ? ls.filter((l) => l.toLowerCase().includes(id.toLowerCase()) && !/^>|Gradle|gradlew/.test(l)) : [];
     if (!up) { const e = explainErrors(out, await index(ctx, p, jdk, { quiet: true }).catch(() => null), { root: p.dir }); return { ok: false, text: `Der Testserver ist nicht hochgekommen.\n${e.count ? e.text : trimOutput(bad.join('\n') || trouble(out), 6000)}`, ms: Date.now() - t0 }; }
-    return { ok: true, ms: Date.now() - t0, text: `Der echte Minecraft-Server ${p.mc || ''} ist mit ${id || 'dem Projekt'} gestartet (${Math.round((Date.now() - t0) / 1000)} s) und wieder beendet.${mine.length ? `\n\nZeilen zu ${id}:\n${trimOutput([...new Set(mine)].slice(0, 25).join('\n'), 3000)}` : ''}${answers.length ? `\n\nBefehle:\n${answers.join('\n')}` : ''}${bad.length ? `\n\nFehler im Protokoll, bitte prüfen:\n${trimOutput(bad.slice(0, 40).join('\n'), 3000)}` : '\n\nKeine Fehler im Protokoll.'}` };
+    return { ok: true, ms: Date.now() - t0, text: `Der echte Minecraft-Server ${p.mc || ''} ist mit ${id || 'dem Projekt'} gestartet (${Math.round((Date.now() - t0) / 1000)} s) und wieder beendet.${mine.length ? `\n\nZeilen zu ${id}:\n${trimOutput([...new Set(mine)].slice(0, 25).join('\n'), 3000)}` : ''}${answers.length ? `\n\nBefehle:\n${answers.join('\n')}` : ''}${unknownIds(p.dir, id, answers)}${bad.length ? `\n\nFehler im Protokoll, bitte prüfen:\n${trimOutput(bad.slice(0, 40).join('\n'), 3000)}` : '\n\nKeine Fehler im Protokoll.'}` };
   } finally { ctx.signal.removeEventListener('abort', stop); if (ended === null) stop(); }
 }
 

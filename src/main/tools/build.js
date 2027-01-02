@@ -564,7 +564,7 @@ function tools() {
           step = await runStep(ctx, { label: 'Installation: ' + spec.label, cmd: py[0], args: [...py[1], '-m', 'pip', 'install', '--user', '--upgrade', spec.pip], cwd: os.homedir(), timeoutSec: 1200 });
         } else {
           const args = ['install', '--id', spec.winget, '-e', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity', ...(spec.extra || [])];
-          await ctx.perms.require('terminal', { title: 'Software installieren', detail: `${spec.label}\n\nwinget ${args.join(' ')}\n\nHinweis: Windows fragt eventuell zusätzlich nach Administratorrechten.`, critical: true });
+          await ctx.perms.require('terminal', { title: 'Software installieren', detail: `${spec.label}\n\nwinget ${args.join(' ')}\n\nDamit nimmst du auch die Lizenzbedingungen dieser Software an. Windows fragt eventuell zusätzlich nach Administratorrechten.`, critical: true });
           step = await runStep(ctx, { label: 'Installation: ' + spec.label, cmd: 'winget', args, cwd: os.homedir(), timeoutSec: 3600, allowFail: true });
           if (step.code !== 0 && !/already installed|bereits installiert|No newer package|Kein neueres Paket/i.test(step.output)) throw new Error(`Installation fehlgeschlagen (Exit ${step.code}):\n${trimOutput(step.output, 4000)}`);
         }

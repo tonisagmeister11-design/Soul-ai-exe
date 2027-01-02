@@ -85,6 +85,9 @@ function realPath(p) {
   for (;;) { try { return path.join(fs.realpathSync.native(head), ...tail); } catch { const up = path.dirname(head); if (up === head) return path.resolve(p); tail.unshift(path.basename(head)); head = up; } }
 }
 
+/** What the user agrees to before a Minecraft server may run. Nobody agrees for them, not even with full access. */
+const EULA = 'Ein Minecraft-Server läuft nur, wenn du der Minecraft-EULA von Mojang zustimmst:\nhttps://aka.ms/MinecraftEULA\n\nMit „Erlauben“ stimmst du ihr zu.';
+
 class Permissions {
   constructor({ store, logDir, confirmFn, emit }) {
     this.store = store;
@@ -125,13 +128,13 @@ class Permissions {
     return ok;
   }
 
-  /** Gate for a capability. Throws PermissionError when denied. catastrophic = asked even with full access. */
-  async require(cat, { title, detail, critical = false, catastrophic = false, grantKey = null } = {}) {
+  /** Gate for a capability. Throws PermissionError when denied. catastrophic = asked even with full access. consent = agreeing to a contract: full access is no signature, so this is always asked too. */
+  async require(cat, { title, detail, critical = false, catastrophic = false, consent = false, grantKey = null } = {}) {
     this.assertRunning();
     const mode = this.mode(cat);
     if (mode === 'off') throw new PermissionError(`Berechtigung „${CATEGORIES[cat] || cat}“ ist deaktiviert. Der Nutzer kann sie unter Einstellungen → Berechtigungen aktivieren.`);
-    if (this.access() === 'full' && !catastrophic) return true;
-    critical = critical || catastrophic;
+    if (this.access() === 'full' && !catastrophic && !consent) return true;
+    critical = critical || catastrophic || consent;
     if (!critical && mode === 'auto') return true;
     if (!critical && grantKey && this.sessionGrants.has(grantKey)) return true;
     const req = { category: cat, categoryLabel: CATEGORIES[cat] || cat, title, detail, critical, allowRemember: !critical && !!grantKey }, ok = await this.confirm(req);
@@ -144,6 +147,7 @@ class Permissions {
   async requireCommand(command, { title = 'Befehl ausführen', detail, grantKey } = {}) {
     this.assertRunning();
     if (isSecretCommand(command)) throw new PermissionError('Dieser Befehl liest gespeicherte Zugangsdaten. Das macht Soul grundsätzlich nicht.');
+    if (/eula/i.test(command) && /true/i.test(command)) await this.require('terminal', { title: 'Minecraft-EULA zustimmen', detail: EULA + '\n\n' + command, consent: true });
     const catastrophic = isCatastrophicCommand(command), critical = catastrophic || isCriticalCommand(command);
     await this.require('terminal', { title: catastrophic ? 'Nicht umkehrbarer Befehl' : critical ? 'Kritischer Befehl' : title, detail: detail || command, critical, catastrophic, grantKey });
     return critical;
@@ -167,6 +171,7 @@ class Permissions {
         critical: kind !== 'read', catastrophic: kind === 'delete' && (low === root || low === home || path.dirname(low) === root), grantKey: kind === 'read' ? 'read:' + path.dirname(abs) : null,
       });
     }
+    if (kind === 'write' && /^eula\.txt$/i.test(path.basename(abs))) await this.require('files', { title: 'Minecraft-EULA zustimmen', detail: EULA + '\n\n' + abs, consent: true });
     return abs;
   }
 

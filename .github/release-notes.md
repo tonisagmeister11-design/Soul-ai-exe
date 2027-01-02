@@ -1,10 +1,17 @@
-## Soul 1.2.4
+## Soul 1.2.5
 
 Soul läuft jetzt **vollständig auf deinem PC**. Kein Konto, kein API-Key, keine Kosten.
 
-**Download:** `Soul-1.2.4-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
+**Download:** `Soul-1.2.5-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
 
 Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt (2 bis 38 GB, Soul Max 215 GB, Soul Plus Ultra 594 GB), dazu auf Wunsch die Stimme (0,5 GB). Wie klug und schnell Soul ist, hängt davon ab: Programme bedienen und programmieren klappt ab „Soul Basis“ brauchbar, ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. 3D-Modelle sind mit den kleineren Gehirnen noch einfach, und einzelne Teile können falsch sitzen; Soul vermisst sein Modell und bessert nach, trifft es aber nicht immer.
+
+### Neu in 1.2.5
+- **Die Minecraft-EULA bestätigst nur du:** Bei Vollzugriff startete Soul den Testserver bisher ohne Rückfrage und stimmte der EULA damit in deinem Namen zu. Jetzt fragt es immer, egal welche Berechtigungen eingestellt sind, auch wenn ein Gehirn die Datei selbst schreiben will
+- **Schneller beim Zusammenfassen langer Gespräche** auf PCs ohne starke Grafikkarte: Die Notizen entstehen direkt im Gespräch, und der lange Anfang muss danach nicht noch einmal gelesen werden
+- **Raus aus der Schleife:** Wiederholt sich ein Gehirn, schickt Soul es zu dem Werkzeug, das wirklich weiterhilft
+- **Ehrlicher Stand am Ende:** Ist eine Mod gebaut, aber im Spiel würde noch etwas fehlen, zeigt Soul dir das an. Mit „weiter“ macht es dort weiter
+- **Falsche Namen erkannt:** Heißt ein Gegenstand in der Sprachdatei oder im Testbefehl anders als im Code, sagt Soul, welche Seite falsch ist
 
 ### Neu in 1.2.4
 Beim Mod-Bauen findet Soul jetzt viel mehr Fehler, die man sonst erst im Spiel sieht, und sagt dem Gehirn gleich, was richtig ist:

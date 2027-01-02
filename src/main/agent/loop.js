@@ -188,23 +188,34 @@ function currentSize(o) {
 
 async function fitContext(o, ep, limit) {
   if (currentSize(o) < limit) return;
+  const size = currentSize(o); if (!ep.fast && size < ep.ctx - 3000) return summarize(o, ep, Math.floor(limit * 0.2), true); // shortening old results would mean reading everything behind them again
   if (H.trimOld(o.conv.messages)) { o.conv.lastContextTokens = 0; if (currentSize(o) < limit * 0.75) return; }
   await summarize(o, ep, Math.floor(limit * (ep.fast ? 0.35 : 0.2))); // what is kept is read again, without a graphics card that takes minutes
 }
 
-async function summarize(o, ep, tailBudget) {
+/** The notes are written at the end of the conversation itself. The engine has all of it in its memory, so nothing has to be read again. '' when that did not work. */
+async function notesInside(o, ep) {
+  const { conv, signal } = o; if (!conv.system || !o.registry) return '';
+  const ask = { role: 'user', content: '[System] Dieses Gespräch wird gleich gekürzt. Schreibe jetzt Arbeitsnotizen, mit denen du danach nahtlos weitermachst: Ziel, Entscheidungen, erstellte und geänderte Dateien mit Pfaden, was funktioniert, was noch offen ist, genaue Namen und die letzte Fehlermeldung. Höchstens 250 Wörter. Rufe kein Werkzeug auf, antworte nur mit den Notizen.' };
+  const r = await chat(ep, { messages: [{ role: 'system', content: conv.system }, ...asSent([...conv.messages, ask])], tools: toolDefs(o.registry, conv.packs, o.allow), temperature: 0.2, max_tokens: 1600, cache_prompt: true, ...thinkingParams(ep, 'off', 0) }, { signal });
+  const t = r.text.trim(); return r.toolCalls.length || t.length < 80 || /<tool_call>|<function=/.test(t) ? '' : t;
+}
+
+async function summarize(o, ep, tailBudget, room = false) {
   const { conv, sink, signal } = o;
   const start = H.tailStart(conv.messages, tailBudget);
   const old = conv.messages.slice(0, start), tail = conv.messages.slice(start);
   if (old.length < 2) return;
   sink.notice('info', 'Ich fasse den bisherigen Verlauf zusammen, damit ich weiter Platz zum Denken habe.');
   const lastUser = [...old].reverse().find((m) => m.role === 'user' && !/^\[/.test(typeof m.content === 'string' ? m.content : ''));
-  const goal = lastUser ? (typeof lastUser.content === 'string' ? lastUser.content : lastUser.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n')).replace(/<kontext>[\s\S]*?<\/kontext>/, '').trim().slice(0, 3000) : '';
+  const goal = lastUser ? String(typeof lastUser.content === 'string' ? lastUser.content : lastUser.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n')).replace(/^<bisheriger_verlauf>[\s\S]*Aktueller Auftrag des Nutzers:\n/, '').replace(/<kontext>[\s\S]*?<\/kontext>/, '').trim().slice(0, 3000) : ''; // shortened twice: the task itself, not the old notes again
   let summary = '';
-  try {
+  if (room) try { summary = await notesInside(o, ep); } catch (e) { if (signal.aborted) throw new Cancelled(); }
+  if (!summary) try {
     const r = await chat(ep, { messages: [{ role: 'system', content: 'Du schreibst Arbeitsnotizen. Fasse den Verlauf so zusammen, dass jemand die Arbeit nahtlos fortsetzen kann: Ziel, Entscheidungen, erstellte Dateien mit Pfaden, was funktioniert, was offen ist, wichtige Fakten. Höchstens ' + (ep.fast ? 500 : 250) + ' Wörter, nur die Notizen.' }, { role: 'user', content: H.render(old, Math.floor(ep.ctx * 1.4)) }], temperature: 0.2, max_tokens: 1600, ...thinkingParams(ep, 'off', 0) }, { signal });
     summary = r.text.trim();
   } catch (e) { if (signal.aborted) throw new Cancelled(); summary = H.render(old, 4000); }
+  if (!ep.fast) H.trimOld(tail); // is read again anyway
   conv.messages = [{ role: 'user', content: `<bisheriger_verlauf>\n${summary}\n</bisheriger_verlauf>\n\nAktueller Auftrag des Nutzers:\n${goal}` }, ...tail];
   conv.compactions = (conv.compactions || 0) + 1; conv.lastContextTokens = 0;
 }

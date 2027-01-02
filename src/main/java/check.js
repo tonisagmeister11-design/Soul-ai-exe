@@ -65,7 +65,9 @@ function bare({ names, blocks, code, has, data, mc, ns }) {
   for (const n of names) { if (has(`${a}/models/item/${n}.json`) || (now && has(`${a}/items/${n}.json`))) continue; const b = blocks.has(n); out.push(`"${n}" hat im Spiel kein Aussehen. Es fehlt ${now ? `${R}/items/${n}.json: {"model":{"type":"minecraft:model","model":"${ns}:${b ? 'block' : 'item'}/${n}"}}${b ? '' : ' und dazu '}` : ''}${b ? (now ? '' : `${R}/models/item/${n}.json: {"parent":"${ns}:block/${n}"}`) : `${R}/models/item/${n}.json mit einer Textur textures/item/${n}.png`}.`); }
   for (const n of blocks) if (!has(`${a}/blockstates/${n}.json`)) out.push(`Der Block "${n}" hat im Spiel kein Aussehen. Es fehlt ${R}/blockstates/${n}.json: {"variants":{"":{"model":"${ns}:block/${n}"}}} und dazu ${R}/models/block/${n}.json mit einer Textur.`);
   if (/ITEM_NAME|CUSTOM_NAME|overrideDescription|getName\s*\(|descriptionId/.test(code)) return out; const lang = data.get(`${a}/lang/en_us.json`) || {}, no = [...[...names].filter((n) => !blocks.has(n)).map((n) => `item.${ns}.${n}`), ...[...blocks].map((n) => `block.${ns}.${n}`)].filter((k) => !(k in lang));
-  if (no.length) out.push(`Ohne Namen, im Spiel stünde nur "${no[0]}". Ergänze in ${R}/lang/en_us.json und de_de.json: ${no.slice(0, 8).map((k) => `"${k}": "…"`).join(', ')}.`); return out;
+  if (no.length) out.push(`Ohne Namen, im Spiel stünde nur "${no[0]}". Ergänze in ${R}/lang/en_us.json und de_de.json: ${no.slice(0, 8).map((k) => `"${k}": "…"`).join(', ')}.`);
+  const odd = no.length ? Object.keys(lang).filter((k) => new RegExp(`^(item|block)\\.${ns}\\.[a-z0-9_]+$`).test(k) && !names.has(k.split('.').pop()) && !blocks.has(k.split('.').pop())) : [];
+  if (odd.length) out.push(`${R}/lang/en_us.json hat Namen für ${odd.slice(0, 6).map((k) => `"${k}"`).join(', ')}, so ist aber nichts angemeldet. Im Java-Code heißt es ${[...new Set([...names, ...blocks])].slice(0, 10).map((n) => `"${n}"`).join(', ')}. Ändere die Schlüssel in der Sprachdatei, nicht die Anmeldung im Java-Code.`); return out;
 }
 /** seen: names of the game's own files, to recognise models and textures that Minecraft does not have. */
 function checkResources(dir, seen = gameFiles(dir)) {
@@ -108,4 +110,6 @@ function checkResources(dir, seen = gameFiles(dir)) {
   const yml = path.join(res, 'plugin.yml'); if (fs.existsSync(yml)) { const c = (/^main:\s*['"]?([\w.]+)/m.exec(fs.readFileSync(yml, 'utf8')) || [])[1]; if (!c) probs.push('plugin.yml: main fehlt.'); else if (!fs.existsSync(path.join(dir, 'src/main/java', c.replace(/\./g, '/') + '.java'))) probs.push(`plugin.yml: Die Klasse ${c} gibt es nicht.`); }
   return [...new Set(probs)];
 }
-module.exports = { checkResources, resourceNote, gameFiles };
+/** What the Java code registers, as it is called in commands: ["rubin:rubin_schwert"]. */
+function registeredIds(dir, id) { const src = walk(path.join(dir, 'src')).filter((f) => /\.(java|kt)$/.test(f)).map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }); return [...new Set([...src.flatMap(registered), ...handed(src)].filter(([r]) => r === 'ITEM' || r === 'BLOCK').map(([, n]) => `${id}:${n}`))]; }
+module.exports = { registeredIds, checkResources, resourceNote, gameFiles };
