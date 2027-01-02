@@ -1,10 +1,18 @@
-## Soul 1.2.3
+## Soul 1.2.4
 
 Soul läuft jetzt **vollständig auf deinem PC**. Kein Konto, kein API-Key, keine Kosten.
 
-**Download:** `Soul-1.2.3-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
+**Download:** `Soul-1.2.4-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
 
 Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt (2 bis 38 GB, Soul Max 215 GB, Soul Plus Ultra 594 GB), dazu auf Wunsch die Stimme (0,5 GB). Wie klug und schnell Soul ist, hängt davon ab: Programme bedienen und programmieren klappt ab „Soul Basis“ brauchbar, ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. 3D-Modelle sind mit den kleineren Gehirnen noch einfach, und einzelne Teile können falsch sitzen; Soul vermisst sein Modell und bessert nach, trifft es aber nicht immer.
+
+### Neu in 1.2.4
+Beim Mod-Bauen findet Soul jetzt viel mehr Fehler, die man sonst erst im Spiel sieht, und sagt dem Gehirn gleich, was richtig ist:
+- **Lila-schwarze Blöcke und Gegenstände:** Soul vergleicht die Modelle mit den Dateien des echten Spiels und merkt, wenn es ein Modell oder einen Modelltyp gar nicht gibt, eine Textur fehlt oder ein neuer Gegenstand noch kein Aussehen hat
+- **Schwerter und Werkzeuge ohne Werte:** Sie würden nur so stark schlagen wie die leere Hand
+- **Gegenstände ohne Namen** und ein Werkzeug-Material, mit dem das Spiel beim Start abstürzt
+- **Dateien am falschen Ort:** Die Hinweise nennen immer den ganzen Pfad
+- Bei Baufehlern erklärt Soul jetzt auch, wenn eine Methode an dieser Stelle keine Funktion erwartet
 
 ### Neu in 1.2.3
 - **Soul bleibt nicht mehr hängen**, wenn es ein Fenster über einen Befehl öffnet, zum Beispiel den Editor. Bisher wartete es dann manchmal, bis das Fenster wieder zu war, und auch „Abbrechen“ half nicht

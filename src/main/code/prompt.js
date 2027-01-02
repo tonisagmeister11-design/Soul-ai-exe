@@ -16,7 +16,7 @@ function facts(folder) {
   if (pkg) { const s = Object.keys(pkg.scripts || {}); out.push(`Node-Projekt${s.length ? `, Skripte: ${s.slice(0, 12).join(', ')}` : ''}`); }
   if (has('gradlew') || has('build.gradle') || has('build.gradle.kts')) {
     const g = read(path.join(folder, 'build.gradle')) + read(path.join(folder, 'build.gradle.kts')), v = (/^minecraft_version\s*=\s*(\S+)/m.exec(read(path.join(folder, 'gradle.properties'))) || [])[1];
-    const kind = /fabric-loom/.test(g) ? 'Fabric-Mod' : /net\.neoforged/.test(g) ? 'NeoForge-Mod' : /paper-api/.test(g) ? 'Paper-Plugin' : /forge/i.test(g) ? 'Forge-Mod' : 'Java-Projekt mit Gradle'; out.push(kind + (v ? ` für Minecraft ${v}` : '') + (has('gradlew') ? ' (mit gradlew)' : ''));
+    const kind = /fabric-loom/.test(g) ? 'Fabric-Mod' : /net\.neoforged/.test(g) ? 'NeoForge-Mod' : /paper-api/.test(g) ? 'Paper-Plugin' : /forge/i.test(g) ? 'Forge-Mod' : 'Java-Projekt mit Gradle'; out.push(kind + (v ? ` für Minecraft ${v}` : '') + ', gebaut und geprüft wird mit dem Werkzeug java_build, nicht mit gradlew');
   }
   if (has('pom.xml')) out.push('Java-Projekt mit Maven'); if (has('Cargo.toml')) out.push('Rust-Projekt (cargo)'); if (has('go.mod')) out.push('Go-Projekt'); if (has('pyproject.toml') || has('requirements.txt')) out.push('Python-Projekt'); if (has('CMakeLists.txt')) out.push('C/C++ mit CMake');
   let top = []; try { top = fs.readdirSync(folder, { withFileTypes: true }).filter((e) => !['.git', '.soul', 'node_modules'].includes(e.name)).sort((a, b) => b.isDirectory() - a.isDirectory() || a.name.localeCompare(b.name)).map((e) => e.name + (e.isDirectory() ? '/' : '')); } catch {}

@@ -24,16 +24,31 @@ function oldRecipe(j, mc) {
   if (old) { const [k, o] = old, v = o.item ? o.item : '#' + o.tag; out.push(`Zutaten direkt als Text, also ${k ? `"${k}":` : ''}"${v}" statt ${k ? `"${k}":` : ''}${JSON.stringify(o)}`); } return out.length ? `Altes Rezeptformat, Minecraft ${mc} überspringt das Rezept. Richtig: ${out.join('; ')}.` : '';
 }
 const version = (dir) => { try { return (/^(?:minecraft_version|minecraftVersion)\s*=\s*(\S+)/m.exec(fs.readFileSync(path.join(dir, 'gradle.properties'), 'utf8')) || [])[1] || ''; } catch { return ''; } };
+const SHOWS = ['empty', 'model', 'range_dispatch', 'special', 'composite', 'bundle/selected_item', 'select', 'condition']; // ItemModels of the game
 /** Since 1.21.4 a file in items/ says which model an item shows. Without "model" it is a purple and black block. */
-function badItem(j, r, mc) { const m = /^assets\/([^/]+)\/items\/(.+)\.json$/.exec(r); return m && j && typeof j === 'object' && !Array.isArray(j) && !j.model && mc && cmp(mc, '1.21.4') >= 0 ? `"model" fehlt, der Gegenstand hätte kein Aussehen. Richtig: {"model":{"type":"minecraft:model","model":"${m[1]}:item/${m[2]}"}}, bei einem Block "${m[1]}:block/${m[2]}".` : ''; }
+function badItem(j, r, mc) {
+  const m = /^assets\/([^/]+)\/items\/(.+)\.json$/.exec(r); if (!m || !j || typeof j !== 'object' || Array.isArray(j) || !mc || cmp(mc, '1.21.4') < 0) return ''; const right = `Richtig: {"model":{"type":"minecraft:model","model":"${m[1]}:item/${m[2]}"}}, bei einem Block "${m[1]}:block/${m[2]}".`, t = j.model && typeof j.model === 'object' ? String(j.model.type || '') : '';
+  if (!j.model) return `"model" fehlt, der Gegenstand hätte kein Aussehen. ${right}`; const own = /^(?:minecraft:)?([a-z0-9_/]+)$/.exec(t);
+  if (!t || (own && !SHOWS.includes(own[1]))) return `${t ? `"type":"${t}" gibt es hier nicht` : '"type" fehlt in "model"'}, der Gegenstand hätte kein Aussehen. ${right} Was sonst noch darin stand, zum Beispiel "textures", gehört in src/main/resources/assets/${m[1]}/models/item/${m[2]}.json.`;
+  return own && own[1] === 'model' && typeof j.model.model !== 'string' ? `In "model" fehlt das Modell selbst. ${right}` : '';
+}
 /** Everything that is registered with a name that stands in the code: [registry, name]. Variables are followed inside their file, names handed to a helper method are left out. */
 function registered(text) {
   const out = []; for (const m of text.matchAll(/\bRegistry\s*\.\s*register\s*\(\s*BuiltInRegistries\s*\.\s*(\w+)\s*,\s*/g)) {
     let d = 0, i = m.index + m[0].length, e = ''; for (; i < text.length; i++) { const c = text[i]; if (c === '(') d++; else if (c === ')' && !d--) break; else if (c === ',' && !d) break; e += c; }
     for (let n = 0; n < 4 && !e.includes('"'); n++) { const v = (e.match(/(?<![.\w])[a-z]\w*(?!\w*\s*[(.])/g) || []).pop(); if (!v) break; const all = [...text.slice(0, m.index).matchAll(new RegExp(`[\\w>\\]]\\s+${v}\\s*=\\s*([^;]+);`, 'g'))]; if (!all.length) break; e = all.pop()[1]; }
-    const l = [...e.matchAll(/"([^"]*)"/g)]; if (l.length) out.push([m[1], l.pop()[1].split(':').pop()]);
+    const l = /"([^"]*)"[)\s]*$/.exec(e); if (l) out.push([m[1], l[1].split(':').pop()]); // ("rubin", name) is not known
   }
   for (const m of text.matchAll(/\b(ITEMS|BLOCKS)\s*\.\s*register\w*\(\s*"([a-z0-9_./-]+)"/g)) out.push([m[1].slice(0, -1), m[2]]); return out;
+}
+/** Names given to an own helper method that registers them: ModItems.register("rubin_axt", …). Returns [registry, name] like registered(). */
+function handed(files) {
+  const out = [], help = []; for (const t of files) for (const m of t.matchAll(/[\w>\]]\s+(\w+)\s*\(\s*(?:final\s+)?String\s+(\w+)[^){;]*\)\s*\{/g)) {
+    let d = 1, i = m.index + m[0].length; for (; i < t.length && d; i++) d += t[i] === '{' ? 1 : t[i] === '}' ? -1 : 0; const body = t.slice(m.index + m[0].length, i); if (!/\bRegistry\s*\.\s*register\s*\(/.test(body) || new RegExp(`\\+\\s*${m[2]}\\b|\\b${m[2]}\\s*\\+`).test(body)) continue;
+    const regs = ['ITEM', 'BLOCK'].filter((r) => new RegExp(`register\\s*\\(\\s*BuiltInRegistries\\s*\\.\\s*${r}\\b`).test(body)); if (regs.length) help.push({ name: m[1], cls: (/\bclass\s+(\w+)/.exec(t) || [])[1], file: t, regs });
+  }
+  for (const h of help) for (const t of files) for (const c of t.matchAll(new RegExp(`(?:\\b(\\w+)\\s*\\.\\s*|(?<![.\\w]))${h.name}\\s*\\(\\s*"([a-z0-9_./-]+)"\\s*[,)]`, 'g'))) if (c[1] ? c[1] === h.cls : t === h.file) for (const r of h.regs) out.push([r, c[2]]);
+  return out;
 }
 const TOOL = [[/(sword|schwert)$/, 'sword(MATERIAL, 3, -2.4F)'], [/(pickaxe|spitzhacke)$/, 'pickaxe(MATERIAL, 1, -2.8F)'], [/(shovel|schaufel)$/, 'shovel(MATERIAL, 1.5F, -3)'], [/((?<!pick)axe|axt)$/, 'axe(MATERIAL, 5, -3)'], [/(hoe|(?<!spitz)hacke)$/, 'hoe(MATERIAL, -3, 0)']];
 /** Right after a resource file is written: is it in the right place, and in the format of this version? */
@@ -43,6 +58,14 @@ function resourceNote(file, text) {
   const m = /^(.*)[\\/]src[\\/](?:main|client)[\\/]resources[\\/]((?:assets|data)[\\/].+)$/.exec(file); if (!m) return ''; const place = rightPlace(m[2].replace(/\\/g, '/')), out = []; if (place) out.push(`Dort liest das Spiel diese Datei nicht. Sie gehört nach ${place}. Speichere sie dort mit write_file und lösche diese hier mit delete_path.`);
   if (/^assets[\\/][^\\/]+[\\/]items[\\/].+\.json$/.test(m[2])) { try { const o = badItem(JSON.parse(text), m[2].replace(/\\/g, '/'), version(m[1])); if (o) out.push(o); } catch {} }
   if (/[\\/]recipe[\\/].+\.json$/.test(m[2])) { try { const o = oldRecipe(JSON.parse(text), version(m[1])); if (o) out.push(o); } catch {} } return out.length ? `\n${out.join('\n')}` : '';
+}
+/** Registered, but without a look or a name in the game. Nothing is said when the files are generated, or the look comes from the code. */
+function bare({ names, blocks, code, has, data, mc, ns }) {
+  const out = []; if (!ns || !mc || /DataGenerator|ModelProvider|BlockModelGenerators|ITEM_MODEL|PolymerItem|setModelId|\.modelId\s*\(/.test(code)) return out; const R = `src/main/resources/assets/${ns}`, a = `assets/${ns}`, now = cmp(mc, '1.21.4') >= 0;
+  for (const n of names) { if (has(`${a}/models/item/${n}.json`) || (now && has(`${a}/items/${n}.json`))) continue; const b = blocks.has(n); out.push(`"${n}" hat im Spiel kein Aussehen. Es fehlt ${now ? `${R}/items/${n}.json: {"model":{"type":"minecraft:model","model":"${ns}:${b ? 'block' : 'item'}/${n}"}}${b ? '' : ' und dazu '}` : ''}${b ? (now ? '' : `${R}/models/item/${n}.json: {"parent":"${ns}:block/${n}"}`) : `${R}/models/item/${n}.json mit einer Textur textures/item/${n}.png`}.`); }
+  for (const n of blocks) if (!has(`${a}/blockstates/${n}.json`)) out.push(`Der Block "${n}" hat im Spiel kein Aussehen. Es fehlt ${R}/blockstates/${n}.json: {"variants":{"":{"model":"${ns}:block/${n}"}}} und dazu ${R}/models/block/${n}.json mit einer Textur.`);
+  if (/ITEM_NAME|CUSTOM_NAME|overrideDescription|getName\s*\(|descriptionId/.test(code)) return out; const lang = data.get(`${a}/lang/en_us.json`) || {}, no = [...[...names].filter((n) => !blocks.has(n)).map((n) => `item.${ns}.${n}`), ...[...blocks].map((n) => `block.${ns}.${n}`)].filter((k) => !(k in lang));
+  if (no.length) out.push(`Ohne Namen, im Spiel stünde nur "${no[0]}". Ergänze in ${R}/lang/en_us.json und de_de.json: ${no.slice(0, 8).map((k) => `"${k}": "…"`).join(', ')}.`); return out;
 }
 /** seen: names of the game's own files, to recognise models and textures that Minecraft does not have. */
 function checkResources(dir, seen = gameFiles(dir)) {
@@ -72,7 +95,9 @@ function checkResources(dir, seen = gameFiles(dir)) {
   const files = ['src/main/java', 'src/client/java'].flatMap((d) => walk(path.join(dir, d))).filter((f) => f.endsWith('.java')).map((f) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''));
   for (const t of files) for (const m of t.matchAll(/^((?:\w+\s+)*)class\s+(\w+)(?:<[^>{]*>)?\s+extends\s+(\w*(?:Item|Block))\b/gm)) { if (/abstract/.test(m[1])) continue; const use = new RegExp(`\\bnew\\s+${m[2]}\\b|\\b${m[2]}\\s*::|\\bextends\\s+${m[2]}\\b|\\b${m[2]}\\.\\w`); if (!files.some((x) => use.test(x))) probs.push(`Die Klasse ${m[2]} wird nirgends benutzt, im Spiel bewirkt sie so nichts. Erzeuge deinen ${/Block$/.test(m[3]) ? 'Block' : 'Gegenstand'} mit new ${m[2]}(…)${/^(Item|Block)$/.test(m[3]) ? ` statt new ${m[3]}(…)` : ''}.`); }
   // called a sword, but it hits like a bare hand
-  const names = new Set(files.flatMap((t) => registered(t).filter(([reg]) => reg === 'ITEM').map(([, n]) => n))), code = files.join('\n');
+  const every = [...files.flatMap(registered), ...handed(files)], of = (reg) => new Set(every.filter(([r]) => r === reg).map(([, n]) => n)), names = of('ITEM'), blocks = of('BLOCK'), code = files.join('\n');
+  if (/new\s+ToolMaterial\s*\([^;]*,\s*null\s*\)/.test(code)) probs.push('new ToolMaterial(…, null): Der letzte Wert ist das Material zum Reparieren. Mit null bricht das Spiel beim Start ab. Nimm zum Beispiel ItemTags.DIAMOND_TOOL_MATERIALS (import net.minecraft.tags.ItemTags;).');
+  probs.push(...bare({ names, blocks, code, has, data, mc, ns: (mod && typeof mod.id === 'string' && /^[a-z0-9_.-]+$/.test(mod.id) && mod.id) || (spaces.size === 1 ? [...spaces][0] : '') }));
   if (mc && cmp(mc, '1.21.5') >= 0 && !/\.attributes\s*\(|ATTRIBUTE_MODIFIERS/.test(code)) for (const n of names) { const t = TOOL.find(([re]) => re.test(n)); if (t && !new RegExp(`\\.${t[1].split('(')[0]}\\s*\\(`).test(code)) probs.push(`"${n}" hat keine Werte, es schlägt und gräbt wie die leere Hand. Ergänze bei new Item.Properties() zum Beispiel .${t[1].replace('MATERIAL', 'ToolMaterial.DIAMOND')}.`); }
   // files beside the folder that gets into the mod
   if (mc) for (const d of ['assets', 'data']) { const l = walk(path.join(dir, d)); if (l.length) probs.push(`${l.slice(0, 5).map(rel).join(', ')}${l.length > 5 ? ' …' : ''}: Das liest das Spiel dort nicht. Solche Dateien gehören nach src/main/resources/${d}/, hier löschst du sie mit delete_path.`); }
