@@ -1,0 +1,41 @@
+// Soul Spieler. Builds for one version of Minecraft: gradlew build -Pmc=26.4.1 -Ploader=0.20.1 -PloomVersion=... -Pfolder=mc26,mc263 -Pjavac=25 -Prange=~26.4
+plugins {
+	id 'net.fabricmc.fabric-loom' apply false
+	id 'net.fabricmc.fabric-loom-remap' apply false
+}
+def mapped = project.hasProperty('mapped') // versions before 26.1 have to be translated
+apply plugin: mapped ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+
+version = '1.0.0'
+group = 'soul.spieler'
+base { archivesName = "soul-spieler-${mc}" }
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mc}"
+	if (mapped) {
+		mappings loom.officialMojangMappings()
+		modImplementation "net.fabricmc:fabric-loader:${loader}"
+	} else implementation "net.fabricmc:fabric-loader:${loader}"
+}
+
+sourceSets { main { java { folder.split(',').each { srcDir "src/${it}/java" } } } }
+
+// written into the JAR, so that a test can tell whether the finished JAR still belongs to this source
+def source = java.security.MessageDigest.getInstance('SHA-256')
+(['main'] + folder.split(',').toList()).sort().collectMany { d -> fileTree("src/${d}").files.toList() }.sort { it.path.replace('\\', '/') }.each { source.update(it.getText('UTF-8').replace('\r', '').getBytes('UTF-8')) }
+
+processResources {
+	def v = [version: project.version, minecraft: range, source: source.digest().encodeHex().toString()]
+	inputs.properties v
+	filesMatching('fabric.mod.json') { expand v }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = javac as int
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+}

@@ -32,10 +32,10 @@ async function put(file, buf) { await fsp.mkdir(path.dirname(file), { recursive:
 const ask = (ctx, t, detail, danger) => ctx.perms.require('filesOutside', { title: t, detail, critical: true, catastrophic: !!danger });
 const matches = (m, w) => L.same(m.id, w) || L.same(m.name, w) || L.same(m.file.replace(/\.jar.*$/i, ''), w), findMod = (l, w) => { const hit = l.filter((m) => matches(m, w)); return hit.length ? hit : l.filter((m) => `${m.name} ${m.id} ${m.file}`.toLowerCase().includes(w.toLowerCase().trim())); };
 
-async function setup(ctx, { loader, mc, name, loaderVersion, always = false }) {
+async function setup(ctx, { loader, mc, name, loaderVersion, always = false, note = '' }) {
   const b = L.bases(ctx.env, ctx.platform), root = b.vanilla; if (!fs.existsSync(root)) throw new Error('Der offizielle Minecraft Launcher ist hier nicht eingerichtet (.minecraft fehlt). Er muss einmal gestartet worden sein.');
   if ((await running()).launcher) throw new Error('Der Minecraft Launcher ist gerade offen und würde das neue Profil überschreiben. Bitte den Nutzer, ihn zu schließen, und mach dann weiter.'); const say = step(ctx), label = name || `${LOADER[loader]} ${mc}`, where = L.folderFor(root, label, { mc, loader }), dir = always && where.dir === root && L.mods(root).some((m) => m.on) ? path.join(root, 'soul-profile', label.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 50)) : where.dir;
-  await ask(ctx, `${LOADER[loader]} für Minecraft ${mc} einrichten`, `Neues Profil „${label}“ im Minecraft Launcher\nOrdner: ${dir}${where.because.length ? `\nEigener Ordner, weil im normalen Mods-Ordner Mods für eine andere Version liegen (${where.because.join(', ')}).` : ''}`);
+  await ask(ctx, `${LOADER[loader]} für Minecraft ${mc} einrichten`, `Neues Profil „${label}“ im Minecraft Launcher\nOrdner: ${dir}${where.because.length ? `\nEigener Ordner, weil im normalen Mods-Ordner Mods für eine andere Version liegen (${where.because.join(', ')}).` : ''}${note ? '\n' + note : ''}`);
   say(`${LOADER[loader]} einrichten`, 'on'); const had = L.profileKeys(root); let made; if (loader === 'fabric') made = await L.addFabric(root, mc, loaderVersion, ctx.signal); else made = await installer(ctx, root, loader, mc, loaderVersion); await fsp.mkdir(path.join(dir, 'mods'), { recursive: true });
   const key = 'soul-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-'); await L.saveProfile(root, { key, name: label, version: made.version, gameDir: dir, drop: [...L.profileKeys(root)].filter((k) => !had.has(k)) }); say(`${LOADER[loader]} einrichten`, 'done'); ctx.perms.log({ type: 'minecraft-profile', name: label, version: made.version, dir }); return { launcher: 'Minecraft Launcher', root, key, name: label, dir, mc, loader, loaderVersion: made.loaderVersion, version: made.version };
 }
@@ -131,4 +131,4 @@ const tools = () => [
     },
   },
 ];
-module.exports = { tools, built, setup };
+module.exports = { tools, built, setup, places, pick, title, running, place, ask, LOADER };

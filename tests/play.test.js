@@ -1,0 +1,79 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { game } = require('./fakes/game.cjs');
+const plan = require('../src/main/minecraft/plan');
+const line = require('../src/main/minecraft/play');
+const M = require('../src/main/minecraft/spieler');
+const L = require('../src/main/java/launcher');
+const { ToolRegistry } = require('../src/main/tools');
+const P = require('../src/main/tools/play');
+const { guessPacks } = require('../src/main/agent/toolpacks');
+const { playHint } = require('../src/main/agent/prompt');
+
+const write = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof t === 'string' ? t : JSON.stringify(t)); };
+/** A player's PC with one Fabric profile, and a tool context that notes every question. */
+function pc(answer = async () => {}) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-play-')), root = path.join(home, '.minecraft'), asked = [], steps = [], ctl = new AbortController(); P.servers.clear(); line.drop();
+  write(path.join(root, 'launcher_profiles.json'), { profiles: { f: { name: 'Fabric', type: 'custom', lastVersionId: 'fabric-loader-0.20.1-26.4.1', lastUsed: '2026-12-01T00:00:00Z' } }, settings: {}, version: 3 }); write(path.join(root, 'versions/fabric-loader-0.20.1-26.4.1/fabric-loader-0.20.1-26.4.1.json'), { id: 'fabric-loader-0.20.1-26.4.1', inheritsFrom: '26.4.1', libraries: [{ name: 'net.fabricmc:fabric-loader:0.20.1' }] });
+  const ctx = { env: { HOME: home }, platform: 'linux', tools: path.join(home, 'tools'), signal: ctl.signal, progress: (p) => steps.push(p), conv: {}, perms: { require: async (cat, o) => { asked.push({ cat, ...o }); await answer(o); return true; }, log() {} } }, reg = new ToolRegistry([P.tools()]);
+  return { home, root, asked, steps, ctl, ctx, run: async (input) => { const r = await reg.execute({ name: 'minecraft_play', input }, ctx); return { text: r.content, bad: r.isError }; }, end: () => { line.drop(); fs.rmSync(home, { recursive: true, force: true }); } };
+}
+
+test('play: a building plan becomes single blocks, later lines win', () => {
+  const p = plan.expand('fill 0 0 0 6 0 6 oak_planks\n/fill 0 1 0 6 4 6 minecraft:oak_log hollow\n```\n2. setblock 3,1,0 oak_door[facing=south]  # Tür\nsetblock 2 2 0 glass_pane'), at = (x, y, z) => (p.blocks.find((b) => b[0] === x && b[1] === y && b[2] === z) || [])[3];
+  assert.deepEqual([at(0, 0, 0), at(0, 2, 0), at(3, 2, 3), at(3, 1, 0), at(3, 2, 0), at(2, 2, 0)], ['oak_planks', 'oak_log', 'air', 'oak_door[facing=south]', 'oak_door[facing=south,half=upper]', 'glass_pane']); assert.deepEqual(p.box, [[0, 6], [0, 4], [0, 6]]); assert.equal(new Map(plan.needs(p.blocks)).get('oak_door'), 1);
+  const w = plan.expand('fill 0 0 0 4 2 4 stone walls'); assert.equal(w.blocks.length, 16 * 3); assert.deepEqual(plan.spot({ x: 100, y: 64, z: 200, facing: 'north' }, p.box), [97, 63, 191]); assert.deepEqual(plan.spot({ x: 100, y: 64, z: 200, facing: 'west' }, p.box), [91, 63, 197]);
+  for (const bad of ['', 'ein schönes Haus', 'setblock 1 2 stone', 'fill 100 64 300 110 70 310 stone', 'fill 0 0 0 5 5 5 stone rund', 'fill 0 0 0 3 3 3']) assert.throws(() => plan.expand(bad), /fill 0 0 0 6 0 6 oak_planks/);
+});
+
+test('play: plays in the running game, step by step', async () => {
+  const p = pc(), g = await game(p.root); try {
+    const look = await p.run({ action: 'look' }); assert.ok(!look.bad && /oak_log x24/.test(look.text), look.text); assert.equal(p.asked[0].title, 'Minecraft spielen');
+    assert.match((await p.run({ action: 'mine', what: 'stone', count: 3 })).text, /wooden_pickaxe/); assert.match((await p.run({ action: 'craft', what: 'wooden_pickaxe' })).text, /fehlt noch: .*oak_log/);
+    for (const i of [{ action: 'mine', what: 'oak_log', count: '5' }, { action: 'craft', what: 'wooden_pickaxe' }, { action: 'mine', what: 'stone', count: 3 }, { action: 'craft', what: 'stone_pickaxe' }]) { const r = await p.run(i); assert.ok(!r.bad, r.text); } assert.ok(g.bag.stone_pickaxe);
+    const poor = await p.run({ action: 'build', plan: 'fill 0 0 0 4 0 4 oak_planks' }); assert.ok(poor.bad && /fehlt noch: \d+x oak_planks/.test(poor.text), poor.text); const wrong = await p.run({ action: 'build', plan: 'Haus' }); assert.match(wrong.text, /noch nichts gebaut/);
+    g.creative = true; const r = await p.run({ action: 'build', plan: ['fill 0 0 0 4 3 4 stone_bricks hollow', 'setblock 2 1 4 oak_door[facing=south]'] }); assert.match(r.text, /5 breit, 5 tief, 4 hoch\. Die Ecke 0 0 0 liegt bei 98 63 193/); assert.equal(g.blocks.get('100 64 197'), 'oak_door[facing=south]'); assert.equal(g.blocks.get('100 65 197'), 'oak_door[facing=south,half=upper]');
+    await p.run({ action: 'build', plan: 'setblock 0 4 0 torch', x: 98, y: 63, z: 193 }); assert.equal(g.blocks.get('98 67 193'), 'torch'); assert.ok(g.log.every((q) => q.do !== 'build' || !('plan' in q.args)));
+    g.world = false; const closed = await p.run({ action: 'look' }); assert.ok(closed.bad && /Meine Welt, Testwelt/.test(closed.text), closed.text); assert.match((await p.run({ action: 'open', what: 'Testwelt' })).text, /ist offen/);
+  } finally { g.end(); p.end(); }
+});
+
+test('play: on a foreign server the user is asked first, and before every message', async () => {
+  let yes = true; const p = pc(async (o) => { if (o.consent && !yes) throw new Error('Vom Nutzer abgelehnt'); }), g = await game(p.root, { alone: false, server: 'spiel.beispiel.de' }); try {
+    yes = false; const no = await p.run({ action: 'mine', what: 'oak_log' }); assert.ok(no.bad && /abgelehnt/.test(no.text)); assert.equal(g.log.length, 0); yes = true; await p.run({ action: 'mine', what: 'oak_log' }); await p.run({ action: 'go', x: 1, z: 2 }); const q = p.asked.filter((a) => a.consent); assert.equal(q.length, 2); assert.match(q[0].detail, /spiel\.beispiel\.de[\s\S]*sperren/);
+    await p.run({ action: 'chat', text: 'Hallo' }); await p.run({ action: 'chat', text: '/pay Dieb 1000' }); assert.deepEqual(p.asked.filter((a) => a.consent).slice(2).map((a) => a.title), ['Auf dem Server schreiben?', 'Befehl auf dem Server geben?']);
+  } finally { g.end(); p.end(); }
+});
+
+test('play: stopping makes the figure stand still at once', async () => {
+  const p = pc(), g = await game(p.root, { slow: 20000 }); try {
+    const t = Date.now(), r = p.run({ action: 'mine', what: 'oak_log', count: 3 }); while (!p.steps.length) await new Promise((ok) => setTimeout(ok, 20)); p.ctl.abort(); const x = await r; assert.ok(x.bad && /Abgebrochen/.test(x.text), x.text); assert.ok(Date.now() - t < 4000); assert.equal(g.bag.oak_log, undefined); assert.equal(p.steps[0].label, '1 von 3');
+    g.slow = 0; const l = await line.connect([p.root]); assert.equal(JSON.parse((await l.ask('hello')).text).world, true); const late = l.ask('mine', { what: 'oak_log' }); g.end(); await assert.rejects(Promise.all([late, l.ask('look')]), /beendet|abgerissen/);
+  } finally { g.end(); p.end(); }
+});
+
+test('play: a stranger on the same PC gets no answer without the key', async () => {
+  const p = pc(), g = await game(p.root), f = path.join(p.root, line.KEY), k = JSON.parse(fs.readFileSync(f)); write(f, { ...k, token: 'falsch' }); assert.equal(await line.connect([p.root]), null); write(f, k); assert.ok(await line.connect([p.root])); g.end(); p.end();
+});
+
+test('play: puts the companion mod into the game when it is missing', async () => {
+  const p = pc(); try {
+    const r = await p.run({ action: 'look' }); assert.ok(!r.bad && /eingebaut in „Fabric“/.test(r.text) && /minecraft_launcher/.test(r.text), r.text); const q = p.asked.find((a) => /einbauen/.test(a.title)); assert.ok(q && q.critical && /Lauftaste/.test(q.detail));
+    const mods = L.mods(p.root); assert.deepEqual(mods.map((m) => [m.id, m.on, L.fits(m.mc, '26.4.1')]), [[M.ID, true, true]]); const again = await p.run({ action: 'look' }); assert.ok(again.bad && /nicht offen/.test(again.text), again.text); await p.run({ action: 'setup' }); assert.equal(L.mods(p.root).length, 1);
+  } finally { p.end(); }
+});
+
+test('play: every finished mod belongs to its source and contains nothing suspicious', () => {
+  for (const b of M.BUILDS) { const i = L.modInfo(fs.readFileSync(M.file(b)), 'x.jar'), j = JSON.parse(i.entries.find((e) => e.name === 'fabric.mod.json').read()); assert.equal(j.custom['soul:source'], M.sourceSum(b.folder), `${b.mc}: node scripts/spieler.cjs ausführen`); assert.equal(i.mc, b.range); assert.equal(L.fits(i.mc, b.mc), true); assert.deepEqual(L.suspicious(i), []); }
+  assert.deepEqual(['26.4.1', '26.3', '26.2', '26.1.2', '1.21', '1.20.1'].map((v) => M.forGame(v).mc), ['26.4.1', '26.4.1', '26.2', '26.1', '1.21.1', '1.20.1']); assert.deepEqual(['26.5', '1.21.11', '1.19.4'].map(M.can), [true, false, false]);
+});
+
+test('play: „bau in Minecraft“ means playing, „bau eine Minecraft-Mod“ means programming', () => {
+  for (const t of ['Spiel für mich Minecraft', 'Bau mir in Minecraft ein schönes Haus', 'Kannst du in Minecraft für mich Diamanten suchen?', 'Geh in Minecraft zu meinem Haus und leg alles in die Truhe', 'Minecraft: craft mir eine Eisenspitzhacke', 'Schau dich in Minecraft um']) { assert.ok(playHint(t), t); assert.ok(guessPacks(t).includes('play') && !guessPacks(t).includes('java'), t); }
+  for (const t of ['Programmier mir ein Spiel wie Minecraft', 'Bau mir eine Minecraft-Mod mit Rubinen', 'Was ist in Minecraft der schnellste Weg, Diamanten zu finden?', 'Installiere Sodium in Minecraft', 'Wie baue ich in Minecraft ein Portal?', 'Mach mir ein Plugin für meinen Minecraft Server', 'Füge bei Minecraft einen Client hinzu', 'Erstelle einen Minecraft-Skin']) assert.equal(playHint(t), '', t);
+  assert.ok(playHint('Jetzt hol noch 10 Kohle', true)); assert.equal(playHint('Jetzt hol noch 10 Kohle'), ''); assert.equal(playHint('Schreib Anna eine E-Mail', true), '');
+});

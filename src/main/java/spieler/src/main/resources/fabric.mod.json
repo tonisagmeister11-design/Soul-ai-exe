@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "soul_spieler",
+  "version": "${version}",
+  "name": "Soul Spieler",
+  "description": "Damit kann Soul in deiner Welt für dich spielen. Hört nur auf diesen Computer.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["soul.spieler.Spieler"] },
+  "mixins": ["soul_spieler.mixins.json"],
+  "depends": { "fabricloader": ">=0.15.0", "minecraft": "${minecraft}", "java": ">=17" },
+  "custom": { "soul:source": "${source}" }
+}

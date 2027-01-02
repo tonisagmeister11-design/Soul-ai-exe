@@ -5,7 +5,8 @@ const PACKS = {
   core: { label: 'Grundlagen', tools: ['load_tools', 'open', 'project_open', 'list_files', 'read_file', 'write_file', 'edit_file', 'run_command', 'web_search', 'web_read', 'todo_write', 'memory_save'] },
   code: { label: 'Programmieren: suchen, mehrfach bearbeiten, Git, Server starten, Vorschau testen', tools: ['glob_files', 'grep_search', 'multi_edit', 'show_preview', 'start_process', 'process_control', 'git', 'delete_path', 'file_versions'] },
   java: { label: 'Java und Minecraft: Lehrbuch, Mod oder Plugin anlegen, Klassen jeder Version nachschlagen, bauen, testen, auf neue Versionen umstellen', tools: ['java_project', 'minecraft_guide', 'java_api', 'minecraft_lookup', 'java_build', 'minecraft_upgrade', 'java_setup', 'pixel_image'] },
-  launcher: { label: 'Minecraft spielen: Launcher öffnen, Mods, Clients, Shader suchen, einbauen, tauschen, ausschalten, eigene Mod ins Spiel', tools: ['minecraft_launcher', 'minecraft_mods'] },
+  play: { label: 'Minecraft für den Nutzer spielen: Figur steuern, abbauen, craften, bauen, kämpfen', tools: ['minecraft_play'] },
+  launcher: { label: 'Minecraft einrichten: Launcher öffnen, Mods, Clients, Shader suchen, einbauen, tauschen, ausschalten, eigene Mod ins Spiel', tools: ['minecraft_launcher', 'minecraft_mods'] },
   build: { label: 'Programme bauen: Compiler installieren, EXE/JAR erstellen, EXE komprimieren, ZIP', tools: ['detect_toolchains', 'install_toolchain', 'build_executable', 'compress_exe', 'create_archive', 'extract_archive'] },
   pc: { label: 'PC bedienen: Bildschirm sehen, Maus, Tastatur, zeichnen, Fenster', tools: ['screen_look', 'mouse', 'keyboard', 'draw', 'window', 'system_info'] },
   browser: { label: 'Webseiten wie ein Mensch bedienen: öffnen, lesen, klicken, tippen, scrollen; Bilder suchen und speichern', tools: ['browser_open', 'browser_look', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'web_images'] },
@@ -40,7 +41,9 @@ const HINTS = [
 // first request, everything Soul has read ahead of time would have to be read again (about a minute on a PC without graphics card).
 const BASE = ['pc', 'browser', 'agents'];
 
-function guessPacks(text) { const t = String(text || ''); return HINTS.filter(([, re]) => re.test(t)).map(([p]) => p); }
+const PROGRAMMING = new Set(['code', 'java', 'build', 'design', 'design3d', 'skills', 'models']);
+/** Which packs a request needs. playing: Minecraft is being played in this conversation; then no programming tools distract the brain. */
+function guessPacks(text, playing = false) { const t = String(text || ''), l = HINTS.filter(([, re]) => re.test(t)).map(([p]) => p); return require('./prompt').wantsPlay(t, playing) ? ['play', 'launcher', ...l.filter((p) => p !== 'launcher' && !PROGRAMMING.has(p))] : l; }
 /** What is always there comes first, everything else is added behind it: the engine then keeps what it has already read. */
 const SEQUENCE = ['core', ...BASE, ...ORDER.filter((p) => p !== 'core' && !BASE.includes(p))];
 function toolNames(packs) { const set = new Set(); for (const p of SEQUENCE) if (p === 'core' || packs.has(p)) for (const t of PACKS[p].tools) set.add(t); return set; }

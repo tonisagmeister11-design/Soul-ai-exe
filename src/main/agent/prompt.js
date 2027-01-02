@@ -62,8 +62,17 @@ function mailHint(t, mail, named) {
   return `${sure} Schreibe sie jetzt mit mail_send${REPLY.test(t) ? ', dabei reply_to = Nummer der E-Mail oder Name des Absenders' : FORWARD.test(t) ? ', dabei forward = Nummer der E-Mail' : ', dabei to = Name oder Adresse und subject = ein kurzer Betreff'}. Den Text formulierst du selbst aus dem, was der Nutzer sagt, als käme er vom Nutzer: eine Anrede, ganze Sätze, ein Gruß${mail.name ? ` mit dem Namen ${mail.name.split(' ')[0]} (der Nutzer heißt ${mail.name})` : ''}.${/\b(er|sie|ihr)\b.{0,12}\bsoll(en|t)?\b|\bsoll(en)? (er|sie)\b/i.test(t) ? ' „Er soll“ oder „sie soll“ ist in der E-Mail eine Bitte an den Empfänger: „Bitte …“, nicht „ich …“.' : ''} Der Nutzer sieht die E-Mail vor dem Senden und kann sie ändern. Keine Programme oder Dateien dafür öffnen.`;
 }
 
+/** „Bau mir in Minecraft ein Haus“ means playing, „bau mir eine Minecraft-Mod“ means programming. playing: the conversation is already about a running game */
+const NO_PLAY = /\b(mods?|plug-?ins?|data-?packs?|mod-?packs?|clients?|shader\w*|launcher|fabric|neoforge|forge|paper|spigot|java|code|coden|texturen?\w*|texture\w*|skins?|seeds?|websei\w*|videos?|youtube|profile?|install\w*|aktualisier\w*|update|eula)\b|programmier|skript|(spiel|game|klon|clone|kopie)\w*\s+(so\s+)?(wie|ähnlich|im stil)|\bwie minecraft\b|nachbau|(server|welt)\s+(einricht|aufsetz|erstell|host)/i;
+const PLAY_ACT = /(?<!\p{L})(spiel\p{L}*|bau\p{L}*|errichte\p{L}*|geh|gehe|lauf\p{L}*|komm|hol|hole|holst|holen|samm(el|le)\p{L}*|farm\p{L}*|besorg\p{L}*|such\p{L}*|finde|grab\p{L}*|abbau\p{L}*|hack\p{L}*|fäll\p{L}*|craft\p{L}*|stell\p{L}*|schmelz\p{L}*|koch\p{L}*|kämpf\p{L}*|töte\p{L}*|besieg\p{L}*|schlaf\p{L}*|pflanz\p{L}*|ernte\p{L}*|folg\p{L}*|erkund\p{L}*|überleb\p{L}*|steuer\p{L}*|setz\p{L}*|leg\p{L}*|iss|züchte\p{L}*|zähm\p{L}*|mach\p{L}*|nimm|öffne\p{L}* (die|meine|eine) (\p{L}+ )?(welt|truhe)|(schau|sieh|guck)\p{L}* dich)(?!\p{L})/iu;
+const ASKS = /^\s*(was|wer|wie|wo|wann|warum|wieso|welche[rsnm]?|gibt es|ist|sind|hat|kennst|weißt|erklär\w*|erzähl\w*|kann man|stimmt)\b/i;
+function wantsPlay(t, playing = false) { t = String(t || ''); if (!t || t.length > 900 || NO_PLAY.test(t)) return false; if (playing) return PLAY_ACT.test(t) && !/\b(datei|ordner|e-?mail|browser|google|programm|pc|computer)\b/i.test(t); return /minecraft/i.test(t) && PLAY_ACT.test(t) && !ASKS.test(t); }
+function playHint(t, playing) {
+  if (!wantsPlay(t, playing)) return ''; return `Der Nutzer will, dass du in seinem Minecraft spielst. Dafür ist minecraft_play da: zuerst action look, dann Schritt für Schritt handeln und nach jedem Ergebnis entscheiden, was als Nächstes kommt. Keine Mod und keine Dateien schreiben.${/(?<!\p{L})(bau|errichte|haus|hütte|turm|burg|schloss|brücke|mauer|stall|villa|tempel|statue)/iu.test(t) ? ' Gebäude baust du mit action build: Entwirf sie selbst im plan, mit Boden, Wänden, Dach, Tür, Fenstern, Licht und mehreren Materialien, die zusammenpassen. Eine Tür ist 2 hoch und braucht eine Öffnung, in der nur sie steht; davor und dahinter bleibt es frei. Im Überlebensmodus sagt dir build, welches Material noch fehlt.' : ''} Überlebensmodus von vorn: Holz mit mine, Bretter, Werkbank, wooden_pickaxe craften, Stein für stone_pickaxe, dann Kohle und Eisen.`;
+}
+
 /** Per-turn context, appended to the user message instead of changing the system prompt. */
-function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], agents = '', minecraft = '', mail = '' } = {}) {
+function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], agents = '', minecraft = '', mail = '', play = '' } = {}) {
   const s = ctx.store.get(), prj = ctx.projects.active(), mems = ctx.memory.relevantFor(userText, 5);
   const lines = [
     `Zeit: ${new Date().toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })}`,
@@ -78,9 +87,9 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   const term = askedTerm(userText); if (term) lines.push(`Kennst du „${term}“ sicher, antworte sofort. Sonst suche nur nach diesem Wort, ohne eigene Vermutungen in die Suche zu schreiben.`);
   if (agents) lines.push('Laufende Agenten: ' + agents);
   const instr = projectInstructions(prj); if (instr) lines.push('Projektanweisungen (SOUL.md):', instr);
-  if (mail) lines.push(mail); if (minecraft) lines.push(minecraft);
+  if (mail) lines.push(mail); if (play) lines.push(play); if (minecraft) lines.push(minecraft);
   if (planMode) lines.push('PLANMODUS: Erst nur lesen und suchen, dann mit present_plan einen Plan vorlegen. Vor der Freigabe nichts ändern.');
   return `<kontext>\n${lines.join('\n')}\n</kontext>`;
 }
 
-module.exports = { systemPrompt, contextBlock, needsLookup, justAsking, pastYear, mailHint };
+module.exports = { systemPrompt, contextBlock, needsLookup, justAsking, pastYear, mailHint, wantsPlay, playHint };

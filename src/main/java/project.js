@@ -6,6 +6,7 @@ const path = require('path');
 const { get } = require('./setup');
 
 const GRADLE = { version: '9.9.4', sha256: 'b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b' };
+const WRAPPER = `distributionBase=GRADLE_USER_HOME\ndistributionPath=wrapper/dists\ndistributionSha256Sum=${GRADLE.sha256}\ndistributionUrl=https\\://services.gradle.org/distributions/gradle-${GRADLE.version}-bin.zip\nnetworkTimeout=30000\nvalidateDistributionUrl=true\nzipStoreBase=GRADLE_USER_HOME\nzipStorePath=wrapper/dists\n`;
 const num = (v) => v.split(/[.+-]/).map((x) => (/^\d+$/.test(x) ? +x : -1));
 const cmp = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
 const stable = (v) => !/alpha|beta|rc|pre|snapshot|-M\d/i.test(v);
@@ -64,7 +65,7 @@ const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 /** All files of the frame as { path: content }, plus notes for the brain. */
 function files(kind, v, o) {
   const { id, pkg, main } = o.names, title = o.name, desc = o.description || '', dir = `src/main/java/${pkg.replace(/\./g, '/')}`, f = { '.gitignore': IGNORE, 'settings.gradle': '', 'gradle.properties': PROPS }, notes = [];
-  const wrapper = `distributionBase=GRADLE_USER_HOME\ndistributionPath=wrapper/dists\ndistributionSha256Sum=${GRADLE.sha256}\ndistributionUrl=https\\://services.gradle.org/distributions/gradle-${GRADLE.version}-bin.zip\nnetworkTimeout=30000\nvalidateDistributionUrl=true\nzipStoreBase=GRADLE_USER_HOME\nzipStorePath=wrapper/dists\n`; f['gradle/wrapper/gradle-wrapper.properties'] = wrapper;
+  f['gradle/wrapper/gradle-wrapper.properties'] = WRAPPER;
   if (kind === 'programm') {
     f['settings.gradle'] = `rootProject.name = '${q(id)}'\n`;
     f['build.gradle'] = `plugins {\n\tid 'application'\n}\n\ngroup = '${pkg}'\nversion = '1.0.0'\n\nrepositories {\n\tmavenCentral()\n}\n\ndependencies {\n\ttestImplementation 'org.junit.jupiter:junit-jupiter:${v.junit}'\n\ttestRuntimeOnly 'org.junit.platform:junit-platform-launcher'\n}\n\napplication {\n\tmainClass = '${pkg}.Main'\n}\n\n${compile(v.java)}\njar {\n\tmanifest { attributes 'Main-Class': '${pkg}.Main' }\n}\n\ntasks.named('run') {\n\tstandardInput = System.in\n}\n\ntasks.named('test') {\n\tuseJUnitPlatform()\n}\n`;
@@ -110,4 +111,4 @@ function files(kind, v, o) {
 }
 const LABEL = { programm: 'Java-Programm', fabric: 'Fabric-Mod', neoforge: 'NeoForge-Mod', forge: 'Forge-Mod', paper: 'Paper-Plugin' };
 const wrapperDir = () => [process.resourcesPath && path.join(process.resourcesPath, 'gradle-wrapper'), path.join(__dirname, '..', '..', '..', 'resources', 'gradle-wrapper')].find((d) => d && fs.existsSync(path.join(d, 'gradle-wrapper.jar')));
-module.exports = { FORGE, minecraft, versions, files, names, cmp, LABEL, GRADLE, wrapperDir, open };
+module.exports = { FORGE, minecraft, versions, files, names, cmp, LABEL, GRADLE, WRAPPER, wrapperDir, open };
