@@ -21,7 +21,7 @@ function survey(blocks, { home = true } = {}) {
   };
   const lacks = [], rooms = new Map(); for (let y = lo[1]; y <= hi[1]; y++) { const r = room(y, true); if (r.length > 1) rooms.set(y, r); }
   const first = rooms.size ? Math.min(...rooms.keys()) : null;
-  if (first === null) { const mass = all.filter((b) => b[1] === lo[1] + 1).length, area = (hi[0] - lo[0] + 1) * (hi[2] - lo[2] + 1); lacks.push(mass > area * 0.8 && area > 9 ? 'Räume: Innen ist alles ausgefüllt, nimm für die Wände walls statt voller Blöcke' : 'Wände, die rundherum geschlossen sind'); } else {
+  if (first === null) { const mass = all.filter((b) => b[1] === lo[1] + 1).length, area = (hi[0] - lo[0] + 1) * (hi[2] - lo[2] + 1); lacks.push(mass > area * 0.8 && area > 9 ? `ein Raum: Innen ist alles ausgefüllt. „fill ${lo[0] + 1} ${lo[1] + 1} ${lo[2] + 1} ${hi[0] - 1} ${Math.max(hi[1], lo[1] + 1)} ${hi[2] - 1} air“ macht innen frei und lässt die Wände stehen` : 'Wände, die rundherum geschlossen sind'); } else {
     let top = first; while (rooms.has(top + 1)) top++; const cells = rooms.get(first), over = cells.map(([x, z]) => { for (let y = first + 1; y <= hi[1]; y++) if (full(x, y, z)) return y; return null; }), holes = cells.filter((c, i) => over[i] === null), low = Math.min(...over.filter((v) => v !== null));
     if (top - first + 1 < 3 && !(holes.length < cells.length && low - first >= 3)) lacks.push(`höhere Wände: Sie gehen nur von Höhe ${first} bis ${top}, ein Raum braucht mindestens 3`); else if (Number.isFinite(low) && low > top + 1) lacks.push(`die Wand zwischen Höhe ${top} und dem Dach auf Höhe ${low}, dort ist es ringsum offen`);
     if (holes.length === cells.length) lacks.push(`ein Dach über dem Raum, ab Höhe ${top + 1}`); else if (holes.length) lacks.push(`Dach an ${holes.length} Stellen, zum Beispiel über ${holes[0][0]} ${holes[0][1]} (x z)`);
@@ -38,7 +38,7 @@ const sites = new WeakMap();
 /** Where the plan goes: to the place the brain names, to the building it has begun, or in front of the figure. */
 function anchor(conv, now, box, given) {
   const old = conv && sites.get(conv), want = wish(conv), near = old && old.world === (now.name || '') && Math.hypot(now.x - old.at[0], now.z - old.at[2]) < 90, other = near && want !== old.want && ANOTHER.test(want);
-  if (given) { const same = near && !other && given.every((v, i) => v + box[i][0] <= old.hi[i] + 6 && v + box[i][1] >= old.lo[i] - 6); return { at: given, site: same ? old : null, same: same && given.every((v, i) => v === old.at[i]) }; }
+  if (given) { const same = near && !other && given.every((v, i) => v + box[i][0] <= old.hi[i] + 6 && v + box[i][1] >= old.lo[i] - 6); return { given: true, at: given, site: same ? old : null, same: same && given.every((v, i) => v === old.at[i]) }; }
   if (near && !other) return { at: old.at, site: old, same: true };
   const at = plan.spot(now, box); if (other) while ([0, 2].every((i) => at[i] + box[i][0] <= old.hi[i] + 2 && at[i] + box[i][1] >= old.lo[i] - 2)) at[0]++; return { at, site: null, same: false };
 }
@@ -47,7 +47,7 @@ function built(conv, now, a, blocks) {
   const s = a.site || { at: a.at, world: now.name || '', want: wish(conv), map: new Map(), lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
   for (const b of blocks) { const p = [0, 1, 2].map((i) => b[i] + a.at[i]), k = key(p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]); if (b[3] === 'air') s.map.delete(k); else s.map.set(k, b[3]); p.forEach((v, i) => { s.lo[i] = Math.min(s.lo[i], v); s.hi[i] = Math.max(s.hi[i], v); }); } if (conv) sites.set(conv, s);
   const want = wish(conv) || '', about = BUILDING.test(want) ? want : ''; if (!about) return ''; const m = survey(s.map, { home: HOME.test(about) }); if (!m) return '';
-  return `\nGemessen: Der ganze Bau ist bisher ${m.size[0]} breit, ${m.size[2]} tief, ${m.size[1]} hoch. Blöcke je Höhe: ${m.rows}. ${m.lacks.length ? `Es fehlt noch: ${m.lacks.join('; ')}. Baue das gleich mit weiter, in einem plan mit allen Zeilen.` : 'Wände, Dach und Eingang sind da.'}`;
+  return `\nGemessen: Der ganze Bau ist bisher ${m.size[0]} breit, ${m.size[2]} tief, ${m.size[1]} hoch. Blöcke je Höhe: ${m.rows}. ${m.lacks.length ? `Es fehlt noch: ${m.lacks.join('; ')}. Baue das gleich weiter, ab derselben Ecke, mit höchstens 8 Zeilen.` : 'Wände, Dach und Eingang sind da.'}`;
 }
 
 module.exports = { survey, anchor, built, wish };

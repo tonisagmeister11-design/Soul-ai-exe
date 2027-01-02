@@ -97,7 +97,7 @@ async function runLoop(o) {
     const text = r.text.trim();
     const msg = { role: 'assistant', content: r.text || '' };
     if (r.reasoning) msg.reasoning_content = r.reasoning;
-    if (calls.length) msg.tool_calls = calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input || {}) } }));
+    if (calls.length) msg.tool_calls = calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify((early && early.id === c.id && registry.get(c.name).short ? registry.get(c.name).short(c.input) : c.input) || {}) } }));
 
     if (!calls.length) {
       if (!text && nudges++ < 2) { sink.discard(msgId); conv.messages.push({ role: 'user', content: '[System] Deine letzte Antwort war leer. Rufe jetzt das nächste Werkzeug auf oder antworte dem Nutzer.' }); continue; }

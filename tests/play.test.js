@@ -96,5 +96,8 @@ test('play: what stands is measured, and the next part belongs to the same build
     const b = await p.run({ action: 'build', plan: 'fill 1 61 1 5 63 5 oak_log walls' }); assert.match(b.text, /Gleicher Bau wie eben[\s\S]*4 hoch[\s\S]*ein Dach über dem Raum, ab Höhe 64/); assert.equal(new Set([...g.blocks.keys()].map((k) => k.split(' ')[0])).size, 5);
     p.ctx.conv.messages.push({ role: 'user', content: 'Mach einen Zaun drumherum' }); const f = await p.run({ action: 'build', plan: 'fill -1 61 -1 7 61 7 oak_fence walls' }); assert.ok(!/Gemessen/.test(f.text) && /Gleicher Bau/.test(f.text)); const before = g.blocks.size;
     p.ctx.conv.messages.push({ role: 'user', content: 'Bau noch ein zweites Haus' }); const n = await p.run({ action: 'build', plan: 'fill 0 0 0 4 0 4 stone' }); assert.match(n.text, /Die Ecke 0 0 0 liegt bei/); assert.equal(g.blocks.size, before + 25);
+    // seen with Soul Basis: a solid block instead of walls. Soul says how to clear it, and a plan of nothing but air does it
+    p.ctx.conv = { messages: [{ role: 'user', content: 'Bau mir ein Haus' }] }; await assert.rejects(p.run({ action: 'build', plan: 'fill 0 1 0 4 3 4 air' }), /schon frei/); await p.run({ action: 'build', plan: 'fill 0 0 0 4 0 4 stone' });
+    const solid = await p.run({ action: 'build', plan: 'fill 0 1 0 4 3 4 cobblestone' }), clear = /„(fill [^“]* air)“/.exec(solid.text)[1]; assert.equal(clear, 'fill 1 1 1 3 3 3 air'); const open = await p.run({ action: 'build', plan: clear }); assert.ok(!/ausgefüllt/.test(open.text), open.text); assert.match(open.text, /Es fehlt noch: ein Dach über dem Raum/);
   } finally { g.end(); p.end(); }
 });

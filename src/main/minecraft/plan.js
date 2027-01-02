@@ -19,7 +19,7 @@ function line(raw) {
   if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > MOST * 3) return `„${raw.slice(0, 60)}“ ist zu groß`; return { lo, hi, block, mode, fill };
 }
 /** The same fill again and again, only with other numbers: the brain has lost itself and would go on like this for a long time. */
-const SAME = 16; function circling(lines) { let n = 0, was = ''; for (const l of lines) { const k = l.fill ? `${l.block} ${l.mode}` : ''; n = k && k === was ? n + 1 : 1; was = k; if (k && n >= SAME) return `Der Plan dreht sich im Kreis: ${SAME} Zeilen fill … ${l.block} hintereinander. Ein fill deckt eine ganze Fläche oder alle vier Wände auf einmal ab, ein Haus braucht davon nur wenige: für den Boden, für die Wände (walls) und für das Dach. Tür, Fenster und Licht kommen mit setblock dazu`; } return ''; }
+const SAME = 16; function circling(lines) { let n = 0, was = ''; for (const l of lines) { const k = l.fill ? `${l.block} ${l.mode}` : ''; n = k && k === was ? n + 1 : 1; was = k; if (k && n >= SAME) return `Der Plan dreht sich im Kreis: ${SAME} Zeilen fill … ${l.block} hintereinander. Ein fill deckt eine ganze Fläche oder alle vier Wände auf einmal ab, ein Haus braucht davon nur wenige: für den Boden, für die Wände (walls) und für das Dach. Tür, Fenster und Licht kommen mit setblock dazu. ${/^air/.test(l.block) ? 'Der Platz ist schon frei, air brauchst du nur für Öffnungen. ' : ''}Schreibe jetzt einen neuen plan mit höchstens 4 Zeilen, nur für Boden und Wände, das Dach kommt im nächsten Aufruf`; } return ''; }
 /** While the plan is still being written: can it only fail? */
 function stuck(text) { const l = list(/\n[^\n]*$/.test(String(text || '')) ? String(text).replace(/\n[^\n]*$/, '') : '').map(line); return (l.length >= 3 && l.slice(0, 3).every((x) => typeof x === 'string')) || !!circling(l); }
 
@@ -37,7 +37,7 @@ function expand(text) {
   // the game itself adds the upper half of a door and the second half of a bed when one puts them down by hand
   for (const b of blocks) { const s = state(b[3]), id = name(b); if (TWO_HIGH.test(id) && s.half !== 'upper') { const up = at.get(`${b[0]} ${b[1] + 1} ${b[2]}`), t = `${id}[${Object.entries({ ...s, half: 'upper' }).map((x) => x.join('=')).join(',')}]`; if (!up) at.set(`${b[0]} ${b[1] + 1} ${b[2]}`, [b[0], b[1] + 1, b[2], t]); else if (name(up) !== id || state(up[3]).half !== 'upper') up[3] = t; } }
   const all = [...at.values()]; if (all.length > MOST) throw new Error(`Der Bauplan hat ${all.length} Blöcke, höchstens ${MOST} gehen auf einmal. Teile ihn auf.`);
-  if (bad.length) throw new Error(`Im Bauplan stimmt etwas nicht, es wurde noch nichts gebaut:\n${bad.slice(0, 8).join('\n')}\nSo sehen richtige Zeilen aus, erst die Zahlen, dann der Block:\nfill 2 0 1 7 0 5 stone_bricks\nfill 2 1 1 7 4 5 bricks walls\nsetblock 4 1 5 oak_door[facing=south]`); if (!all.some((b) => b[3] !== 'air')) throw new Error('Der Bauplan ist leer. Schreibe in plan Zeilen wie: fill 2 0 1 7 0 5 stone_bricks');
+  if (bad.length) throw new Error(`Im Bauplan stimmt etwas nicht, es wurde noch nichts gebaut:\n${bad.slice(0, 8).join('\n')}\nSo sehen richtige Zeilen aus, erst die Zahlen, dann der Block:\nfill 2 0 1 7 0 5 stone_bricks\nfill 2 1 1 7 4 5 bricks walls\nsetblock 4 1 5 oak_door[facing=south]`); if (!all.length) throw new Error('Der Bauplan ist leer. Schreibe in plan Zeilen wie: fill 2 0 1 7 0 5 stone_bricks');
   const box = [0, 1, 2].map((i) => [Math.min(...all.map((b) => b[i])), Math.max(...all.map((b) => b[i]))]); return { blocks: all, box, lines: n };
 }
 
