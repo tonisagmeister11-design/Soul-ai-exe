@@ -16,7 +16,7 @@ class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name 
  * make the template drop all earlier thoughts, and the engine would have to read the whole task again.
  */
 /** The smallest brains copy what they wrote last. While they write a mail, the earlier ones are therefore left out. */
-function unwritten(messages) {
+function withoutMails(messages) {
   const says = (m) => m.role === 'user' && !/^\[(System|Selbstkontrolle)\]/.test(textOf(m.content)), now = messages.findLastIndex(says), gone = new Set(), out = []; let cut = false; const done = () => { if (cut) out.push({ role: 'assistant', content: 'Erledigt.' }); cut = false; };
   messages.forEach((m, i) => { if (i >= now) { done(); return out.push(m); } if (m.role === 'assistant' && (m.tool_calls || []).some((c) => c.function.name === 'mail_send')) { m.tool_calls.forEach((c) => gone.add(c.id)); cut = true; return; } if (m.role === 'tool' && gone.has(m.tool_call_id)) return; if (cut && m.role === 'assistant' && !(m.tool_calls || []).length) return done(); if (cut && says(m)) done(); if (!cut) out.push(m); });
   return out;
@@ -72,7 +72,7 @@ async function runLoop(o) {
     const msgId = 'a' + Date.now().toString(36) + step;
     sink.start({ msgId, step });
     const body = {
-      messages: [{ role: 'system', content: conv.system }, ...asSent(o.params.exact && /mini/.test(ep.base || '') ? unwritten(conv.messages) : conv.messages)],
+      messages: [{ role: 'system', content: conv.system }, ...asSent(o.params.exact && /mini/.test(ep.base || '') ? withoutMails(conv.messages) : conv.messages)],
       tools: toolDefs(registry, conv.packs, o.allow), parallel_tool_calls: true,
       ...sampling(ep, o.params.temperature, o.params.exact), max_tokens: maxOut, cache_prompt: true, ...thinkingParams(ep, o.params.thinking, Math.min(think, Math.floor(maxOut * 0.7))),
     };
@@ -231,4 +231,4 @@ async function summarize(o, ep, tailBudget, room = false) {
   conv.compactions = (conv.compactions || 0) + 1; conv.lastContextTokens = 0;
 }
 
-module.exports = { runLoop, asSent, unwritten, Cancelled, thinkingBudget, thinkingParams, sampling, summarize, toolDefs, clip, textOf };
+module.exports = { runLoop, asSent, withoutMails, Cancelled, thinkingBudget, thinkingParams, sampling, summarize, toolDefs, clip, textOf };
