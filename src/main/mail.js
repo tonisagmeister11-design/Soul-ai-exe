@@ -145,10 +145,10 @@ class Mail {
   async look({ account, folder, query, from, subject, unread, days, limit = 10, preview = 0 } = {}, signal) {
     const acc = this.account(account), max = Math.max(1, Math.min(30, limit));
     return this.imap(acc, async (c) => {
-      const box = await this.folder(c, folder), info = await c.mailboxOpen(box, { readOnly: true }); if (!info.exists) return { acc, box, total: 0, items: [] };
+      const box = await this.folder(c, folder), info = await c.mailboxOpen(box, { readOnly: true }); if (!info.exists) return { acc, box, total: 0, exists: 0, items: [] };
       const q = {}; if (unread) q.seen = false; if (from) q.from = from; if (subject) q.subject = subject; if (days) q.since = new Date(Date.now() - days * 864e5); if (query) q.or = [{ from: query }, { to: query }, { subject: query }, { body: query }];
       let uids = null; const fields = { uid: true, flags: true, envelope: true, internalDate: true, bodyStructure: true };
-      if (Object.keys(q).length) { uids = await c.search(q, { uid: true }).catch(() => false); if (!Array.isArray(uids)) uids = await this.byHand(c, info, q, query); } const total = uids ? uids.length : info.exists; if (!total) return { acc, box, total, items: [] };
+      if (Object.keys(q).length) { uids = await c.search(q, { uid: true }).catch(() => false); if (!Array.isArray(uids)) uids = await this.byHand(c, info, q, query); } const total = uids ? uids.length : info.exists; if (!total) return { acc, box, total, exists: info.exists, items: [] };
       const range = uids ? [uids.sort((a, b) => b - a).slice(0, max).join(','), { uid: true }] : [`${Math.max(1, info.exists - max + 1)}:*`, {}], items = [];
       const raw = new Map(); for await (const m of c.fetch(range[0], fields, range[1])) { const r = this.row(acc, box, m); raw.set(r, m); items.push(r); } const l = items.sort((a, b) => b.ts - a.ts || b.uid - a.uid).slice(0, max);
       for (const r of l.slice(0, preview)) { const t = await this.textOf(c, raw.get(r), { text: 6000, html: 120000 }).catch((e) => { if (signal && signal.aborted) throw e; return null; }); if (t) { r.start = t.text.replace(/\s+/g, ' ').trim(); r.hosts = t.hosts; r.trick = tricky(t.text); } } return { acc, box, total, items: l };

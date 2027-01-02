@@ -4,7 +4,7 @@ const net = require('net');
 const ENV = (m) => { const a = (v) => { const x = /^(.*?) ?<(.+)@(.+)>$/.exec(v); return `(("${x[1]}" NIL "${x[2]}" "${x[3]}"))`; }; return `("Sat, 02 Jan 2027 10:00:00 +0000" "${m.subject}" ${a(m.from)} ${a(m.from)} ${a(m.from)} ${a(m.to || 'Max <max@post.test>')} NIL NIL NIL "<${m.uid}@post.test>")`; };
 /** Just enough IMAP for the client: login, folders, select, search, fetch, append. */
 function imapServer(boxes) {
-  const log = [], saved = []; const srv = net.createServer((s) => {
+  const log = [], saved = []; const srv = net.createServer((s) => { s.setNoDelay(true);
     let buf = '', lit = null, box = null; const w = (t) => s.write(t + '\r\n'); s.on('error', () => {}); w('* OK [CAPABILITY IMAP4rev1 SPECIAL-USE UIDPLUS] bereit');
     const struct = (m) => (m.file ? `(("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "8BIT" ${Buffer.byteLength(m.text)} 1 NIL NIL NIL)("APPLICATION" "OCTET-STREAM" ("NAME" "${m.file}") NIL NIL "BASE64" 8 NIL ("ATTACHMENT" ("FILENAME" "${m.file}")) NIL) "MIXED" ("BOUNDARY" "x") NIL NIL)` : `("TEXT" "${m.html ? 'HTML' : 'PLAIN'}" ("CHARSET" "utf-8") NIL NIL "8BIT" ${Buffer.byteLength(m.html || m.text)} 1 NIL NIL NIL)`);
     const run = (line) => {
@@ -25,7 +25,7 @@ function imapServer(boxes) {
   }); return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok({ srv, port: srv.address().port, log, saved })));
 }
 function smtpServer() {
-  const got = []; const srv = net.createServer((s) => { let data = null, env = {}, buf = ''; const w = (t) => s.write(t + '\r\n'); s.on('error', () => {}); w('220 hallo'); s.on('data', (d) => { buf += d; for (;;) { const e = buf.indexOf('\r\n'); if (e < 0) return; const l = buf.slice(0, e); buf = buf.slice(e + 2); if (data !== null) { if (l === '.') { got.push({ ...env, data }); data = null; env = {}; w('250 ok'); } else data += l + '\n'; continue; } if (/^EHLO/i.test(l)) { w('250-hallo'); w('250 AUTH PLAIN'); } else if (/^AUTH/i.test(l)) w(l.includes(Buffer.from('\0max@post.test\0geheim').toString('base64')) ? '235 drin' : '535 falsch'); else if (/^MAIL/i.test(l)) { env.to = []; w('250 ok'); } else if (/^RCPT/i.test(l)) { env.to.push(/<(.+)>/.exec(l)[1]); w('250 ok'); } else if (/^DATA/i.test(l)) { data = ''; w('354 los'); } else if (/^QUIT/i.test(l)) { w('221 tschüss'); s.end(); } else w('250 ok'); } }); });
+  const got = []; const srv = net.createServer((s) => { s.setNoDelay(true); let data = null, env = {}, buf = ''; const w = (t) => s.write(t + '\r\n'); s.on('error', () => {}); w('220 hallo'); s.on('data', (d) => { buf += d; for (;;) { const e = buf.indexOf('\r\n'); if (e < 0) return; const l = buf.slice(0, e); buf = buf.slice(e + 2); if (data !== null) { if (l === '.') { got.push({ ...env, data }); data = null; env = {}; w('250 ok'); } else data += l + '\n'; continue; } if (/^EHLO/i.test(l)) { w('250-hallo'); w('250 AUTH PLAIN'); } else if (/^AUTH/i.test(l)) w(l.includes(Buffer.from('\0max@post.test\0geheim').toString('base64')) ? '235 drin' : '535 falsch'); else if (/^MAIL/i.test(l)) { env.to = []; w('250 ok'); } else if (/^RCPT/i.test(l)) { env.to.push(/<(.+)>/.exec(l)[1]); w('250 ok'); } else if (/^DATA/i.test(l)) { data = ''; w('354 los'); } else if (/^QUIT/i.test(l)) { w('221 tschüss'); s.end(); } else w('250 ok'); } }); });
   return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok({ srv, port: srv.address().port, got })));
 }
 const INBOX = () => [
