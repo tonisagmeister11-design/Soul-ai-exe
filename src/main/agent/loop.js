@@ -60,7 +60,7 @@ function advised(conv, has) {
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, unbuilt = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0, unsent = 0, drafted = false, force = ''; const count = new Map(), proof = new Proof();
+  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, unbuilt = 0, refused = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0, unsent = 0, drafted = false, force = ''; const count = new Map(), proof = new Proof();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -159,8 +159,10 @@ async function runLoop(o) {
       else if (Object.values(c.input).some((v) => typeof v === 'string' && v.includes(H.CUT))) res = { content: 'Dein Text enthält den Platzhalter einer gekürzten Anzeige. Schreibe den Inhalt vollständig aus, lies dafür bei Bedarf die Datei mit read_file.', isError: true };
       else {
         const pack = packOf(c.name); if (pack && pack !== 'core') conv.packs.add(pack);
-        if (o.allow && !o.allow.has(c.name)) res = { content: 'Dieses Werkzeug steht dir nicht zur Verfügung.', isError: true };
+        const no = o.refuse && o.refuse(c.name);
+        if (no) { if (++refused > 3) blocked++; res = { content: no, isError: true }; } else if (o.allow && !o.allow.has(c.name)) res = { content: 'Dieses Werkzeug steht dir nicht zur Verfügung.', isError: true };
         else res = await registry.execute({ id: c.id, name: c.name, input: c.input }, o.makeCtx({ id: c.id, name: c.name, conv, signal, progress: (d) => sink.toolProgress(c.id, d) }));
+        if (c.name === 'agents_status' && times > 2 && !/\[(done|stopped|scheduled|failed)/.test(textOf(res.content))) { blocked++; res = { content: textOf(res.content) + '\nSie arbeiten noch. Nachfragen macht sie nicht schneller, der Bericht kommt von selbst. Sag dem Nutzer jetzt in einem Satz, dass sie daran arbeiten, und höre damit auf.', isError: true }; }
         const changed = changes(c.name, res, times); if (changed) for (let i = recent.length - 2; i >= 0; i--) { const n = recent[i].split(' ')[0], t = registry.get(n); if (t && /^(code|build)$/.test(t.kind) && !WRITES.test(n)) recent.splice(i, 1); } // other files: building, testing and running again is no repetition
         const more = proof.add(c.name, c.input, res, textOf(res.content), changed); if (more && typeof res.content === 'string') res = { ...res, content: res.content + more }; if (more && proof.stuck) blocked = 2;
         if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { if (times === 1) blocked = 0; if (MAKES.test(c.name)) made++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense

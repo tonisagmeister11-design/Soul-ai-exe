@@ -104,6 +104,9 @@ const tools = () => [
     schema: z.object({ action: z.enum(['status', 'open', 'setup']), launcher: z.string().optional(), loader: z.enum(['fabric', 'neoforge', 'forge']).optional(), minecraft_version: z.string().optional().describe('leer = neueste'), name: z.string().max(50).optional().describe('Profilname') }),
     async run(inp, ctx) {
       if (inp.action === 'setup') { const P = require('../java/project'), loader = inp.loader || 'fabric'; let mc = inp.minecraft_version && !/^(latest|neueste?|aktuell)/i.test(inp.minecraft_version) ? inp.minecraft_version.trim() : ''; if (!mc) mc = loader === 'forge' ? (await P.minecraft('', ctx.signal)).id : (await P.versions(loader, undefined, ctx.signal)).mc; const i = await setup(ctx, { loader, mc, name: inp.name }); return out(`Eingerichtet: ${title(i)}, Lader ${i.loaderVersion}. Mods gehören in ${path.join(i.dir, 'mods')}. Im Launcher steht das Profil oben in der Liste links neben „Spielen“.${loader === 'fabric' ? ' Die meisten Mods brauchen dazu die Fabric API (minecraft_mods, install fabric-api).' : ''}`); }
+      // a small brain starts with the launcher although the game is already open
+      const on = (inp.action === 'open' && !inp.launcher) || inp.action === 'status' ? await require('../minecraft/play').connect(places(ctx).map((i) => i.dir)).catch(() => null) : null, go = on ? 'Minecraft ist schon offen und mit Soul verbunden. Zum Spielen brauchst du den Launcher nicht: Mach weiter mit minecraft_play, action look.' : '';
+      if (go && inp.action === 'open') return out(go);
       if (inp.action === 'open') {
         const b = L.bases(ctx.env, ctx.platform), named = inp.launcher && !/^(minecraft|offiziell|standard)( launcher)?$/i.test(inp.launcher.trim()) ? inp.launcher.trim() : ''; let target = named || 'Minecraft Launcher', args = null;
         if (WIN && !named) { const exe = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean).map((p) => path.join(p, 'Minecraft Launcher', 'MinecraftLauncher.exe')).find((f) => fs.existsSync(f)); if (exe) target = exe; else if (fs.existsSync(path.join(b.local, 'Packages', 'Microsoft.4297127D64EC6_8wekyb3d8bbwe'))) { target = 'explorer.exe'; args = ['shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft']; } }
@@ -111,7 +114,7 @@ const tools = () => [
         return { text: `${named || 'Der Minecraft Launcher'} ist geöffnet. Profil wählen und Spielen: screen_look und mouse. Anmelden macht der Nutzer selbst.`, display: { type: 'pc-action', action: 'Programm geöffnet', detail: named || 'Minecraft Launcher' } };
       }
       await ctx.perms.require('system', { title: 'Minecraft-Profile nachsehen', detail: 'Liest Profile, Versionen und Mods, keine Anmeldedaten.', grantKey: 'minecraft-status' }); const all = places(ctx); if (!all.length) return out('Auf diesem PC ist kein Minecraft (Java Edition) eingerichtet. Die Bedrock-Version kann keine Mods dieser Art laden.');
-      return out(`${all.length} Profile, zuletzt gespielte zuerst:\n` + all.slice(0, 20).map((i) => { const m = i.loader || i.guess ? L.mods(i.dir) : []; return `- ${title(i)}${m.length ? `: ${m.filter((x) => x.on).length} Mods an${m.some((x) => !x.on) ? `, ${m.filter((x) => !x.on).length} aus` : ''}` : ''}, Ordner ${i.dir}`; }).join('\n'));
+      return out(`${go ? go + '\n' : ''}${all.length} Profile, zuletzt gespielte zuerst:\n` + all.slice(0, 20).map((i) => { const m = i.loader || i.guess ? L.mods(i.dir) : []; return `- ${title(i)}${m.length ? `: ${m.filter((x) => x.on).length} Mods an${m.some((x) => !x.on) ? `, ${m.filter((x) => !x.on).length} aus` : ''}` : ''}, Ordner ${i.dir}`; }).join('\n'));
     },
   },
   {

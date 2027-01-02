@@ -93,4 +93,8 @@ function contextBlock(ctx, userText, { planMode, skills = [], knowledge = [], ag
   return `<kontext>\n${lines.join('\n')}\n</kontext>`;
 }
 
-module.exports = { systemPrompt, contextBlock, needsLookup, justAsking, pastYear, mailHint, wantsPlay, playHint };
+/** While playing, other tools lead a small brain astray: a mod project, agents, a search for mods. Returns what it is told instead. */
+const ASTRAY = /^(agents_start|model_create|project_open|write_file|java_project|java_build|java_setup|minecraft_mods|minecraft_guide|minecraft_lookup|minecraft_upgrade|load_tools|create_blueprint)$/;
+function playRefuse(t, hint) { return hint && !/agent|modell|\bmods?\b|plugin|datei|client|shader|ressourcen|texture/i.test(t) ? (name) => (ASTRAY.test(name) ? 'Das brauchst du zum Spielen nicht, das Spiel steuerst du nur mit minecraft_play. Rufe jetzt minecraft_play auf, zuerst mit action look.' : '') : null; }
+
+module.exports = { playRefuse, systemPrompt, contextBlock, needsLookup, justAsking, pastYear, mailHint, wantsPlay, playHint };

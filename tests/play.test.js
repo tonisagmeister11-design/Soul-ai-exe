@@ -87,6 +87,15 @@ test('play: „bau in Minecraft“ means playing, „bau eine Minecraft-Mod“ m
   assert.ok(playHint('Jetzt hol noch 10 Kohle', true)); assert.equal(playHint('Jetzt hol noch 10 Kohle'), ''); assert.equal(playHint('Schreib Anna eine E-Mail', true), ''); assert.match(playHint('Mach noch einen Zaun drumherum.', true), /oak_fence walls/); assert.match(playHint('Bau mir in Minecraft ein Haus mit Zaun'), /Erster plan: Boden/);
 });
 
+test('play: the game is already open: setup and launcher point to it, other tools are refused', async () => {
+  const { playRefuse } = require('../src/main/agent/prompt'), p = pc(), g = await game(p.root); try {
+    assert.match((await p.run({ action: 'setup' })).text, /schon eingebaut, das Spiel ist offen[\s\S]*action look/); assert.ok(!fs.existsSync(path.join(p.root, 'mods', 'soul-spieler.jar')));
+    const reg = new ToolRegistry([require('../src/main/tools/launcher').tools()]); for (const action of ['status', 'open']) { const r = await reg.execute({ name: 'minecraft_launcher', input: { action } }, p.ctx); assert.match(r.content, /^Minecraft ist schon offen und mit Soul verbunden[\s\S]*action look/); assert.equal(/Profile, zuletzt/.test(r.content), action === 'status'); }
+  } finally { g.end(); p.end(); }
+  const say = 'Spiel für mich Minecraft und mach eine Steinspitzhacke', no = playRefuse(say, playHint(say)); for (const n of ['agents_start', 'project_open', 'minecraft_mods', 'write_file']) assert.match(no(n), /action look/, n); for (const n of ['minecraft_play', 'minecraft_launcher', 'screen_look', 'agents_status']) assert.equal(no(n), '', n);
+  const mod = 'Spiel Minecraft für mich und starte dafür einen Agenten'; assert.equal(playRefuse(mod, playHint(mod)), null); assert.equal(playRefuse('Wie ist das Wetter?', ''), null);
+});
+
 test('play: what stands is measured, and the next part belongs to the same building', async () => {
   const S = require('../src/main/minecraft/site'), lacks = (p, o) => S.survey(new Map(plan.expand(p).blocks.map((b) => [b.slice(0, 3).join(' '), b[3]])), o).lacks.join(' | '), box = 'fill 0 0 0 6 0 6 oak_planks\nfill 0 1 0 6 3 6 oak_log walls\n', whole = `${box}fill 0 4 0 6 4 6 spruce_planks\nsetblock 3 1 6 oak_door[facing=south]\nsetblock 0 2 3 glass_pane\nsetblock 3 3 3 lantern`;
   assert.equal(lacks(whole), ''); assert.match(lacks('fill 0 0 0 4 0 4 oak_planks'), /Wände/); assert.match(lacks('fill 0 0 0 4 0 4 oak_planks\nfill 0 1 0 4 1 4 stone walls\nfill 0 4 0 4 4 4 stone'), /nur von Höhe 1 bis 1|Höhe 1 und dem Dach auf Höhe 4/); assert.match(lacks(box), /ein Dach[\s\S]*Eingang[\s\S]*Fenster[\s\S]*Licht/); assert.match(lacks('fill 0 0 0 6 5 6 stone'), /^ein freier Raum: Innen stehen 75 Blöcke[\s\S]*„fill 1 1 1 5 3 5 air“/); assert.equal(lacks(whole.replace('setblock 0 2 3 glass_pane', 'setblock 0 2 3 glass_pane\nfill 2 1 2 2 2 2 bookshelf')), '');
