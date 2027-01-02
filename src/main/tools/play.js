@@ -70,7 +70,7 @@ const tools = () => [{
     }
     let step = ''; const show = (t) => { if (step && step !== t) ctx.progress({ phase: 'step', label: step, state: 'done' }); step = t; ctx.progress({ phase: 'step', label: t, state: 'on' }); }; let last = 0;
     const res = await l.ask(a, args, { label, signal: ctx.signal, limit: ((a === 'wait' || a === 'follow' ? inp.seconds || 60 : 0) + 900) * 1000, say: (t) => { if (!step || Date.now() - last > 4000) { last = Date.now(); show(t); } } }).catch((e) => { if (step) ctx.progress({ phase: 'step', label: step, state: 'fail' }); throw e; });
-    if (step) ctx.progress({ phase: 'step', label: step, state: res.ok ? 'done' : 'fail' }); ctx.perms.log({ type: 'minecraft-play', action: a, detail: [inp.what, inp.text, design && `${design.blocks.length} Blöcke`].filter(Boolean).join(' '), result: res.text.slice(0, 200) }); if (place && res.ok) { const n = /^(\d+) von (\d+)/.exec(res.text); if (!n || n[1] === n[2]) after += S.built(ctx.conv, now, place, design.blocks); } return say(res.text + (res.ok ? after : ''), !res.ok);
+    if (step) ctx.progress({ phase: 'step', label: step, state: res.ok ? 'done' : 'fail' }); ctx.perms.log({ type: 'minecraft-play', action: a, detail: [inp.what, inp.text, design && `${design.blocks.length} Blöcke`].filter(Boolean).join(' '), result: res.text.slice(0, 200) }); if (place && res.ok) after += S.built(ctx.conv, now, place, design.blocks, res.text); return say(res.text + (res.ok ? after : ''), !res.ok);
   },
 }];
 

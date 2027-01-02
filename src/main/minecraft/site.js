@@ -30,8 +30,8 @@ function survey(blocks, { home = true } = {}) {
     else if (room(first, false).length > 1 || (rooms.has(first + 1) && room(first + 1, false).length > 1)) lacks.push('ein Eingang: eine Tür, 2 hoch');
     // a torch or a lantern needs something to hold on to, otherwise it falls off in the game
     const held = ([x, y, z, n]) => { const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => full(x + a, y, z + b)); return /wall_torch$/.test(n) ? side : /torch$/.test(n) ? full(x, y - 1, z) : /lantern$/.test(n) && !/^(sea_|jack_o_)/.test(n) ? full(x, y - 1, z) || full(x, y + 1, z) || name.has(key(x, y + 1, z)) || name.has(key(x, y - 1, z)) : true; };
-    const loose = all.find((b) => LIGHT.test(b[3]) && !held(b)); if (loose) lacks.push(`Halt für ${loose[3]} bei ${loose.slice(0, 3).join(' ')}: ${/wall_torch$/.test(loose[3]) ? 'Daneben ist keine Wand' : 'Darunter ist Luft'}, sie fällt ab. Setze sie auf einen Block`);
-    if (home) { if (!all.some((b) => PANE.test(b[3]))) lacks.push('Fenster'); if (!all.some((b) => LIGHT.test(b[3]))) lacks.push('Licht'); }
+    const lights = all.filter((b) => LIGHT.test(b[3])), loose = lights.find((b) => !held(b)), down = ([x, y, z]) => { let h = y; while (h > lo[1] && !full(x, h - 1, z)) h--; return h; };
+    if (home) { if (!all.some((b) => PANE.test(b[3]))) lacks.push('Fenster'); if (!lights.some(held)) lacks.push(loose ? `Licht, das hält: ${loose[3]} bei ${loose.slice(0, 3).join(' ')} schwebt und fällt ab. Richtig ist „setblock ${loose[0]} ${down(loose)} ${loose[2]} ${loose[3].replace('wall_', '')}“` : 'Licht'); }
   }
   const rows = []; for (let y = lo[1]; y <= hi[1] && rows.length < 14; y++) rows.push(`${y}: ${all.filter((b) => b[1] === y).length || 'leer'}`);
   return { size: lo.map((v, i) => hi[i] - v + 1), rows: rows.join(', '), lacks };
@@ -55,12 +55,14 @@ function clash(conv, a, blocks) {
   const s = a.site, want = wish(conv); if (!s || !AROUND.test(want) || want === s.want) return ''; const hit = blocks.filter((b) => { const was = s.map.get(key(...[0, 1, 2].map((i) => b[i] + a.at[i] - s.at[i]))); return was && b[1] + a.at[1] > s.at[1] && bare(was) !== bare(b[3]); });
   return hit.length ? `Es wurde nichts gebaut: Diese Zeilen würden ${hit.length} Blöcke vom Bau ersetzen. Der Bau reicht von ${reach(s)}, ab seiner Ecke 0 0 0 gezählt. Bleib mit den Zahlen außerhalb davon. Was rundherum geht, schreibst du als eine Zeile fill … walls, deren Ecken auf allen Seiten 2 weiter außen liegen, mit y 1.` : '';
 }
-/** Notes what now stands and says what the building still lacks. */
-function built(conv, now, a, blocks) {
+/** said: the answer of the game. It names blocks that could not be set („torch bei 1 2 3“), these do not count.
+ * Notes what now stands and says what the building still lacks. */
+function built(conv, now, a, blocks, said = '') {
+  const n = /(\d+) von (\d+)/.exec(said), gone = new Set([...(/Nicht geklappt([\s\S]*)/.exec(said) || ['', ''])[1].matchAll(/ bei (-?\d+) (-?\d+) (-?\d+)/g)].map((m) => m.slice(1).join(' '))); if (n && n[1] === '0') return '';
   const s = a.site || { at: a.base || a.at, lift: a.lift || 0, world: now.name || '', want: wish(conv), map: new Map(), lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
-  for (const b of blocks) { const p = [0, 1, 2].map((i) => b[i] + a.at[i]), k = key(p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]); if (b[3] === 'air') s.map.delete(k); else s.map.set(k, b[3]); p.forEach((v, i) => { s.lo[i] = Math.min(s.lo[i], v); s.hi[i] = Math.max(s.hi[i], v); }); } if (conv) keep(conv, s);
+  for (const b of blocks) { const p = [0, 1, 2].map((i) => b[i] + a.at[i]), k = key(p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]); if (gone.has(p.join(' '))) continue; if (b[3] === 'air') s.map.delete(k); else s.map.set(k, b[3]); p.forEach((v, i) => { s.lo[i] = Math.min(s.lo[i], v); s.hi[i] = Math.max(s.hi[i], v); }); } if (n && n[2] - n[1] > gone.size) s.torn = true; if (conv) keep(conv, s);
   const want = wish(conv) || '', about = BUILDING.test(want) ? want : ''; if (!about) return ''; const m = survey(s.map, { home: HOME.test(about) }); if (!m) return '';
-  return `\nGemessen: Der ganze Bau ist bisher ${m.size[0]} breit, ${m.size[2]} tief, ${m.size[1]} hoch, ${reach(s)}. Blöcke je Höhe: ${m.rows}. ${m.lacks.length ? `Es fehlt noch: ${m.lacks.join('; ')}. Baue das gleich weiter, ab derselben Ecke, mit höchstens 8 Zeilen.` : 'Wände, Dach und Eingang sind da, der Bau ist fertig. Setze nichts mehr in den Raum oder an die Tür. Fehlt nichts, was der Nutzer verlangt hat, dann sag ihm jetzt kurz, was da steht.'}`;
+  return `\n${s.torn ? 'Nach deinen Plänen, nicht alle Blöcke ließen sich setzen' : 'Gemessen'}: Der ganze Bau ist bisher ${m.size[0]} breit, ${m.size[2]} tief, ${m.size[1]} hoch, ${reach(s)}. Blöcke je Höhe: ${m.rows}. ${m.lacks.length ? `Es fehlt noch: ${m.lacks.join('; ')}. Baue das gleich weiter, ab derselben Ecke, mit höchstens 8 Zeilen.` : 'Wände, Dach und Eingang sind da, der Bau ist fertig. Setze nichts mehr in den Raum oder an die Tür. Fehlt nichts, was der Nutzer verlangt hat, dann sag ihm jetzt kurz, was da steht.'}`;
 }
 
 module.exports = { survey, anchor, built, clash, wish };
