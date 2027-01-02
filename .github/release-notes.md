@@ -12,7 +12,8 @@ Beim Mod-Bauen findet Soul jetzt viel mehr Fehler, die man sonst erst im Spiel s
 - **Schwerter und Werkzeuge ohne Werte:** Sie würden nur so stark schlagen wie die leere Hand
 - **Gegenstände ohne Namen** und ein Werkzeug-Material, mit dem das Spiel beim Start abstürzt
 - **Dateien am falschen Ort:** Die Hinweise nennen immer den ganzen Pfad
-- Bei Baufehlern erklärt Soul jetzt auch, wenn eine Methode an dieser Stelle keine Funktion erwartet
+- Bei Baufehlern erklärt Soul jetzt auch, wenn eine Methode an dieser Stelle keine Funktion erwartet oder der Aufruf nicht zur eigenen Methode passt
+- **Schneller bei langen Aufgaben:** Nach Zwischenschritten wie Selbstkontrolle, Zusammenfassen oder Agenten las Soul oft das ganze Gespräch von vorn. Das entfällt jetzt meistens und spart auf PCs ohne starke Grafikkarte viele Minuten
 
 ### Neu in 1.2.3
 - **Soul bleibt nicht mehr hängen**, wenn es ein Fenster über einen Befehl öffnet, zum Beispiel den Editor. Bisher wartete es dann manchmal, bis das Fenster wieder zu war, und auch „Abbrechen“ half nicht

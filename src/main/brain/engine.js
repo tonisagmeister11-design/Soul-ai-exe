@@ -144,7 +144,7 @@ class Engine {
     const ctx = Math.max(16384, Math.round(pickContext(b, hw, s.contextTokens) / 2 ** attempt)), slots = Math.max(1, Math.min(8, s.parallelAgents || 4));
     const model = this.fileFor(b, b.files.find((f) => f.role === 'model')), vision = b.files.find((f) => f.role === 'vision'), tables = b.files.filter((f) => f.role === 'table');
     const args = ['-m', model, '--host', '127.0.0.1', '--port', String(port), '--api-key', key, '--jinja', '--no-webui',
-      '-c', String(ctx), '-np', String(slots), '-kvu', '--cache-ram', String(Math.min(4096, Math.round(hw.ramGB * 90))),
+      '-c', String(ctx), '-np', String(slots), '-kvu', '--cache-ram', String(Math.min(4096, Math.round(hw.ramGB * 90))), '--no-cache-idle-slots', // otherwise every side request (self-check, summary, agent) throws the main conversation out of the memory, and all of it is read again
       '--image-max-tokens', '1600', '--spec-type', 'ngram-mod'];
     if (tables.length) args.push('--ple', tables.map((f) => this.fileFor(b, f)).join(','));
     if (vision) args.push('--mmproj', this.fileFor(b, vision));

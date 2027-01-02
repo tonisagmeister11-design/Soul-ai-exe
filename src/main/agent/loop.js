@@ -175,7 +175,7 @@ function currentSize(o) {
 async function fitContext(o, ep, limit) {
   if (currentSize(o) < limit) return;
   if (H.trimOld(o.conv.messages)) { o.conv.lastContextTokens = 0; if (currentSize(o) < limit * 0.75) return; }
-  await summarize(o, ep, Math.floor(limit * 0.35));
+  await summarize(o, ep, Math.floor(limit * (ep.fast ? 0.35 : 0.2))); // what is kept is read again, without a graphics card that takes minutes
 }
 
 async function summarize(o, ep, tailBudget) {
@@ -188,7 +188,7 @@ async function summarize(o, ep, tailBudget) {
   const goal = lastUser ? (typeof lastUser.content === 'string' ? lastUser.content : lastUser.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n')).replace(/<kontext>[\s\S]*?<\/kontext>/, '').trim().slice(0, 3000) : '';
   let summary = '';
   try {
-    const r = await chat(ep, { messages: [{ role: 'system', content: 'Du schreibst Arbeitsnotizen. Fasse den Verlauf so zusammen, dass jemand die Arbeit nahtlos fortsetzen kann: Ziel, Entscheidungen, erstellte Dateien mit Pfaden, was funktioniert, was offen ist, wichtige Fakten. Höchstens 500 Wörter, nur die Notizen.' }, { role: 'user', content: H.render(old, Math.floor(ep.ctx * 1.4)) }], temperature: 0.2, max_tokens: 1600, ...thinkingParams(ep, 'off', 0) }, { signal });
+    const r = await chat(ep, { messages: [{ role: 'system', content: 'Du schreibst Arbeitsnotizen. Fasse den Verlauf so zusammen, dass jemand die Arbeit nahtlos fortsetzen kann: Ziel, Entscheidungen, erstellte Dateien mit Pfaden, was funktioniert, was offen ist, wichtige Fakten. Höchstens ' + (ep.fast ? 500 : 250) + ' Wörter, nur die Notizen.' }, { role: 'user', content: H.render(old, Math.floor(ep.ctx * 1.4)) }], temperature: 0.2, max_tokens: 1600, ...thinkingParams(ep, 'off', 0) }, { signal });
     summary = r.text.trim();
   } catch (e) { if (signal.aborted) throw new Cancelled(); summary = H.render(old, 4000); }
   conv.messages = [{ role: 'user', content: `<bisheriger_verlauf>\n${summary}\n</bisheriger_verlauf>\n\nAktueller Auftrag des Nutzers:\n${goal}` }, ...tail];
