@@ -85,7 +85,7 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright-core
           Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v1.2.1/SOUL-AI-Setup-1.2.1.exe" -OutFile old-setup.exe
           $env:SOUL_OLD_SETUP = (Resolve-Path old-setup.exe).Path
-          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/soul-1.2/Soul-1.2-Setup.exe" -OutFile prev-setup.exe
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/soul-1.2.1/Soul-1.2.1-Setup.exe" -OutFile prev-setup.exe
           $env:SOUL_PREV_SETUP = (Resolve-Path prev-setup.exe).Path
           node tests/integration/windows-app.js
         timeout-minutes: 75

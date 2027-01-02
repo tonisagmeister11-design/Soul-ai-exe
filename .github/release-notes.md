@@ -1,10 +1,18 @@
-## Soul 1.2.1
+## Soul 1.2.2
 
 Soul läuft jetzt **vollständig auf deinem PC**. Kein Konto, kein API-Key, keine Kosten.
 
-**Download:** `Soul-1.2.1-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
+**Download:** `Soul-1.2.2-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
 
 Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt (2 bis 38 GB, Soul Max 215 GB, Soul Plus Ultra 594 GB), dazu auf Wunsch die Stimme (0,5 GB). Wie klug und schnell Soul ist, hängt davon ab: Programme bedienen und programmieren klappt ab „Soul Basis“ brauchbar, ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. 3D-Modelle sind mit den kleineren Gehirnen noch einfach, und einzelne Teile können falsch sitzen; Soul vermisst sein Modell und bessert nach, trifft es aber nicht immer.
+
+### Neu in 1.2.2
+- **Soul bremst sich beim Programmieren nicht mehr selbst aus:** Hatte es dasselbe Projekt schon zweimal gebaut, verweigerte Soul manchmal den nächsten Bau, obwohl der Code inzwischen geändert war. Das betraf jedes Gehirn
+- **Kein falsches „fertig“ mehr:** Soul vergleicht seine Antwort mit dem letzten Bau-Ergebnis. Ist der Bau fehlgeschlagen, arbeitet es weiter oder sagt ehrlich, woran es hängt
+- **Klarere Fehler beim Mod-Bauen:** jeder Fehler nur noch einmal, Erklärbares zuerst, und bei falschen Typen und final-Feldern steht die Lösung dabei
+- **Rezepte** am falschen Ort oder im Format einer älteren Minecraft-Version meldet Soul schon beim Speichern, mit der richtigen Zeile
+- **Vergessene Klassen:** Hat Soul einen eigenen Gegenstand geschrieben, aber nirgends eingebaut, fällt das jetzt auf
+- Findet Soul eine Textstelle nicht, sieht es sofort, ob die Änderung schon drin ist oder wie die Stelle wirklich aussieht
 
 ### Neu in 1.2.1
 - **Soul Code öffnet sich von selbst**, wenn du darauf klickst, während Soul noch antwortet. Vorher passierte dann nichts
