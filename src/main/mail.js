@@ -56,7 +56,7 @@ function tidy(t) { return String(t).replace(/\r\n?/g, '\n').replace(/[\u200B-\u2
 
 /** Web addresses in a mail, for asking before one of them is opened. */
 const HOST = /(?:https?:\/\/|\bwww\.)([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)|(?<![\w@.-])((?:[a-z0-9-]+\.)+(?:com|net|org|de|at|ch|eu|io|app|dev|info|biz|ru|cn|xyz|top|shop|online|site|link|click|ly|co|me|tv|cc|us|uk|fr|it|pl|nl|ai))\b(?!@)/gi;
-function hostsIn(text) { const s = new Set(); for (const m of String(text).matchAll(HOST)) s.add((m[1] || m[2]).toLowerCase().replace(/^www\./, '')); return [...s]; }
+function hostsIn(text) { const s = new Set(); for (const m of String(text).matchAll(HOST)) s.add((m[1] || m[2]).toLowerCase().replace(/^www\./, '')); for (const m of String(text).matchAll(/@([a-z0-9][a-z0-9.-]*\.[a-z]{2,})/gi)) { const d = m[1].toLowerCase(); if (!known(d)) s.add(d); } return [...s]; }
 
 const person = (a) => (a ? (a.name && a.name !== a.address ? `${a.name.replace(/[<>"\r\n]/g, ' ').trim()} <${a.address}>` : a.address || a.name || '') : ''), people = (l) => (l || []).map(person).filter(Boolean).join(', ');
 const plain = (s) => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '');

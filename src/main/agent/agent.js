@@ -66,7 +66,7 @@ class Agent {
       const packs = new Set([...frame.base, ...(conv.packs || [])]), said = opts.shown || userText;
       if (!justAsking(said)) for (const p of guessPacks(said)) if (!frame.code || !['pc', 'browser', 'mail'].includes(p)) packs.add(p); // new tools mean reading everything again: not for a question that only mentions Python
       for (const p of frame.own) packs.add(p);
-      const mail = opts.auto || frame.code || !this.ctx.mail ? '' : mailHint(said, { has: this.ctx.mail.has(), seen: !!(conv.mailIds && conv.mailIds.length) }, guessPacks(said).includes('mail') && !justAsking(said)); if (mail) packs.add('mail');
+      const mail = opts.auto || frame.code || !this.ctx.mail ? '' : mailHint(said, { has: this.ctx.mail.has(), name: (this.ctx.mail.list()[0] || {}).name || '', seen: !!(conv.mailIds && conv.mailIds.length) }, guessPacks(said).includes('mail') && !justAsking(said)); if (mail) packs.add('mail');
       if (opts.planMode) packs.add('plan'); else if (!frame.code) packs.delete('plan');
       this.repairDangling(conv);
       conv.planMode = !!opts.planMode; conv.planApproved = false;
