@@ -84,7 +84,7 @@ test('play: every finished mod belongs to its source and contains nothing suspic
 test('play: „bau in Minecraft“ means playing, „bau eine Minecraft-Mod“ means programming', () => {
   for (const t of ['Spiel für mich Minecraft', 'Bau mir in Minecraft ein schönes Haus', 'Kannst du in Minecraft für mich Diamanten suchen?', 'Geh in Minecraft zu meinem Haus und leg alles in die Truhe', 'Minecraft: craft mir eine Eisenspitzhacke', 'Schau dich in Minecraft um']) { assert.ok(playHint(t), t); assert.ok(guessPacks(t).includes('play') && !guessPacks(t).includes('java'), t); }
   for (const t of ['Programmier mir ein Spiel wie Minecraft', 'Bau mir eine Minecraft-Mod mit Rubinen', 'Was ist in Minecraft der schnellste Weg, Diamanten zu finden?', 'Installiere Sodium in Minecraft', 'Wie baue ich in Minecraft ein Portal?', 'Mach mir ein Plugin für meinen Minecraft Server', 'Füge bei Minecraft einen Client hinzu', 'Erstelle einen Minecraft-Skin']) assert.equal(playHint(t), '', t);
-  assert.ok(playHint('Jetzt hol noch 10 Kohle', true)); assert.equal(playHint('Jetzt hol noch 10 Kohle'), ''); assert.equal(playHint('Schreib Anna eine E-Mail', true), ''); assert.match(playHint('Mach noch einen Zaun drumherum.', true), /oak_fence walls/); assert.match(playHint('Bau mir in Minecraft ein Haus mit Zaun'), /Erster plan: Boden/);
+  assert.ok(playHint('Jetzt hol noch 10 Kohle', true)); assert.equal(playHint('Jetzt hol noch 10 Kohle'), ''); assert.equal(playHint('Schreib Anna eine E-Mail', true), ''); for (const t of ['Was habe ich alles dabei?', 'Wie viel Leben hab ich noch? Und was ist in der Tasche?', 'Wo bin ich gerade?']) assert.match(playHint(t, true), /zuerst minecraft_play mit action look/, t); assert.equal(playHint('Was habe ich alles dabei?', false), ''); assert.match(playHint('Spiel für mich Minecraft'), /Tu nur, was der Nutzer verlangt hat/); assert.match(playHint('Mach noch einen Zaun drumherum.', true), /oak_fence walls/); assert.match(playHint('Bau mir in Minecraft ein Haus mit Zaun'), /Erster plan: Boden/);
 });
 
 test('play: the game is already open: setup and launcher point to it, other tools are refused', async () => {
@@ -94,6 +94,12 @@ test('play: the game is already open: setup and launcher point to it, other tool
   } finally { g.end(); p.end(); }
   const say = 'Spiel für mich Minecraft und mach eine Steinspitzhacke', no = playRefuse(say, playHint(say)); for (const n of ['agents_start', 'project_open', 'minecraft_mods', 'write_file']) assert.match(no(n), /action look/, n); for (const n of ['minecraft_play', 'minecraft_launcher', 'screen_look', 'agents_status']) assert.equal(no(n), '', n);
   const mod = 'Spiel Minecraft für mich und starte dafür einen Agenten'; assert.equal(playRefuse(mod, playHint(mod)), null); assert.equal(playRefuse('Wie ist das Wetter?', ''), null);
+});
+
+test('play: directions as small brains write them', async () => {
+  const d = new ToolRegistry([P.tools()]).definitions(['minecraft_play'])[0].function.parameters; assert.deepEqual(d.properties.direction.enum, ['north', 'south', 'east', 'west']); assert.deepEqual(d.required, ['action']);
+  assert.deepEqual(P.amount({ action: 'go', what: 'Norden', count: 10 }), { action: 'go', count: 10, direction: 'north' }); assert.equal(P.amount({ action: 'go', what: 'cow' }).what, 'cow');
+  const p = pc(), g = await game(p.root); try { const r = await p.run({ action: 'go', what: 'west', direction: 'up', count: 10 }); assert.ok(!r.bad, r.text); assert.equal(g.log.at(-1).args ? g.log.at(-1).args.direction : 'west', 'west'); assert.ok(!(await p.run({ action: 'mine', what: 'wooden_log', count: 2 })).bad); } finally { g.end(); p.end(); }
 });
 
 test('play: what stands is measured, and the next part belongs to the same building', async () => {

@@ -1,10 +1,17 @@
-## Soul 1.2.7
+## Soul 1.2.8
 
 Soul läuft jetzt **vollständig auf deinem PC**. Kein Konto, kein API-Key, keine Kosten.
 
-**Download:** `Soul-1.2.7-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
+**Download:** `Soul-1.2.8-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
 
 Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt (2 bis 38 GB, Soul Max 215 GB, Soul Plus Ultra 594 GB), dazu auf Wunsch die Stimme (0,5 GB). Wie klug und schnell Soul ist, hängt davon ab: Programme bedienen und programmieren klappt ab „Soul Basis“ brauchbar, ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. 3D-Modelle sind mit den kleineren Gehirnen noch einfach, und einzelne Teile können falsch sitzen; Soul vermisst sein Modell und bessert nach, trifft es aber nicht immer.
+
+### Neu in 1.2.8
+- **Auch das kleinste Gehirn spielt jetzt Minecraft:** Soul Mini verlief sich vorher im Launcher und kam gar nicht ins Spiel. Im Test macht es jetzt von null an eine Steinspitzhacke, ohne Grafikkarte in gut vier Minuten
+- **Zäune um das Haus:** Soul setzt den Zaun außen herum statt durch die Wände, und das Tor in den Zaun
+- **Stabilere Häuser mit kleinen Gehirnen:** Fackeln hängen nicht mehr in der Luft, Türen nicht in der Ecke, und Soul nennt dem Gehirn die genaue Stelle, an der noch etwas fehlt
+- **Hört auf, wenn es fertig ist,** und schaut erst im Spiel nach, bevor es „Was habe ich dabei?“ beantwortet
+- **Agenten:** Soul fragt laufende Agenten nicht mehr alle paar Sekunden ab, sondern wartet auf ihren Bericht
 
 ### Neu in 1.2.7
 - **Soul spielt Minecraft für dich:** „Spiel für mich Minecraft und mach eine Steinspitzhacke“, „Bau mir ein Haus“, „Hol mir 10 Eisen“. Soul steuert deine Figur: laufen, abbauen, craften, schmelzen, bauen, kämpfen, essen, schlafen, Truhen benutzen. Häuser plant das Gehirn selbst, es gibt keine fertigen Vorlagen. Soul misst danach nach, ob Wände, Dach, Eingang und Licht wirklich da sind, und meldet ein Haus ohne Dach nicht als fertig. Erwarte von kleinen Gehirnen schlichte Häuser: Soul Basis brauchte im Test ohne Grafikkarte gut 10 Minuten für eine kleine Hütte
