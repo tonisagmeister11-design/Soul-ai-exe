@@ -67,7 +67,7 @@ function syntaxProblem(file, text) {
   }
   return '';
 }
-const importNote = (file, text) => (/\.java$/i.test(file) ? require('./java').importNote(file, text) : /[\\/]resources[\\/]|[\\/](fabric\.mod\.json|(paper-)?plugin\.yml)$/.test(file) ? require('../java/check').resourceNote(file, text) : require('../java/keep').FILES.includes(path.basename(file)) ? require('../java/keep').note(file, text) : ''); // java.js needs this file too, so it is loaded late
+const importNote = (file, text) => (/\.java$/i.test(file) ? require('./java').importNote(file, text) : /[\\/](resources|assets|data)[\\/]|[\\/](fabric\.mod\.json|(paper-)?plugin\.yml)$/.test(file) ? require('../java/check').resourceNote(file, text) : require('../java/keep').FILES.includes(path.basename(file)) ? require('../java/keep').note(file, text) : ''); // java.js needs this file too, so it is loaded late
 const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return e ? `\nAchtung, Syntaxfehler: ${e}. Bitte gleich beheben.` : ''; };
 
 /** A file that is not there: say so in plain words, and where one of that name lies. */
@@ -347,7 +347,8 @@ function tools() {
           const force = ended(child, (code, left) => { clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); resolve({ code, out: out + (left && code === 0 ? '\n[Der Befehl ist fertig, ein damit gestartetes Programm läuft weiter.]' : '') }); });
         });
         const text = trimOutput(res.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/^NOTE: Picked up JDK_\w+:.*\r?\n/gm, ''));
-        return { text: `Exit-Code: ${res.code}\n${text || '(keine Ausgabe)'}`, isError: !!res.failed, display: { type: 'terminal', command: inp.command, cwd, code: res.code, output: text.slice(-12000) } };
+        const better = res.code && /(^|[\s/\\&;|])gradlew?(\.bat)?\s/.test(inp.command + ' ') ? '\n\nNimm dafür java_build. Es bringt das passende Java mit, das diesem Befehl hier fehlen kann, und erklärt die Fehler.' : '';
+        return { text: `Exit-Code: ${res.code}\n${text || '(keine Ausgabe)'}${better}`, isError: !!res.failed, display: { type: 'terminal', command: inp.command, cwd, code: res.code, output: text.slice(-12000) } };
       },
     },
     {

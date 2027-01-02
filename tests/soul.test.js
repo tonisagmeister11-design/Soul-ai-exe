@@ -461,3 +461,7 @@ test('a file that is not there: plain words and where one of that name lies', as
   const a = await reg.execute({ name: 'read_file', input: { path: 'fabric.mod.json' } }, ctx); assert.ok(a.isError); assert.match(a.content, /gibt es nicht\. Eine mit diesem Namen liegt hier: src\/main\/resources\/fabric\.mod\.json$/);
   const b = await reg.execute({ name: 'edit_file', input: { path: 'weg.txt', old_text: 'a', new_text: 'b' } }, ctx); assert.ok(b.isError); assert.match(b.content, /weg\.txt gibt es nicht\.$/); assert.doesNotMatch(a.content + b.content, /ENOENT/);
 });
+test('a failed gradlew command points to the tool that brings Java along', async () => {
+  const d = tmp(), reg = buildRegistry(), { p } = perms({ permissions: P.ACCESS.full, access: 'full' }, async () => true), ctx = { perms: p, conv: {}, signal: new AbortController().signal, progress() {}, emit() {}, projects: { active: () => ({ path: d }) }, store: { get: () => ({ workspaceDir: d }) } }, run = (command) => reg.execute({ name: 'run_command', input: { command, cwd: d } }, ctx).then((r) => r.content);
+  assert.match(await run('./gradlew build'), /Nimm dafür java_build/); assert.doesNotMatch(await run('node -e "process.exit(2)"'), /java_build/);
+});
