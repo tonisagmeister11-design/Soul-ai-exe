@@ -254,7 +254,7 @@ function tools() {
         const r = path.relative(projectDir(ctx), abs);
         const d = old !== null ? unifiedDiff(old, inp.content) : null;
         ctx.perms.log({ type: 'file-write', path: abs, bytes: Buffer.byteLength(inp.content), backup });
-        return { text: `${existed ? 'Aktualisiert' : 'Erstellt'}: ${abs} (${lines} Zeilen${d ? `, +${d.added} / -${d.removed}` : ''})${backup ? ', alte Version gesichert' : ''}${syntaxNote(abs, inp.content)}${await importNote(abs, inp.content)}`, display: { type: 'file-write', path: abs, rel: r, lines, existed: !!existed, language: path.extname(abs).slice(1), diff: d ? diffText(d, r).slice(0, 60000) : null, added: d ? d.added : lines, removed: d ? d.removed : 0 } };
+        return { text: `${old === inp.content ? 'Unverändert, genau dieser Inhalt stand schon darin' : existed ? 'Aktualisiert' : 'Erstellt'}: ${abs} (${lines} Zeilen${d ? `, +${d.added} / -${d.removed}` : ''})${backup ? ', alte Version gesichert' : ''}${syntaxNote(abs, inp.content)}${await importNote(abs, inp.content)}`, display: { type: 'file-write', path: abs, rel: r, lines, existed: !!existed, language: path.extname(abs).slice(1), diff: d ? diffText(d, r).slice(0, 60000) : null, added: d ? d.added : lines, removed: d ? d.removed : 0 } };
       },
     },
     {

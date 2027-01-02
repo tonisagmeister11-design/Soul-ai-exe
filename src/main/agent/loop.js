@@ -6,6 +6,7 @@ const { thinkingBudget, thinkingParams, sampling } = require('../brain/thinking'
 const H = require('./history');
 const { toolNames, packOf } = require('./toolpacks');
 const { review } = require('./review');
+const { Proof, changes, honest, WRITES } = require('./proof');
 const { unsupported, missingFiles } = require('./facts');
 
 class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name = 'AbortError'; } }
@@ -39,7 +40,7 @@ function nextStep(conv) {
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = ''; const count = new Map();
+  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0; const count = new Map(), proof = new Proof();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -88,6 +89,11 @@ async function runLoop(o) {
         conv.messages.push(msg, { role: 'user', content: `[System] Verlangt war die Datei ${gone.join(', ')}, du hast sie aber noch nicht geschrieben. Rufe jetzt write_file mit dem vollständigen Inhalt auf. Antworte erst danach.` }); continue;
       }
       if (gone.length) sink.notice('warn', 'Nicht angelegt: ' + gone.join(', '));
+      const wrong = proof.problem(text, stopping);
+      if (wrong && untrue++ < (stopping ? 1 : 2)) { // „the JAR is ready“ after a failed build: the user never gets to see that
+        if (o.log) o.log({ tool: 'bau-pruefung', ok: false, ms: 0, summary: wrong.slice(9, 200) }); sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: wrong }); continue;
+      }
+      if (proof.warning && !honest(text)) sink.notice('warn', proof.warning);
       conv.messages.push(msg); const loose = made || stopping ? [] : unsupported(conv.messages, text);
       if (loose.length && !sourced++) { // looked up, but with dates that stand nowhere: once more without them, before the user gets it
         if (o.log) o.log({ tool: 'quellenabgleich', ok: false, ms: 0, summary: loose.join(', ') }); sink.discard(msgId); sink.state('checking');
@@ -125,6 +131,8 @@ async function runLoop(o) {
         const pack = packOf(c.name); if (pack && pack !== 'core') conv.packs.add(pack);
         if (o.allow && !o.allow.has(c.name)) res = { content: 'Dieses Werkzeug steht dir nicht zur Verfügung.', isError: true };
         else res = await registry.execute({ id: c.id, name: c.name, input: c.input }, o.makeCtx({ id: c.id, name: c.name, conv, signal, progress: (d) => sink.toolProgress(c.id, d) }));
+        const changed = changes(c.name, res, times); if (changed) for (let i = recent.length - 2; i >= 0; i--) { const n = recent[i].split(' ')[0], t = registry.get(n); if (t && /^(code|build)$/.test(t.kind) && !WRITES.test(n)) recent.splice(i, 1); } // other files: building, testing and running again is no repetition
+        const more = proof.add(c.name, c.input, res, textOf(res.content), changed); if (more && typeof res.content === 'string') res = { ...res, content: res.content + more }; if (more && proof.stuck) blocked = 2;
         if (!res.isError && registry.get(c.name) && registry.get(c.name).acts !== false) { if (times === 1) blocked = 0; if (MAKES.test(c.name)) made++; for (let i = recent.length - 2; i >= 0; i--) { const t = registry.get(recent[i].split(' ')[0]); if (t && t.acts === false) recent.splice(i, 1); } } // something changed: looking again makes sense
       }
       const ms = Date.now() - t0, maxChars = Math.floor(ep.ctx * 0.22 * 3);
