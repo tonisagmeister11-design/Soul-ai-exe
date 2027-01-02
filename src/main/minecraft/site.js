@@ -19,13 +19,23 @@ function survey(blocks, { home = true } = {}) {
     while (go.length) { const [x, z] = go.pop(); for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) { const k = `${a} ${b}`; if (a < lo[0] - 1 || a > hi[0] + 1 || b < lo[2] - 1 || b > hi[2] + 1 || out.has(k) || shut(a, b)) continue; out.add(k); go.push([a, b]); } }
     const ins = []; for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) if (!shut(x, z) && !out.has(`${x} ${z}`)) ins.push([x, z]); return ins;
   };
+  const sized = () => { const rows = []; for (let y = lo[1]; y <= hi[1] && rows.length < 14; y++) rows.push(`${y}: ${all.filter((b) => b[1] === y).length || 'leer'}`); return { size: lo.map((v, i) => hi[i] - v + 1), rows: rows.join(', ') }; };
   const lacks = [], rooms = new Map(); for (let y = lo[1]; y <= hi[1]; y++) { const r = room(y, true); if (r.length > 1) rooms.set(y, r); }
   const first = rooms.size ? Math.min(...rooms.keys()) : null;
+  // Walls stand all around, but the room is filled or has windows and doors in its middle: one exact line clears it, everything else comes later
+  const edge = []; for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) if (x === lo[0] || x === hi[0] || z === lo[2] || z === hi[2]) edge.push([x, z]);
+  const ring = (y) => edge.filter(([x, z]) => full(x, y, z)).length >= edge.length * 0.8, ground = lo[1] + 1, upto = Math.min(ground + 2, hi[1] > ground + 2 ? hi[1] - 1 : hi[1]), space = (hi[0] - lo[0] - 1) * (hi[2] - lo[2] - 1);
+  if (space >= 4 && upto >= ground && ring(ground)) {
+    const inner = all.filter(([x, y, z, n]) => x > lo[0] && x < hi[0] && z > lo[2] && z < hi[2] && y >= ground && y <= upto && !THIN.test(n)), odd = inner.filter((b) => PANE.test(b[3]) || /_door$/.test(b[3]));
+    if (odd.length > 1 || inner.filter((b) => b[1] > ground).length > space * (upto - ground) * 0.5 || (upto === ground && inner.length > space * 0.5)) {
+      const b = odd[0] || inner[0]; return { ...sized(), lacks: [`ein freier Raum: Innen stehen ${inner.length} Blöcke im Weg, zum Beispiel ${b[3]} bei ${b.slice(0, 3).join(' ')}. „fill ${lo[0] + 1} ${ground} ${lo[2] + 1} ${hi[0] - 1} ${upto} ${hi[2] - 1} air“ macht innen frei, Wände und Dach bleiben stehen.${odd.length ? ` Fenster und Tür gehören in die Wände, also an x ${lo[0]}, x ${hi[0]}, z ${lo[2]} oder z ${hi[2]}` : ''}`] };
+    }
+  }
   if (first === null) { const mass = all.filter((b) => b[1] === lo[1] + 1).length, area = (hi[0] - lo[0] + 1) * (hi[2] - lo[2] + 1); lacks.push(mass > area * 0.8 && area > 9 ? `ein Raum: Innen ist alles ausgefüllt. „fill ${lo[0] + 1} ${lo[1] + 1} ${lo[2] + 1} ${hi[0] - 1} ${Math.max(hi[1], lo[1] + 1)} ${hi[2] - 1} air“ macht innen frei und lässt die Wände stehen` : 'Wände, die rundherum geschlossen sind'); } else {
+    const range = (i) => `${'xz'[i]} ${Math.min(...rooms.get(first).map((c) => c[i]))} bis ${Math.max(...rooms.get(first).map((c) => c[i]))}`;
     let top = first; while (rooms.has(top + 1)) top++; const cells = rooms.get(first), over = cells.map(([x, z]) => { for (let y = first + 1; y <= hi[1]; y++) if (full(x, y, z)) return y; return null; }), holes = cells.filter((c, i) => over[i] === null), low = Math.min(...over.filter((v) => v !== null));
-    const thick = top - first + 1 < 3 && cells.every(([x, z]) => full(x, top + 1, z)) && hi[1] > top + 1, span = (i) => [Math.min(...cells.map((c) => c[i])), Math.max(...cells.map((c) => c[i]))];
-    if (thick) lacks.push(`ein höherer Raum: Innen ist ab Höhe ${top + 1} alles ausgefüllt. „fill ${span(0)[0]} ${top + 1} ${span(1)[0]} ${span(0)[1]} ${Math.min(first + 2, hi[1] - 1)} ${span(1)[1]} air“ macht es frei und lässt Wände und Dach stehen`); else if (top - first + 1 < 3 && !(holes.length < cells.length && low - first >= 3)) lacks.push(`höhere Wände: Sie gehen nur von Höhe ${first} bis ${top}, ein Raum braucht mindestens 3`); else if (Number.isFinite(low) && low > top + 1) lacks.push(`die Wand zwischen Höhe ${top} und dem Dach auf Höhe ${low}, dort ist es ringsum offen`);
-    if (holes.length === cells.length) lacks.push(`ein Dach über dem Raum, ab Höhe ${top + 1}`); else if (holes.length) lacks.push(`Dach an ${holes.length} Stellen, zum Beispiel über ${holes[0][0]} ${holes[0][1]} (x z)`);
+    if (top - first + 1 < 3 && !(holes.length < cells.length && low - first >= 3)) lacks.push(`höhere Wände: Sie gehen nur von Höhe ${first} bis ${top}, ein Raum braucht mindestens 3`); else if (Number.isFinite(low) && low > top + 1) lacks.push(`die Wand zwischen Höhe ${top} und dem Dach auf Höhe ${low}, dort ist es ringsum offen`);
+    if (holes.length === cells.length) lacks.push(`ein Dach über dem Raum, ab Höhe ${top + 1}: Über ${range(0)} und ${range(1)} ist alles offen`); else if (holes.length) lacks.push(`Dach an ${holes.length} Stellen, zum Beispiel über ${holes[0][0]} ${holes[0][1]} (x z)`);
     const doors = all.filter((b) => /_door$/.test(b[3]) && !/_door$/.test(name.get(key(b[0], b[1] - 1, b[2])) || '')), free = (x, y, z) => !full(x, y, z) && !full(x, y + 1, z);
     if (doors.length) { const stuck = doors.find(([x, y, z]) => !(free(x - 1, y, z) && free(x + 1, y, z)) && !(free(x, y, z - 1) && free(x, y, z + 1))); if (stuck) lacks.push(`freier Platz vor und hinter der Tür bei ${stuck.slice(0, 3).join(' ')}`); const high = doors.every((d) => d[1] !== first); if (high) lacks.push(`eine Tür auf Höhe ${first}: Die jetzige steht auf Höhe ${doors[0][1]}`); }
     else if (room(first, false).length > 1 || (rooms.has(first + 1) && room(first + 1, false).length > 1)) lacks.push('ein Eingang: eine Tür, 2 hoch');
@@ -34,8 +44,7 @@ function survey(blocks, { home = true } = {}) {
     const lights = all.filter((b) => LIGHT.test(b[3])), loose = lights.find((b) => !held(b)), down = ([x, y, z]) => { let h = y; while (h > lo[1] && !full(x, h - 1, z)) h--; return h; };
     if (home) { if (!all.some((b) => PANE.test(b[3]))) lacks.push('Fenster'); if (!lights.some(held)) lacks.push(loose ? `Licht, das hält: ${loose[3]} bei ${loose.slice(0, 3).join(' ')} schwebt und fällt ab. Richtig ist „setblock ${loose[0]} ${down(loose)} ${loose[2]} ${loose[3].replace('wall_', '')}“` : 'Licht'); }
   }
-  const rows = []; for (let y = lo[1]; y <= hi[1] && rows.length < 14; y++) rows.push(`${y}: ${all.filter((b) => b[1] === y).length || 'leer'}`);
-  return { size: lo.map((v, i) => hi[i] - v + 1), rows: rows.join(', '), lacks };
+  return { ...sized(), lacks };
 }
 
 // every message works on a fresh copy of the conversation, so its id counts, not the object
