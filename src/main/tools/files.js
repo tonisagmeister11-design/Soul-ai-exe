@@ -70,16 +70,25 @@ function syntaxProblem(file, text) {
 const importNote = (file, text) => (/\.java$/i.test(file) ? require('./java').importNote(file, text) : ''); // java.js needs this file too, so it is loaded late
 const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return e ? `\nAchtung, Syntaxfehler: ${e}. Bitte gleich beheben.` : ''; };
 
-/** Replaces one passage. An empty old_text appends; small differences in spacing are forgiven. */
 /** Only text can be changed as text: written back, a program, picture or 3D file would be destroyed. */
 async function readText(abs) {
   const buf = await fsp.readFile(abs); if (!buf.subarray(0, 8000).includes(0)) return buf.toString('utf8');
   throw new Error(/\.(glb|gltf|stl|obj)$/i.test(abs) ? 'Das ist die fertige 3D-Datei, darin steht kein Code. Ändere das Modell mit model3d_code, model_id und edits, die Datei wird dabei neu erzeugt.' : 'Das ist keine Textdatei, als Text bearbeitet wäre sie kaputt. Ändere den Quelltext, aus dem sie entsteht, und erzeuge sie neu. Es wurde nichts geändert.');
 }
+/** Why a passage was not found: the change is already there, or what the most similar place really looks like. Saves small models from searching for something that is done. */
+function whyMissing(src, a, b) {
+  const lines = src.split(/\r?\n/), at = b.trim().length >= 20 ? looseFind(src, b) : null;
+  if (at) return ` Aber genau dein new_text steht schon in der Datei, ab Zeile ${src.slice(0, at[0]).split('\n').length}. War das die ganze Änderung, ist sie erledigt: mach mit dem nächsten Schritt weiter.`;
+  const words = (t) => t.match(/[\p{L}\p{N}_]{2,}/gu) || [], want = new Set(words(a)), len = Math.min(a.split('\n').length + 2, 30); if (want.size < 2 || lines.length > 20000) return '';
+  const per = lines.map((l) => words(l).filter((w) => want.has(w))); let best = 0, from = 0;
+  for (let i = 0; i < lines.length; i++) { if (!per[i].length) continue; const n = new Set(per.slice(i, i + len).flat()).size; if (n > best) { best = n; from = i; } }
+  return best >= Math.max(2, want.size / 2) ? ` Am ähnlichsten ist die Stelle ab Zeile ${from + 1}, dort steht:\n${lines.slice(from, from + len).join('\n').slice(0, 3000)}` : '';
+}
+/** Replaces one passage. An empty old_text appends; small differences in spacing are forgiven. */
 function swap(src, { old_text: a, new_text: b, replace_all: all }, missing) {
   if (!a) return src + (src && !src.endsWith('\n') ? '\n' : '') + b;
   const n = src.split(a).length - 1;
-  if (n === 0) { const at = looseFind(src, a); if (!at) { const lined = byLines(src, a, b); if (lined === null) throw new Error(missing); return lined; } return src.slice(0, at[0]) + b + src.slice(at[1]); }
+  if (n === 0) { const at = looseFind(src, a); if (!at) { const lined = byLines(src, a, b); if (lined === null) throw new Error(missing + whyMissing(src, a, b)); return lined; } return src.slice(0, at[0]) + b + src.slice(at[1]); }
   if (n > 1 && !all) throw new Error(`old_text kommt ${n}-mal vor. Gib mehr Zeilen drumherum an oder setze replace_all.`);
   return all ? src.split(a).join(b) : src.replace(a, () => b);
 }

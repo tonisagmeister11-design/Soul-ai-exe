@@ -188,3 +188,8 @@ test('build errors: one entry per missing name, what can be explained first, own
   const out = [...Array.from({ length: 9 }, (_, i) => err('/p/A.java', 50 + i, `incompatible types: ${i}`, `   f${i}();`, '   ^')), sym(3, 'Tier'), sym(7, 'Tier'), sym(9, 'Tier'), sym(9, 'Tier').replace(/ {2,}/g, ' '), err('/p/B.java', 2, 'B is already defined in this compilation unit', 'import net.x.B;', '^')].join('\n'), e = explainErrors(out, ix, { root: '/p' });
   assert.equal(e.count, 13); assert.match(e.text, /^A\.java:3: cannot find symbol \(auch Zeile 7, 9\)/); assert.equal(e.text.match(/Tier gibt es/g).length, 1); assert.match(e.text, /Ähnlich: net\.minecraft\.world\.item\.ToolMaterial/); assert.doesNotMatch(e.text, /netty/); assert.match(e.text, /heißt genauso wie die importierte/); assert.match(e.text, /… und 3 weitere Fehler/);
 });
+test('an own class named like the imported one is reported on saving, nested classes are fine', async () => {
+  const { importNote } = require('../src/main/tools/java'), f = path.join(os.tmpdir(), 'X.java');
+  const t = await importNote(f, 'package a;\nimport net.fabricmc.api.ClientModInitializer;\n\npublic class ClientModInitializer implements ClientModInitializer {\n}\n'); assert.match(t, /Deine Klasse ClientModInitializer heißt genauso wie die importierte net\.fabricmc\.api\.ClientModInitializer/); assert.match(t, /fabric\.mod\.json/);
+  assert.equal(await importNote(f, 'import net.x.Item;\npublic final class ModItems {\n  static class Item {}\n  Item i;\n}\n'), ''); assert.equal(await importNote(f, 'import java.util.List;\n// class List\npublic class Liste {}\n'), '');
+});

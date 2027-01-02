@@ -57,8 +57,12 @@ async function index(ctx, p, jdk, { quiet = false } = {}) {
   const ix = await ClassIndex.load(jars); loaded.clear(); loaded.set(p.dir, { key, index: ix }); return ix;
 }
 const LIBS = /^(net\.(minecraft|fabricmc|neoforged|minecraftforge)|com\.mojang|org\.bukkit|io\.papermc)\./;
-/** Right after a Java file is written: imports that do not exist in this version of the game. Only when the libraries are known already, it must not cost time. */
+/** Right after a Java file is written: an own class named like an imported one, and imports that do not exist in this version of the game. The latter only when the libraries are known already, it must not cost time. */
 async function importNote(file, text) {
+  const own = new Set([...String(text).matchAll(/^(?:(?:public|abstract|final|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record|@interface)\s+(\w+)/gm)].map((m) => m[1])), twice = [...String(text).matchAll(/^\s*import\s+([\w.]+)\.(\w+)\s*;/gm)].find((m) => own.has(m[2]));
+  return (twice ? `\nDeine Klasse ${twice[2]} heißt genauso wie die importierte ${twice[1]}.${twice[2]}, das lässt sich nicht übersetzen. Gib deiner Klasse und ihrer Datei einen anderen Namen, auch überall, wo sie genannt wird (z. B. in fabric.mod.json).` : '') + await wrongImports(file, text);
+}
+async function wrongImports(file, text) {
   try {
     let dir = path.dirname(file); while (!fs.existsSync(path.join(dir, '.soul', 'java-classpath.json'))) { const up = path.dirname(dir); if (up === dir) return ''; dir = up; } const all = [...new Set([...String(text).matchAll(/^\s*import\s+(static\s+)?([\w.]+)\s*;/gm)].map((m) => (m[1] ? m[2].split('.').slice(0, -1).join('.') : m[2])))].filter((n) => LIBS.test(n)); if (!all.length) return '';
     const ix = await index(null, { dir }, null, { quiet: true }); if (!ix) return ''; const bad = all.filter((n) => !ix.lookup(n).length); if (!bad.length) return '';

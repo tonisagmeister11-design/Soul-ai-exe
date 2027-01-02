@@ -408,3 +408,9 @@ test('open: waits for the window of a slow program and says so when it is not in
 test('write_file refuses pictures and other files that are no text', async () => {
   const { buildRegistry } = require('../src/main/tools'), run = buildRegistry().get('write_file').run, ctx = { perms: { checkPath: async (p) => '/tmp/' + p }, projects: { active: () => null }, store: { get: () => ({ workspaceDir: '/tmp' }) } }; await assert.rejects(run({ path: 'a.png', content: '' }, ctx), /pixel_image/); await assert.rejects(run({ path: 'a.jar', content: 'x' }, ctx), /kein Text/);
 });
+test('a passage that is not found: says when the change is already there, else shows the similar place', () => {
+  const { swap } = require('../src/main/tools/files'), src = 'import a.Item;\nimport a.Level;\n\nclass Schwert {\n  int schaden = 7;\n  void treffer(Ziel ziel) {\n    ziel.brennen(5);\n  }\n}\n', why = (o, n) => { try { swap(src, { old_text: o, new_text: n }, 'fehlt.'); } catch (e) { return e.message; } return 'gefunden'; };
+  assert.match(why('import a.Item;\nimport a.Entity;\nimport a.Level;\n\nclass Schwert {', 'import a.Item;\nimport a.Level;\n\nclass Schwert {'), /^fehlt\. Aber genau dein new_text steht schon in der Datei, ab Zeile 1\./);
+  const t = why('void treffer(Gegner ziel) {\n  ziel.brennen(9);', 'x'); assert.match(t, /^fehlt\. Am ähnlichsten ist die Stelle ab Zeile \d/); assert.match(t, /void treffer\(Ziel ziel\) \{\n {4}ziel\.brennen\(5\);/);
+  assert.equal(why('ganz etwas anderes hier', 'neu'), 'fehlt.'); assert.equal(why('}}', '}'), 'fehlt.');
+});
