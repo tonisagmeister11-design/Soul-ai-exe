@@ -51,7 +51,7 @@ function advised(conv, has) {
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0, unsent = 0, force = ''; const count = new Map(), proof = new Proof();
+  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0, unsent = 0, drafted = false, force = ''; const count = new Map(), proof = new Proof();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -105,6 +105,7 @@ async function runLoop(o) {
       if (wrong && untrue++ < (stopping ? 1 : 2)) { // „the JAR is ready“ after a failed build: the user never gets to see that
         if (o.log) o.log({ tool: 'bau-pruefung', ok: false, ms: 0, summary: wrong.slice(9, 200) }); sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: wrong }); continue;
       }
+      if (!stopping && !drafted && conv.packs.has('mail') && proof.onlyText(text, taskOf(conv.messages).text)) { drafted = true; sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: '[System] Zeige die E-Mail nicht nur im Chat, sondern rufe jetzt mail_send mit dem Text auf. Dort sieht der Nutzer sie, kann sie ändern und entscheidet über das Senden. Fehlt dir die Adresse, gib bei to den Namen an.' }); continue; }
       if (proof.unsent(text, taskOf(conv.messages).text)) { // „I have sent the mail“ without having done it
         if (!stopping && unsent++ < 2) { if (o.log) o.log({ tool: 'mail-pruefung', ok: false, ms: 0, summary: 'nicht gesendet' }); sink.discard(msgId); conv.packs.add('mail'); conv.messages.push(msg, { role: 'user', content: '[System] Es ist keine E-Mail gesendet worden, deine Antwort stimmt also nicht. Rufe jetzt mail_send auf. Geht das nicht oder hat der Nutzer das Senden abgelehnt, sage ihm ehrlich, dass nichts gesendet wurde.' }); continue; }
         sink.notice('warn', 'Achtung: Es ist keine E-Mail gesendet worden.');

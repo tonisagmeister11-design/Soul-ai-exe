@@ -32,12 +32,21 @@ async function pick(ctx, x) {
 }
 const said = (ctx) => ((ctx.conv && ctx.conv.messages) || []).filter((m) => m.role === 'user').map((m) => (typeof m.content === 'string' ? m.content : (m.content || []).map((b) => b.text || '').join(' '))).filter((t) => !/^\s*(\[(System|Selbstkontrolle)|<tool_response>)/.test(t)).map((t) => t.replace(/<(bisheriger_verlauf|kontext)>[\s\S]*?<\/\1>/g, '')).join('\n').toLowerCase();
 
+/** Does the user want something written at all? Asked to sum up a mail, a small brain once tried to send one. Refused once per request, the dialog comes after that anyway. */
+const WILL = /\b(schreib|schrieb|schick|send|antwort|beantwort|mail an|maile|weiterleit|weiterzuleiten|leite|entwurf|entwirf|formulier|verfass|bescheid|frag|sag|teil|erinner|gratulier|bedank|dank|bestell|kündig|meld|informier|lad|einlad|zusag|absag|bestätig|beschwer|bewerb|bitte .{1,40} um|kümmer|erledig|reply|write|forward)/i;
+const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).map((b) => b.text || '').join(' ')), asks = (ctx) => ((ctx.conv && ctx.conv.messages) || []).filter((m) => m.role === 'user' && !/^\s*(\[(System|Selbstkontrolle)|<tool_response>)/.test(textOf(m)));
+function wanted(ctx) {
+  const l = asks(ctx); if (!l.length) return; const read = (x) => said({ conv: { messages: x } }).trim(), last = read(l.slice(-1)); if (WILL.test(last)) return;
+  if ((last.length < 25 || last.includes('@') || /^\W*(ja|jo|jep|ok|okay|klar|gerne?|mach|bitte|passt|genau|richtig|los|nimm|nein|doch|es ist|seine|ihre|die adresse|an|und)\b/.test(last)) && WILL.test(read(l.slice(-4)))) return;
+  if (ctx.conv.mailNo === l.length) return; ctx.conv.mailNo = l.length; throw new MailError('Der Nutzer hat gerade nicht darum gebeten, eine E-Mail zu schreiben. Beantworte seine Frage direkt im Chat.');
+}
+
 /** Addresses nobody mentioned: a small brain makes up „tom@…“ although the right one is in the mailbox. Refused until the user has said something about it. */
 async function strangers(ctx, acc, l) {
   const mine = said(ctx), spoken = mine.replace(/\s+(punkt|dot)\s+/g, '.').replace(/\s*(\(at\)|\[at\]|\s(at|ät|ett|klammeraffe)\s)\s*/g, '@').replace(/\s+(minus|bindestrich)\s+/g, '-').replace(/\s+unterstrich\s+/g, '_'), warn = []; let old = null;
   for (const p of l) {
     const a = p.address.toLowerCase(); if (mine.includes(a) || spoken.includes(a) || spoken.replace(/\s+/g, '').includes(a)) continue; old = old || await ctx.mail.contacts(acc, ctx.signal); if (old.some((x) => x.address.toLowerCase() === a)) continue;
-    const all = ((ctx.conv && ctx.conv.messages) || []), turns = all.filter((m) => m.role === 'user').length, asked = (ctx.conv.mailAsked = ctx.conv.mailAsked || {}), found = all.some((m) => m.role === 'tool' && String(typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).toLowerCase().includes(a) && !/steht nirgends/.test(String(m.content)));
+    const all = ((ctx.conv && ctx.conv.messages) || []), turns = asks(ctx).length, asked = (ctx.conv.mailAsked = ctx.conv.mailAsked || {}), found = all.some((m) => m.role === 'tool' && String(typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).toLowerCase().includes(a) && !/steht nirgends/.test(String(m.content)));
     if (found || asked[a] < turns) { warn.push(p.address); continue; } asked[a] = turns; let near = []; for (const n of [p.name, a.split('@')[0].replace(/[._-]+/g, ' ')]) if (n && !near.length) near = await ctx.mail.resolve(acc, n, ctx.signal).catch(() => []);
     throw new MailError(`Die Adresse ${p.address} steht nirgends: Der Nutzer hat sie nicht genannt, und im Postfach kommt sie nicht vor. ${near.length ? `Im Postfach steht ${people(near)}. Nimm diese Adresse, wenn sie gemeint ist.` : 'Frage den Nutzer nach der richtigen Adresse und rate keine.'}`);
   } return warn;
@@ -87,7 +96,7 @@ function tools() {
       name: 'mail_send', kind: 'mail', mutating: true, description: 'Schreibt eine E-Mail oder antwortet auf eine. Der Nutzer sieht die fertige Mail vor dem Senden immer und kann sie ändern, frage also nicht vorher im Text. to darf ein Name sein, den es im Postfach gibt. Zum Antworten reply_to setzen, dann sind Empfänger und Betreff schon klar. text ist nur die Nachricht mit Anrede und Gruß, ohne Betreff. draft = true speichert nur einen Entwurf.',
       schema: z.object({ text: z.string().min(1), to: z.string().optional().describe('Adresse oder Name, mehrere mit ; trennen'), subject: z.string().optional(), reply_to: z.string().optional().describe('Nummer der Mail, auf die geantwortet wird, oder Name des Absenders'), reply_all: z.boolean().optional(), forward: z.string().optional().describe('Nummer der Mail, die weitergeleitet wird'), cc: z.string().optional(), bcc: z.string().optional(), attachments: z.array(z.string()).max(10).optional().describe('Pfade von Dateien'), draft: z.boolean().optional(), account: z.string().optional() }),
       async run(inp, ctx) {
-        const M = ctx.mail; let acc = await gate(ctx, inp.draft ? 'Entwurf schreiben' : 'E-Mail schreiben', inp.account), o = null; const src = inp.reply_to || inp.forward ? await pick(ctx, inp.reply_to || inp.forward) : '';
+        wanted(ctx); const M = ctx.mail; let acc = await gate(ctx, inp.draft ? 'Entwurf schreiben' : 'E-Mail schreiben', inp.account), o = null; const src = inp.reply_to || inp.forward ? await pick(ctx, inp.reply_to || inp.forward) : '';
         if (src) { o = await M.origin(src, ctx.signal, !!inp.forward); acc = o.acc; } if (!inp.to && !inp.reply_to && !inp.draft) throw new MailError('Es fehlt der Empfänger. Frage den Nutzer, an wen die E-Mail gehen soll.');
         const own = acc.address.toLowerCase(), uniq = (l, not = []) => [...new Map(l.filter((p) => p.address && p.address.toLowerCase() !== own && !not.some((n) => n.address.toLowerCase() === p.address.toLowerCase())).map((p) => [p.address.toLowerCase(), { name: p.name && p.name !== p.address ? p.name : '', address: p.address }])).values()];
         let to = inp.to ? await M.resolve(acc, inp.to, ctx.signal) : o && inp.reply_to ? uniq(o.replyTo.some((p) => String(p.address).toLowerCase() === own) ? o.to : o.replyTo) : []; if (!to.length && o && inp.reply_to) to = o.replyTo; // a mail to oneself

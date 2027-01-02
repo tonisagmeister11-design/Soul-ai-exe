@@ -70,7 +70,7 @@ function parsePeople(v) {
   const l = Array.isArray(v) ? v : [v]; return l.flatMap((x) => String(x || '').split(/[;\n]+|,(?=(?:[^"]*"[^"]*")*[^"]*$)/)).map((x) => x.trim()).filter(Boolean).map((x) => { const m = /^(.*?)<\s*([^<>\s]+)\s*>$/.exec(x), a = (m ? m[2] : x).replace(/^mailto:/i, ''), name = m ? m[1].replace(/^["'\s]+|["'\s]+$/g, '') : ''; return ADDRESS.test(a) ? { name, address: a } : { name: m ? name || a : x }; });
 }
 
-const FOLDERS = [[/^(inbox|posteingang|eingang)$/, 'INBOX'], [/^(sent|gesendet\w*|ausgang|postausgang)( .*)?$/, '\\Sent'], [/^(drafts?|entw(ue|u)rfe?)$/, '\\Drafts'], [/^(spam|junk|spamverdacht|unerwuenscht)( .*)?$/, '\\Junk'], [/^(trash|papierkorb|geloescht\w*)( .*)?$/, '\\Trash'], [/^(archive?|archiv)$/, '\\Archive'], [/^(alle|all|alles|alle nachrichten|all mail)$/, '\\All']];
+const FOLDERS = [[/^(inbox|posteingang|eingang|postfach|mailbox|(neue )?(e-?)?mails?|neue?)$/, 'INBOX'], [/^(sent|gesendet\w*|ausgang|postausgang)( .*)?$/, '\\Sent'], [/^(drafts?|entw(ue|u)rfe?)$/, '\\Drafts'], [/^(spam|junk|spamverdacht|unerwuenscht)( .*)?$/, '\\Junk'], [/^(trash|papierkorb|geloescht\w*)( .*)?$/, '\\Trash'], [/^(archive?|archiv)$/, '\\Archive'], [/^(alle|all|alles|alle nachrichten|all mail)$/, '\\All']];
 const NAMES = { INBOX: 'Posteingang', '\\Sent': 'Gesendet', '\\Drafts': 'Entwürfe', '\\Junk': 'Spam', '\\Trash': 'Papierkorb', '\\Archive': 'Archiv', '\\All': 'Alle Nachrichten', '\\Inbox': 'Posteingang' };
 const RISKY = /\.(exe|msi|msix|appx|scr|com|pif|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|cpl|jar|lnk|url|reg|iso|img|vhdx?|inf|gadget|application|chm|one|xll|dll|sct|library-ms|search-ms|settingcontent-ms)$/i;
 

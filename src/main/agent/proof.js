@@ -27,17 +27,19 @@ const WANTS = /\b(schreib\w*|schick\w*|sende?n?|antworte\w*|beantworte\w*|leite|
 const claimsSent = (answer, task) => WANTS.test(task) && parts(answer).some((s) => SENT.test(s) && !NOT.test(s) && !/\b(soll|sollen|moechtest|willst|wenn|sobald|falls|bevor|entwurf)\b/i.test(s));
 
 class Proof {
-  constructor() { this.mail = ''; this.last = null; this.same = { text: '', n: 0 }; }
+  constructor() { this.mail = ''; this.tried = false; this.last = null; this.same = { text: '', n: 0 }; }
   /** Call this after every tool that really ran. Returns a note for the model when a build gives exactly the same errors again. */
   add(name, input, res, text, changed) {
     if (changed && this.last && (name === 'run_command' || SOURCE.test(String((input && input.path) || '')) || !(input && input.path))) this.last.stale = true;
-    if (name === 'mail_send' && !res.isError) this.mail = /^Gesendet/.test(text) ? 'sent' : this.mail || 'draft'; if (name === 'browser_click' && !res.isError) this.mail = this.mail || 'web';
+    if (name === 'mail_send') this.tried = true; if (name === 'mail_send' && !res.isError) this.mail = /^Gesendet/.test(text) ? 'sent' : this.mail || 'draft'; if (name === 'browser_click' && !res.isError) this.mail = this.mail || 'web';
     if (!BUILDS.test(name)) return ''; if (!res.isError) { const open = (/nicht auffällt:\n((?:- .*\n?)+)/.exec(text) || [])[1] || ''; this.last = { ok: true, tool: name, open, left: open }; this.same = { text: '', n: 0 }; return ''; } if (!/fehlgeschlagen/.test(text)) return ''; // refused or stopped by the user is no failed build
     this.last = { ok: false, tool: name, text: text.slice(0, 1500) }; const key = core(text), other = this.same.raw !== text; this.same = { text: key, raw: text, n: this.same.text === key ? this.same.n + 1 : 0 };
     if (this.same.n && other) return '\n\nDas ist derselbe Fehler wie beim letzten Bau, nur mit einer anderen Versionsnummer. Rate keine weitere. Stelle die Baudatei so wieder her, wie sie war (file_versions zeigt die alten Stände).';
     return this.same.n ? '\n\nDas sind genau dieselben Fehler wie beim letzten Bau, deine Änderung hat daran nichts geändert. Lies die genannte Zeile mit read_file und ändere genau dort etwas.' : '';
   }
   get stuck() { return this.same.n >= 4; }
+  /** A mail only written into the chat, with „Soll ich sie senden?“ below: the tool shows it to the user anyway, and there it can be changed. */
+  onlyText(answer, task) { return !this.mail && !this.tried && /\be-?mail|\bmail\b/i.test(task) && WANTS.test(task) && !/\b(entwurf|entwirf|vorschlag|vorlage|nicht senden|noch nicht|zeig|hier im chat)\b/i.test(task) && (/^\W*(betreff|subject)\b.{0,3}:/im.test(answer) || /\b(soll|kann|darf) ich\b.{0,60}\b(ab)?(senden|schicken)\b/i.test(answer)); }
   /** The user is told a mail is on its way, but none was sent. */
   unsent(answer, task) { return this.mail !== 'sent' && this.mail !== 'web' && claimsSent(answer, task); }
   /** What is wrong with this answer, as a note to the model, or ''. */
