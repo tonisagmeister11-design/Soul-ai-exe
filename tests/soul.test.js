@@ -100,7 +100,7 @@ test('every brain gets only thinking levels its template knows, and the level st
   const u = { base: 'soul-ultra-2', fast: true }, level = (speed) => thinkingParams(u, 'auto', thinkingBudget('auto', speed, true)).reasoning_effort;
   assert.equal(level(0), level(8)); assert.equal(level(8), level(60)); assert.notEqual(thinkingBudget('auto', 8, true), thinkingBudget('auto', 60, true));
   assert.equal(thinkingParams(u, 'off', 0).reasoning_budget_tokens, 0); // this one cannot switch thinking off, so it gets no tokens for it
-  assert.equal(sampling(u, 0.6).top_k, 64); assert.equal(sampling(u, 0.3).temperature, 0.3); assert.equal(sampling({ base: 'soul-basis' }, 0.6).temperature, 0.6);
+  assert.equal(sampling(u, 0.6).top_k, 64); assert.equal(sampling(u, 0.3).temperature, 0.3); assert.equal(sampling({ base: 'soul-basis' }, 0.6).temperature, 0.6); assert.equal(sampling({ base: 'soul-mini' }, 0.6, true).temperature, 0.2); assert.equal(sampling({ base: 'soul-mini' }, 0.9, true).temperature, 0.9); assert.deepEqual(sampling(u, 0.6, true), sampling(u, 0.6));
 });
 test('a long context never pushes a brain out of the graphics memory', () => {
   const u = catalog.get('soul-ultra-2'), h = catalog.get('soul-ultra-heretic');

@@ -91,7 +91,7 @@ class Agent {
         await runLoop({
           conv: live, registry: this.ctx.registry, signal: this.abort.signal, sink,
           endpoint: () => brains.endpoint(profile), restart: () => brains.restart(profile), speed: () => this.speed,
-          params: { temperature: profile ? profile.temperature : s.brain.temperature, thinking: profile && profile.thinking !== 'auto' ? profile.thinking : s.brain.thinking },
+          params: { exact: /mit mail_send/.test(mail), temperature: profile ? profile.temperature : s.brain.temperature, thinking: profile && profile.thinking !== 'auto' ? profile.thinking : s.brain.thinking },
           allow: frame.allow, selfCheck: s.brain.selfCheck, share: this.ctx.manager.activeCount() ? 0.55 : 0.82,
           halted: () => this.ctx.perms.halted, inbox: () => [...this.ctx.manager.takeReports(conv.id), ...this.takeQueue()],
           log: (e) => this.ctx.perms.log({ type: 'tool', ...e }),

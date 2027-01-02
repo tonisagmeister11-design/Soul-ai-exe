@@ -23,8 +23,9 @@ function thinkingParams(ep, setting, budget, message = ENOUGH) {
   };
 }
 /** The makers' sampling values. Only a creativity the user has changed on purpose goes before them. */
-function sampling(ep, temperature) {
-  const s = (catalog.get(ep.base) || {}).sampling || {};
+function sampling(ep, temperature, exact = false) {
+  const b = catalog.get(ep.base) || {}, s = b.sampling || {};
+  if (exact && !b.sampling && (temperature == null || temperature === 0.6)) return { temperature: 0.2, top_p: 0.95, top_k: 20, min_p: 0.05 }; // writing a letter: measured with Soul Mini, 7 of 9 good texts instead of 4
   return { temperature: temperature != null && temperature !== 0.6 ? temperature : s.temperature ?? 0.6, top_p: s.top_p ?? 0.95, top_k: s.top_k ?? 20, min_p: s.min_p ?? 0.02 };
 }
 module.exports = { THINK, thinkingBudget, thinkingLevel, thinkingParams, sampling };

@@ -68,7 +68,7 @@ async function runLoop(o) {
     const body = {
       messages: [{ role: 'system', content: conv.system }, ...asSent(conv.messages)],
       tools: toolDefs(registry, conv.packs, o.allow), parallel_tool_calls: true,
-      ...sampling(ep, o.params.temperature), max_tokens: maxOut, cache_prompt: true, ...thinkingParams(ep, o.params.thinking, Math.min(think, Math.floor(maxOut * 0.7))),
+      ...sampling(ep, o.params.temperature, o.params.exact), max_tokens: maxOut, cache_prompt: true, ...thinkingParams(ep, o.params.thinking, Math.min(think, Math.floor(maxOut * 0.7))),
     };
     if (force) { body.tool_choice = { type: 'function', function: { name: force } }; force = ''; } // for this one step
     let r;
