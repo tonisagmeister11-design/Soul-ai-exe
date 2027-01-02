@@ -34,13 +34,24 @@ function nextStep(conv) {
   const wrote = last(/^(write_file|edit_file|multi_edit) .*\.java\b/); return wrote >= 0 && last(/^java_build /) < wrote ? 'Baue das Projekt mit java_build und behebe, was dabei gemeldet wird.' : '';
 }
 
+/** The tool that the last refused call named as the right one, as long as it has not been used since. A small brain reads „take pixel_image“, agrees and then does something else. */
+function advised(conv, has) {
+  const m = conv.messages; for (let i = m.length - 1, used = new Set(); i >= 0 && m.length - i < 24; i--) {
+    for (const c of m[i].tool_calls || []) used.add(c.function.name); if (m[i].role === 'user' && !/^\[(System|Selbstkontrolle)\]/.test(String(m[i].content))) return null;
+    if (m[i].role !== 'tool' || typeof m[i].content !== 'string' || !/^Fehler:|nicht auffällt:/.test(m[i].content)) continue;
+    for (const line of m[i].content.split('\n')) { const at = /(?:mit|Nimm(?: dafür)?|Rufe|Benutze) ([a-z]\w*_\w+)/.exec(line); if (at && has(at[1])) return used.has(at[1]) ? null : { tool: at[1], text: line.replace(/^(Fehler:|-)\s*/, '').slice(0, 600) }; }
+    return null;
+  }
+  return null;
+}
+
 /**
  * o: { endpoint(), registry, conv {system, messages, packs:Set, usage}, params {temperature, thinking}, signal, sink, makeCtx(call), log(entry),
  *      halted(), inbox() -> string[], allow?:Set, maxSteps, share, selfCheck, speed }
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0; const count = new Map(), proof = new Proof();
+  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0, force = ''; const count = new Map(), proof = new Proof();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -59,6 +70,7 @@ async function runLoop(o) {
       tools: toolDefs(registry, conv.packs, o.allow), parallel_tool_calls: true,
       ...sampling(ep, o.params.temperature), max_tokens: maxOut, cache_prompt: true, ...thinkingParams(ep, o.params.thinking, Math.min(think, Math.floor(maxOut * 0.7))),
     };
+    if (force) { body.tool_choice = { type: 'function', function: { name: force } }; force = ''; } // for this one step
     let r;
     try {
       r = await chat(ep, body, { signal, on: {
@@ -93,7 +105,7 @@ async function runLoop(o) {
       if (wrong && untrue++ < (stopping ? 1 : 2)) { // „the JAR is ready“ after a failed build: the user never gets to see that
         if (o.log) o.log({ tool: 'bau-pruefung', ok: false, ms: 0, summary: wrong.slice(9, 200) }); sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: wrong }); continue;
       }
-      if (proof.warning && !honest(text)) sink.notice('warn', proof.warning);
+      if (proof.warning && !honest(text)) sink.notice('warn', proof.warning); if (proof.rest) sink.notice('warn', proof.rest.trim());
       conv.messages.push(msg); const loose = made || stopping ? [] : unsupported(conv.messages, text);
       if (loose.length && !sourced++) { // looked up, but with dates that stand nowhere: once more without them, before the user gets it
         if (o.log) o.log({ tool: 'quellenabgleich', ok: false, ms: 0, summary: loose.join(', ') }); sink.discard(msgId); sink.state('checking');
@@ -125,7 +137,7 @@ async function runLoop(o) {
       const times = (count.get(sig) || 0) + 1; count.set(sig, times);
       const again = (recent.filter((x) => x === sig).length >= 3 && !FREE.test(c.name)) || (CIRCLE.test(c.name) && times > 3);
       if (!c.input) res = { content: r.finish === 'length' ? 'Die Eingabe war zu lang und wurde abgeschnitten. Teile sie auf: schreibe erst einen kleineren Teil der Datei und ergänze den Rest mit edit_file.' : 'Die Eingabe war kein gültiges JSON. Bitte erneut aufrufen.', isError: true };
-      else if (again) { blocked++; res = { content: H.REPEATED + ', ohne weiterzukommen. Wähle einen anderen Weg oder sage dem Nutzer ehrlich, woran es hängt.', isError: true }; }
+      else if (again) { blocked++; const tip = advised(conv, (n) => !!registry.get(n)); res = { content: H.REPEATED + (tip ? `, das bringt nichts Neues. Rufe stattdessen jetzt ${tip.tool} auf.` : ', ohne weiterzukommen. Wähle einen anderen Weg oder sage dem Nutzer ehrlich, woran es hängt.'), isError: true }; }
       else if (Object.values(c.input).some((v) => typeof v === 'string' && v.includes(H.CUT))) res = { content: 'Dein Text enthält den Platzhalter einer gekürzten Anzeige. Schreibe den Inhalt vollständig aus, lies dafür bei Bedarf die Datei mit read_file.', isError: true };
       else {
         const pack = packOf(c.name); if (pack && pack !== 'core') conv.packs.add(pack);
@@ -144,7 +156,9 @@ async function runLoop(o) {
     sink.save(msgId);
     if (signal.aborted) throw new Cancelled();
     // Going round in circles: one request to sum up honestly, then the turn ends in any case.
-    if (stopping) { sink.notice('warn', 'Soul hat sich wiederholt und deshalb hier aufgehört.'); return finalText; }
+    if (stopping) { sink.notice('warn', 'Soul hat sich wiederholt und deshalb hier aufgehört.' + proof.rest); return finalText; }
+    const names = blocked >= 2 && rescued < 2 ? new Set(body.tools.map((t) => t.function.name)) : null, tip = names && advised(conv, (n) => names.has(n));
+    if (tip) { rescued++; blocked = 0; recent.length = 0; force = tip.tool; conv.messages.push({ role: 'user', content: `[System] Du wiederholst dich. Rufe jetzt ${tip.tool} auf: ${tip.text}` }); continue; }
     const open = blocked >= 2 && !rescued ? nextStep(conv) : '';
     if (open) { rescued++; blocked = 0; recent.length = 0; conv.messages.push({ role: 'user', content: `[System] Du wiederholst dich, das Ergebnis dieses Aufrufs kennst du schon. Lass es hinter dir und mach jetzt den nächsten offenen Schritt: ${open}` }); continue; } // once; going round again ends the turn
     if (blocked >= 2) { stopping = true; conv.messages.push({ role: 'user', content: '[System] Du drehst dich im Kreis. Rufe kein Werkzeug mehr auf. Sage dem Nutzer jetzt kurz und ehrlich, was geschafft ist und was nicht.' }); }

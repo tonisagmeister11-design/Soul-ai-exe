@@ -26,7 +26,7 @@ class Proof {
   /** Call this after every tool that really ran. Returns a note for the model when a build gives exactly the same errors again. */
   add(name, input, res, text, changed) {
     if (changed && this.last && (name === 'run_command' || SOURCE.test(String((input && input.path) || '')) || !(input && input.path))) this.last.stale = true;
-    if (!BUILDS.test(name)) return ''; if (!res.isError) { this.last = { ok: true, tool: name, open: (/nicht auffällt:\n((?:- .*\n?)+)/.exec(text) || [])[1] || '' }; this.same = { text: '', n: 0 }; return ''; } if (!/fehlgeschlagen/.test(text)) return ''; // refused or stopped by the user is no failed build
+    if (!BUILDS.test(name)) return ''; if (!res.isError) { const open = (/nicht auffällt:\n((?:- .*\n?)+)/.exec(text) || [])[1] || ''; this.last = { ok: true, tool: name, open, left: open }; this.same = { text: '', n: 0 }; return ''; } if (!/fehlgeschlagen/.test(text)) return ''; // refused or stopped by the user is no failed build
     this.last = { ok: false, tool: name, text: text.slice(0, 1500) }; const key = core(text), other = this.same.raw !== text; this.same = { text: key, raw: text, n: this.same.text === key ? this.same.n + 1 : 0 };
     if (this.same.n && other) return '\n\nDas ist derselbe Fehler wie beim letzten Bau, nur mit einer anderen Versionsnummer. Rate keine weitere. Stelle die Baudatei so wieder her, wie sie war (file_versions zeigt die alten Stände).';
     return this.same.n ? '\n\nDas sind genau dieselben Fehler wie beim letzten Bau, deine Änderung hat daran nichts geändert. Lies die genannte Zeile mit read_file und ändere genau dort etwas.' : '';
@@ -40,6 +40,8 @@ class Proof {
     if (stopping) return '[System] Der letzte Bau ist fehlgeschlagen, eine fertige Datei mit deinem Stand gibt es nicht. Deine Antwort verschweigt das. Schreibe sie neu, ohne Werkzeuge: Sage ehrlich, dass der Bau noch nicht klappt und woran es hängt.';
     return `[System] Der letzte Bau ist fehlgeschlagen, eine fertige Datei mit deinem Stand gibt es nicht. ${p.stale ? `Danach hast du etwas geändert, aber nicht noch einmal gebaut. Rufe jetzt ${p.tool} auf.` : `Behebe den Fehler und baue noch einmal mit ${p.tool}:\n${p.text}`}\nAntworte erst, wenn der Bau klappt. Kommst du nicht weiter, sage dem Nutzer ehrlich, dass es noch nicht fertig ist und woran es hängt.`;
   }
+  /** What the last successful build still lacks, for the user. Only as long as nothing was changed since: then it may be out of date. */
+  get rest() { const p = this.last, l = p && p.ok && !p.stale && p.left ? p.left.trim().split('\n').map((x) => x.slice(2, 240)) : []; return l.length ? ` Die Datei ist gebaut, aber im Spiel würde noch etwas fehlen (${l.length} ${l.length === 1 ? 'Punkt' : 'Punkte'}): ${l.slice(0, 4).join(' · ')}${l.length > 4 ? ' …' : ''} Mit „weiter“ mache ich dort weiter.` : ''; }
   /** For the user, when the model keeps saying it: the truth comes from the program. */
   get warning() { return this.last && !this.last.ok ? 'Achtung: Der letzte Bau ist fehlgeschlagen, eine fertige Datei mit diesem Stand gibt es nicht.' : ''; }
 }

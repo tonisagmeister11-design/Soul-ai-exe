@@ -262,7 +262,7 @@ function tools() {
       schema: z.object({ path: z.string(), content: z.string() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
-        if (NO_TEXT.test(abs)) throw new Error(`${path.extname(abs)} ist kein Text, write_file kann so eine Datei nicht erzeugen.${/\.(png|ico)$/i.test(abs) ? ' Kleine Bilder und Texturen malst du mit pixel_image.' : ''}`);
+        if (NO_TEXT.test(abs)) throw new Error(`${path.extname(abs)} ist kein Text, write_file kann so eine Datei nicht erzeugen.${/\.(png|ico)$/i.test(abs) ? ` Kleine Bilder und Texturen malst du mit pixel_image, zum Beispiel {"path":"${String(inp.path).replace(/\\/g, '/')}","shapes":[{"type":"line","at":[4,11],"to":[13,2],"width":2,"color":"#e0115f"}]}. Den Ordner legt es selbst an.` : ''}`);
         const old = fs.existsSync(abs) ? await fsp.readFile(abs, 'utf8').catch(() => null) : null;
         if (ctx.perms.approveEdit) await ctx.perms.approveEdit({ abs, before: old, after: inp.content });
         const { existed, backup } = await trackBefore(ctx, abs);
