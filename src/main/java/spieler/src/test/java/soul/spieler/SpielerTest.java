@@ -37,6 +37,8 @@ class SpielerTest {
 	void namesAreUnderstood() {
 		for (String s : List.of("oak_log", "minecraft:oak_log", "Oak Log")) assertEquals(Set.of("oak_log"), Names.items(s));
 		assertTrue(Names.items("Holz").contains("birch_log"));
+		assertTrue(Names.items("wooden_planks").contains("oak_planks"));
+		assertTrue(Names.items("Bretter").contains("birch_planks"));
 		assertEquals(Set.of("diamond_ore", "deepslate_diamond_ore"), new HashSet<>(Names.sources("diamonds")));
 		assertTrue(Names.sources("Kohle").contains("coal_ore"));
 		assertTrue(Names.sources("cobblestone").contains("stone"));

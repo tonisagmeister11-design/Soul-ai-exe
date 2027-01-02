@@ -57,6 +57,7 @@ final class Names {
 			for (var e : SHOWN.entrySet()) if (e.getKey().contains(w) && e.getValue().stream().anyMatch(all::contains) && (best == null || e.getKey().length() < best.length())) best = e.getKey();
 			if (best != null) for (String n : SHOWN.get(best)) if (all.contains(n)) out.add(n);
 		}
+		if (out.isEmpty() && id.matches("(wooden|wood|holz)_.+")) return find(id.substring(id.indexOf('_') + 1), all);
 		if (out.isEmpty()) throw new Game.Trouble("„" + word + "“ gibt es in Minecraft " + Api.version() + " nicht." + like(id, all));
 		return out;
 	}

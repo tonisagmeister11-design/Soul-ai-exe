@@ -667,6 +667,8 @@ final class Jobs {
 			g.wait(6);
 			return Api.id(g.me().getMainHandItem().getItem()) + " benutzt.";
 		}
+		if (g.id(p).equals("crafting_table")) return "Die Werkbank muss nicht geöffnet werden: action craft, what = was am Ende herauskommen soll, zum Beispiel stone_pickaxe. Bretter, Stöcke und Werkbank macht craft dabei selbst.";
+		if (g.id(p).equals("furnace")) return "Der Ofen muss nicht geöffnet werden: action smelt, what = was herauskommen soll, zum Beispiel iron_ingot.";
 		if (!g.approach(p, true)) throw new Game.Trouble("An " + g.id(p) + " bei " + where(p) + " komme ich nicht heran.");
 		String before = g.at(p).toString();
 		g.use(p);
