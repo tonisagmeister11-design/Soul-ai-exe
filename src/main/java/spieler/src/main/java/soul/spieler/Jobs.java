@@ -336,11 +336,32 @@ final class Jobs {
 				id = i;
 			}
 		}
-		if (best == null) throw new Game.Trouble("Für " + ids.iterator().next() + " kenne ich noch kein Rezept. Rezepte schaltet das Spiel frei, sobald man die Zutaten einmal hatte." + (ids.iterator().next().endsWith("_ingot") || what.contains("glas") ? " Manches wird geschmolzen: smelt." : ""));
-		if (!best.missing.isEmpty()) throw new Game.Trouble("Für " + want + "x " + id + " fehlt noch: " + list(best.missing) + ". Hole das zuerst.");
+		if (best == null) {
+			String no = ids.iterator().next(), how = how(Map.of(no, want));
+			throw new Game.Trouble(how.isEmpty() ? "Für " + no + " kenne ich noch kein Rezept. Rezepte schaltet das Spiel frei, sobald man die Zutaten einmal hatte." : no + " wird nicht gecraftet." + how);
+		}
+		if (!best.missing.isEmpty()) throw new Game.Trouble("Für " + want + "x " + id + " fehlt noch: " + list(best.missing) + "." + how(best.missing));
 		make(id, want);
 		Map<String, Integer> d = more(before);
 		return d.containsKey(id) ? d.get(id) + "x " + id + " gecraftet. Dabei: " + list(g.pockets()) + "." : "Das Craften von " + id + " hat nicht geklappt.";
+	}
+
+	private static final Map<String, String> ANIMALS = Map.ofEntries(Map.entry("leather", "cow"), Map.entry("beef", "cow"), Map.entry("porkchop", "pig"), Map.entry("mutton", "sheep"), Map.entry("white_wool", "sheep"), Map.entry("chicken", "chicken"), Map.entry("feather", "chicken"), Map.entry("string", "spider"), Map.entry("bone", "skeleton"), Map.entry("gunpowder", "creeper"), Map.entry("ender_pearl", "enderman"), Map.entry("blaze_rod", "blaze"));
+
+	/** The next step for what is missing. Small brains otherwise try to craft a stone. */
+	private String how(Map<String, Integer> lack) {
+		List<String> out = new ArrayList<>();
+		for (Map.Entry<String, Integer> e : lack.entrySet()) {
+			String id = e.getKey().replaceFirst(" .*", ""), n = ", what = " + id + ", count = " + e.getValue();
+			if (out.size() == 3) break;
+			if (Names.dug(id)) out.add("action mine" + n);
+			else if (ANIMALS.containsKey(id)) out.add("action attack, what = " + ANIMALS.get(id) + " (gibt " + id + ")");
+			else for (Craft.Recipe r : Api.smelting(g.mc)) if (r.makes().equals(id)) {
+				out.add("action smelt" + n + " (aus " + r.needs().get(0).get(0) + ")");
+				break;
+			}
+		}
+		return out.isEmpty() ? "" : " So geht es: " + String.join("; ", out) + ".";
 	}
 
 	private void make(String id, int count) {
@@ -411,7 +432,10 @@ final class Jobs {
 			from = n;
 			to = r.makes();
 		}
-		if (from == null) throw new Game.Trouble("Dafür ist nichts zum Schmelzen dabei. Dabei sind: " + list(have) + ".");
+		if (from == null) {
+			for (Craft.Recipe r : Api.smelting(g.mc)) if (ids.contains(r.makes()) && from == null) from = r.needs().get(0).stream().filter(Names::dug).findFirst().orElse(null);
+			throw new Game.Trouble("Dafür ist nichts zum Schmelzen dabei." + (from == null ? " Dabei sind: " + list(have) + "." : how(Map.of(from, want))));
+		}
 		String in = from, out = to;
 		int n = Math.min(want, have.get(in)), before = g.have(out::equals);
 		Predicate<String> fuel = s -> FUEL.contains(s) || s.endsWith("_log") || s.endsWith("_planks") || s.equals("stick");
@@ -508,7 +532,7 @@ final class Jobs {
 			Map<String, Integer> have = g.pockets();
 			lack.replaceAll((k, v) -> v - have.getOrDefault(k, 0));
 			lack.values().removeIf(v -> v <= 0);
-			if (!lack.isEmpty() && !has("partly")) throw new Game.Trouble("Für diesen Bauplan fehlt noch: " + list(lack) + ". Hole das zuerst, oder baue mit partly = true so weit es reicht.");
+			if (!lack.isEmpty() && !has("partly")) throw new Game.Trouble("Für diesen Bauplan fehlt noch: " + list(lack) + "." + how(lack) + " Oder baue mit partly = true so weit es reicht.");
 		}
 		Set<BlockPos> help = new HashSet<>(g.own);
 		int all = todo.size(), done = 0, poor = 0;

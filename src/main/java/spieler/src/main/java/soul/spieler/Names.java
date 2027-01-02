@@ -40,7 +40,7 @@ final class Names {
 	}
 
 	static String tidy(String s) {
-		return s.trim().toLowerCase(Locale.ROOT).replaceFirst("^minecraft:", "").replaceAll("^(der|die|das|ein|eine|einen|the|a|an) ", "");
+		return s.trim().toLowerCase(Locale.ROOT).replaceFirst("[;,|(].*$", "").replaceFirst("^\\d+ *(x|×|mal)? +", "").trim().replaceFirst("^minecraft:", "").replaceAll("^(der|die|das|ein|eine|einen|the|a|an) ", "");
 	}
 
 	private static Set<String> find(String word, Set<String> all) {
@@ -100,6 +100,12 @@ final class Names {
 	}
 
 	/** Which blocks have to be dug to get this? */
+	/** Does it come out of a block that is dug, like coal or cobblestone? */
+	static boolean dug(String id) {
+		learn();
+		return FROM.containsKey(id) || id.endsWith("_log") || id.endsWith("_stem") || id.equals("sand") || id.equals("dirt");
+	}
+
 	static Set<String> sources(String word) {
 		learn();
 		Set<String> want;
