@@ -23,6 +23,7 @@ const MISSING = /was not found in any|Could not (find|resolve)/, core = (t) => M
 
 // „I have sent the mail“, and only when the user wanted one sent: „Anna hat dir eine Mail gesendet“ is something else
 const SENT = /\b(ich habe|habe ich|hab ich)\b[^.]{0,120}\b(gesendet|verschickt|abgeschickt|versendet|versandt|rausgeschickt|gemailt|weitergeleitet|geantwortet|beantwortet)\b|\b(e-?mail|mail|antwort|nachricht)\b[^.]{0,80}\b(ist|wurde|ging|geht)\b[^.]{0,40}\b(gesendet|verschickt|abgeschickt|versendet|versandt|raus\w*|unterwegs|weitergeleitet)\b|^\s*(e-?mail|mail|antwort)[^.]{0,60}\b(gesendet|verschickt|abgeschickt)\b/i;
+const LETTER = /^\W*(hallo|hi|hey|moin|liebe[rs]?|sehr geehrte[rs]?|guten (tag|morgen|abend))\b.{0,60}\n[\s\S]*\n\W*(viele|liebe|lg|vg|beste|schöne|herzliche|sonnige|mit (freundlichen|lieben|besten|herzlichen)|freundliche)\b.{0,12}(grü(ß|ss)|gru(ß|ss)|$)/im;
 const WANTS = /\b(schreib\w*|schick\w*|sende?n?|antworte\w*|beantworte\w*|leite|weiterleit\w*|mailen?|maile|mail an|e-?mail an|sag \w+ (bescheid|dass))\b/i;
 const claimsSent = (answer, task) => WANTS.test(task) && parts(answer).some((s) => SENT.test(s) && !NOT.test(s) && !/\b(soll|sollen|moechtest|willst|wenn|sobald|falls|bevor|entwurf)\b/i.test(s));
 
@@ -39,7 +40,7 @@ class Proof {
   }
   get stuck() { return this.same.n >= 4; }
   /** A mail only written into the chat, with „Soll ich sie senden?“ below: the tool shows it to the user anyway, and there it can be changed. */
-  onlyText(answer, task) { return !this.mail && !this.tried && /\be-?mail|\bmail\b/i.test(task) && WANTS.test(task) && !/\b(entwurf|entwirf|vorschlag|vorlage|nicht senden|noch nicht|zeig|hier im chat)\b/i.test(task) && (/^\W*(betreff|subject)\b.{0,3}:/im.test(answer) || /\b(soll|kann|darf) ich\b.{0,60}\b(ab)?(senden|schicken)\b/i.test(answer)); }
+  onlyText(answer, task, writing = false) { return !this.mail && !this.tried && (writing || /\be-?mail|\bmail\b/i.test(task) && WANTS.test(task)) && !/\b(entwurf|entwirf|vorschlag|vorlage|nicht senden|noch nicht|zeig|hier im chat)\b/i.test(task) && (/^\W*(betreff|subject)\b.{0,3}:/im.test(answer) || LETTER.test(answer) || /\b(soll|kann|darf) ich\b.{0,60}\b(ab)?(senden|schicken)\b/i.test(answer)); }
   /** The user is told a mail is on its way, but none was sent. */
   unsent(answer, task) { return this.mail !== 'sent' && this.mail !== 'web' && claimsSent(answer, task); }
   /** What is wrong with this answer, as a note to the model, or ''. */

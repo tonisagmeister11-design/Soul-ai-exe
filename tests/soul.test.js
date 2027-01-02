@@ -193,7 +193,7 @@ test('loop: writes a real file, reports errors back to the model, checks itself,
 test('loop: the smallest brain writes a mail without seeing the one before, a larger one sees everything', async () => {
   for (const base of ['soul-mini', 'soul-basis']) {
     const { s, url, seen } = await script([{ text: 'Gut.' }]), { o } = loopOpts(url); o.endpoint = async () => ({ url, key: 'k', ctx: 32768, base }); o.params.exact = true; o.conv.messages = [{ role: 'user', content: 'Antworte Anna' }, { role: 'assistant', content: '', tool_calls: [{ id: 'm1', type: 'function', function: { name: 'mail_send', arguments: '{"text":"Tiramisu"}' } }] }, { role: 'tool', tool_call_id: 'm1', content: 'Gesendet' }, { role: 'assistant', content: 'Tiramisu ist gesendet.' }, { role: 'user', content: 'Schreib Tom' }];
-    assert.equal(await runLoop(o), 'Gut.'); s.close(); const sent = JSON.stringify(seen[0].messages); assert.equal(seen[0].messages.length, base === 'soul-mini' ? 4 : 6, base); assert.equal(sent.includes('Tiramisu'), base !== 'soul-mini'); assert.equal(seen[0].temperature, 0.2);
+    assert.equal(await runLoop(o), 'Gut.'); s.close(); const sent = JSON.stringify(seen[0].messages); assert.equal(seen[0].messages.length, base === 'soul-mini' ? 2 : 6, base); assert.equal(sent.includes('Tiramisu'), base !== 'soul-mini'); assert.equal(seen[0].temperature, 0.2);
   }
 });
 test('loop: the same call over and over is stopped', async () => { const { s, url, seen } = await script([{ calls: [['list_files', { path: '.' }]] }, { calls: [['list_files', { path: '.' }]] }, { calls: [['list_files', { path: '.' }]] }, { text: 'Ich komme nicht weiter.' }]); const { o } = loopOpts(url); await runLoop(o); s.close(); assert.match(seen[3].messages.at(-1).content, /schon mehrfach/); });

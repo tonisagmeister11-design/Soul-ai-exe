@@ -15,9 +15,11 @@ class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name 
  * Notes from the program itself look like tool results to the model's chat template. As ordinary user messages they would
  * make the template drop all earlier thoughts, and the engine would have to read the whole task again.
  */
+const BEFORE = /(?<!\p{L})(ihm|ihr|ihnen|ihn|darauf|drauf|dazu|davon|damit|dies\p{L}*|nochmal|noch (ein)?mal|gleiche\p{L}*|derselbe\p{L}*|auch|obige\p{L}*|vorhin|eben|wie (gesagt|besprochen)|(erste|zweite|dritte|letzte)[rsnm]?|nummer \d)(?!\p{L})/iu; // leans on what was said before
 /** The smallest brains copy what they wrote last. While they write a mail, the earlier ones are therefore left out. */
 function withoutMails(messages) {
   const says = (m) => m.role === 'user' && !/^\[(System|Selbstkontrolle)\]/.test(textOf(m.content)), now = messages.findLastIndex(says), gone = new Set(), out = []; let cut = false; const done = () => { if (cut) out.push({ role: 'assistant', content: 'Erledigt.' }); cut = false; };
+  const text = now < 0 ? '' : textOf(messages[now].content).replace(/<kontext>[\s\S]*?<\/kontext>/, ''); if (now > 0 && text.trim() && !BEFORE.test(text)) return messages.slice(now); // the request says everything by itself
   messages.forEach((m, i) => { if (i >= now) { done(); return out.push(m); } if (m.role === 'assistant' && (m.tool_calls || []).some((c) => c.function.name === 'mail_send')) { m.tool_calls.forEach((c) => gone.add(c.id)); cut = true; return; } if (m.role === 'tool' && gone.has(m.tool_call_id)) return; if (cut && m.role === 'assistant' && !(m.tool_calls || []).length) return done(); if (cut && says(m)) done(); if (!cut) out.push(m); });
   return out;
 }
@@ -111,7 +113,7 @@ async function runLoop(o) {
       if (wrong && untrue++ < (stopping ? 1 : 2)) { // „the JAR is ready“ after a failed build: the user never gets to see that
         if (o.log) o.log({ tool: 'bau-pruefung', ok: false, ms: 0, summary: wrong.slice(9, 200) }); sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: wrong }); continue;
       }
-      if (!stopping && !drafted && conv.packs.has('mail') && proof.onlyText(text, taskOf(conv.messages).text)) { drafted = true; sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: '[System] Zeige die E-Mail nicht nur im Chat, sondern rufe jetzt mail_send mit dem Text auf. Dort sieht der Nutzer sie, kann sie ändern und entscheidet über das Senden. Fehlt dir die Adresse, gib bei to den Namen an.' }); continue; }
+      if (!stopping && !drafted && conv.packs.has('mail') && proof.onlyText(text, taskOf(conv.messages).text, o.params.exact)) { drafted = true; sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: '[System] Zeige die E-Mail nicht nur im Chat, sondern rufe jetzt mail_send mit dem Text auf. Dort sieht der Nutzer sie, kann sie ändern und entscheidet über das Senden. Fehlt dir die Adresse, gib bei to den Namen an.' }); continue; }
       if (proof.unsent(text, taskOf(conv.messages).text)) { // „I have sent the mail“ without having done it
         if (!stopping && unsent++ < 2) { if (o.log) o.log({ tool: 'mail-pruefung', ok: false, ms: 0, summary: 'nicht gesendet' }); sink.discard(msgId); conv.packs.add('mail'); conv.messages.push(msg, { role: 'user', content: '[System] Es ist keine E-Mail gesendet worden, deine Antwort stimmt also nicht. Rufe jetzt mail_send auf. Geht das nicht oder hat der Nutzer das Senden abgelehnt, sage ihm ehrlich, dass nichts gesendet wurde.' }); continue; }
         sink.notice('warn', 'Achtung: Es ist keine E-Mail gesendet worden.');
