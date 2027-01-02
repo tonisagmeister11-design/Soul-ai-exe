@@ -8,6 +8,7 @@ const { toolNames, packOf } = require('./toolpacks');
 const { review, taskOf } = require('./review');
 const { Proof, changes, honest, WRITES } = require('./proof');
 const { unsupported, missingFiles } = require('./facts');
+const { open: buildingLacks } = require('../minecraft/site');
 
 class Cancelled extends Error { constructor() { super('Abgebrochen'); this.name = 'AbortError'; } }
 
@@ -59,7 +60,7 @@ function advised(conv, has) {
  */
 async function runLoop(o) {
   const { registry, conv, sink, signal } = o;
-  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0, unsent = 0, drafted = false, force = ''; const count = new Map(), proof = new Proof();
+  const recent = []; let nudges = 0, checks = 0, sourced = 0, unwritten = 0, unbuilt = 0, made = 0, blocked = 0, rescued = 0, stopping = false, finalText = '', untrue = 0, unsent = 0, drafted = false, force = ''; const count = new Map(), proof = new Proof();
   for (let step = 0; step < (o.maxSteps || 120); step++) {
     if (signal.aborted) throw new Cancelled();
     if (o.halted && o.halted()) throw new Cancelled();
@@ -110,6 +111,9 @@ async function runLoop(o) {
         conv.messages.push(msg, { role: 'user', content: `[System] Verlangt war die Datei ${gone.join(', ')}, du hast sie aber noch nicht geschrieben. Rufe jetzt write_file mit dem vollständigen Inhalt auf. Antworte erst danach.` }); continue;
       }
       if (gone.length) sink.notice('warn', 'Nicht angelegt: ' + gone.join(', '));
+      const rest = stopping ? [] : buildingLacks(conv);
+      if (rest.length && unbuilt++ < 2) { if (o.log) o.log({ tool: 'bau-pruefung', ok: false, ms: 0, summary: 'fehlt: ' + rest.join('; ') }); sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: `[System] Der Bau ist noch nicht fertig, gemessen fehlt: ${rest.join('; ')}. Baue genau das jetzt mit minecraft_play, action build. Antworte erst danach.` }); continue; }
+      if (rest.length) sink.notice('warn', 'Am Bau fehlt noch: ' + rest.join('; '));
       const wrong = proof.problem(text, stopping);
       if (wrong && untrue++ < (stopping ? 1 : 2)) { // „the JAR is ready“ after a failed build: the user never gets to see that
         if (o.log) o.log({ tool: 'bau-pruefung', ok: false, ms: 0, summary: wrong.slice(9, 200) }); sink.discard(msgId); conv.messages.push(msg, { role: 'user', content: wrong }); continue;

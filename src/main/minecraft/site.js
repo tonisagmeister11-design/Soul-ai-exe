@@ -23,7 +23,8 @@ function survey(blocks, { home = true } = {}) {
   const first = rooms.size ? Math.min(...rooms.keys()) : null;
   if (first === null) { const mass = all.filter((b) => b[1] === lo[1] + 1).length, area = (hi[0] - lo[0] + 1) * (hi[2] - lo[2] + 1); lacks.push(mass > area * 0.8 && area > 9 ? `ein Raum: Innen ist alles ausgefüllt. „fill ${lo[0] + 1} ${lo[1] + 1} ${lo[2] + 1} ${hi[0] - 1} ${Math.max(hi[1], lo[1] + 1)} ${hi[2] - 1} air“ macht innen frei und lässt die Wände stehen` : 'Wände, die rundherum geschlossen sind'); } else {
     let top = first; while (rooms.has(top + 1)) top++; const cells = rooms.get(first), over = cells.map(([x, z]) => { for (let y = first + 1; y <= hi[1]; y++) if (full(x, y, z)) return y; return null; }), holes = cells.filter((c, i) => over[i] === null), low = Math.min(...over.filter((v) => v !== null));
-    if (top - first + 1 < 3 && !(holes.length < cells.length && low - first >= 3)) lacks.push(`höhere Wände: Sie gehen nur von Höhe ${first} bis ${top}, ein Raum braucht mindestens 3`); else if (Number.isFinite(low) && low > top + 1) lacks.push(`die Wand zwischen Höhe ${top} und dem Dach auf Höhe ${low}, dort ist es ringsum offen`);
+    const thick = top - first + 1 < 3 && cells.every(([x, z]) => full(x, top + 1, z)) && hi[1] > top + 1, span = (i) => [Math.min(...cells.map((c) => c[i])), Math.max(...cells.map((c) => c[i]))];
+    if (thick) lacks.push(`ein höherer Raum: Innen ist ab Höhe ${top + 1} alles ausgefüllt. „fill ${span(0)[0]} ${top + 1} ${span(1)[0]} ${span(0)[1]} ${Math.min(first + 2, hi[1] - 1)} ${span(1)[1]} air“ macht es frei und lässt Wände und Dach stehen`); else if (top - first + 1 < 3 && !(holes.length < cells.length && low - first >= 3)) lacks.push(`höhere Wände: Sie gehen nur von Höhe ${first} bis ${top}, ein Raum braucht mindestens 3`); else if (Number.isFinite(low) && low > top + 1) lacks.push(`die Wand zwischen Höhe ${top} und dem Dach auf Höhe ${low}, dort ist es ringsum offen`);
     if (holes.length === cells.length) lacks.push(`ein Dach über dem Raum, ab Höhe ${top + 1}`); else if (holes.length) lacks.push(`Dach an ${holes.length} Stellen, zum Beispiel über ${holes[0][0]} ${holes[0][1]} (x z)`);
     const doors = all.filter((b) => /_door$/.test(b[3]) && !/_door$/.test(name.get(key(b[0], b[1] - 1, b[2])) || '')), free = (x, y, z) => !full(x, y, z) && !full(x, y + 1, z);
     if (doors.length) { const stuck = doors.find(([x, y, z]) => !(free(x - 1, y, z) && free(x + 1, y, z)) && !(free(x, y, z - 1) && free(x, y, z + 1))); if (stuck) lacks.push(`freier Platz vor und hinter der Tür bei ${stuck.slice(0, 3).join(' ')}`); const high = doors.every((d) => d[1] !== first); if (high) lacks.push(`eine Tür auf Höhe ${first}: Die jetzige steht auf Höhe ${doors[0][1]}`); }
@@ -53,7 +54,7 @@ const reach = (s) => `x ${s.lo[0] - s.at[0]} bis ${s.hi[0] - s.at[0]}, z ${s.lo[
 const AROUND = /zaun|zäun|hecke|fence|\bweg\b|garten|beet|pool|teich/i;
 function clash(conv, a, blocks) {
   const s = a.site, want = wish(conv); if (!s || !AROUND.test(want) || want === s.want) return ''; const hit = blocks.filter((b) => { const was = s.map.get(key(...[0, 1, 2].map((i) => b[i] + a.at[i] - s.at[i]))); return was && b[1] + a.at[1] > s.at[1] && bare(was) !== bare(b[3]); });
-  return hit.length ? `Es wurde nichts gebaut: Diese Zeilen würden ${hit.length} Blöcke vom Bau ersetzen. Der Bau reicht von ${reach(s)}, ab seiner Ecke 0 0 0 gezählt. Bleib mit den Zahlen außerhalb davon. Was rundherum geht, schreibst du als eine Zeile fill … walls, deren Ecken auf allen Seiten 2 weiter außen liegen, mit y 1.` : '';
+  return hit.length ? `Es wurde nichts gebaut: Diese Zeilen würden ${hit.length} Blöcke vom Bau ersetzen. Der Bau reicht von ${reach(s)}, ab seiner Ecke 0 0 0 gezählt. Bleib mit den Zahlen außerhalb davon. Rundherum geht so: „fill ${s.lo[0] - s.at[0] - 2} 1 ${s.lo[2] - s.at[2] - 2} ${s.hi[0] - s.at[0] + 2} 1 ${s.hi[2] - s.at[2] + 2} ${bare((blocks.find((b) => b[3] !== 'air') || [])[3] || 'oak_fence')} walls“.` : '';
 }
 /** said: the answer of the game. It names blocks that could not be set („torch bei 1 2 3“), these do not count.
  * Notes what now stands and says what the building still lacks. */
@@ -61,8 +62,11 @@ function built(conv, now, a, blocks, said = '') {
   const n = /(\d+) von (\d+)/.exec(said), gone = new Set([...(/Nicht geklappt([\s\S]*)/.exec(said) || ['', ''])[1].matchAll(/ bei (-?\d+) (-?\d+) (-?\d+)/g)].map((m) => m.slice(1).join(' '))); if (n && n[1] === '0') return '';
   const s = a.site || { at: a.base || a.at, lift: a.lift || 0, world: now.name || '', want: wish(conv), map: new Map(), lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
   for (const b of blocks) { const p = [0, 1, 2].map((i) => b[i] + a.at[i]), k = key(p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]); if (gone.has(p.join(' '))) continue; if (b[3] === 'air') s.map.delete(k); else s.map.set(k, b[3]); p.forEach((v, i) => { s.lo[i] = Math.min(s.lo[i], v); s.hi[i] = Math.max(s.hi[i], v); }); } if (n && n[2] - n[1] > gone.size) s.torn = true; if (conv) keep(conv, s);
-  const want = wish(conv) || '', about = BUILDING.test(want) ? want : ''; if (!about) return ''; const m = survey(s.map, { home: HOME.test(about) }); if (!m) return '';
+  const want = wish(conv) || '', about = BUILDING.test(want) ? want : ''; s.open = null; if (!about) return ''; const m = survey(s.map, { home: HOME.test(about) }); if (!m) return ''; if (m.lacks.length) s.open = { want, lacks: m.lacks };
   return `\n${s.torn ? 'Nach deinen Plänen, nicht alle Blöcke ließen sich setzen' : 'Gemessen'}: Der ganze Bau ist bisher ${m.size[0]} breit, ${m.size[2]} tief, ${m.size[1]} hoch, ${reach(s)}. Blöcke je Höhe: ${m.rows}. ${m.lacks.length ? `Es fehlt noch: ${m.lacks.join('; ')}. Baue das gleich weiter, ab derselben Ecke, mit höchstens 8 Zeilen.` : 'Wände, Dach und Eingang sind da, der Bau ist fertig. Setze nichts mehr in den Raum oder an die Tür. Fehlt nichts, was der Nutzer verlangt hat, dann sag ihm jetzt kurz, was da steht.'}`;
 }
 
-module.exports = { survey, anchor, built, clash, wish };
+/** What the building of this message still lacks: saying „fertig“ now would be untrue. */
+const open = (conv) => { const s = conv && sites.get(who(conv)); return s && s.open && s.open.want === wish(conv) ? s.open.lacks : []; };
+
+module.exports = { survey, anchor, built, clash, wish, open };

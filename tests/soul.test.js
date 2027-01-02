@@ -192,6 +192,12 @@ test('loop: a call that can only fail is stopped while it is being written, and 
   });
   const { o } = loopOpts(url); assert.equal(await runLoop(o), 'Ich versuche es anders.'); s.close(); s.closeAllConnections(); assert.equal(cut, 1); const m = seen[1].messages; const call = m.find((x) => x.tool_calls), res = m.find((x) => x.role === 'tool'); assert.equal(call.content, 'Ich baue.'); assert.match(JSON.parse(call.tool_calls[0].function.arguments).plan, /^ein Haus mit Dach\n…$/); assert.match(res.content, /beginnt nicht mit fill oder setblock/);
 });
+test('loop: a house without a roof is not called finished', async () => {
+  const S = require('../src/main/minecraft/site'), plan = require('../src/main/minecraft/plan'), conv = { id: 'haus', system: 's', messages: [{ role: 'user', content: 'Bau mir ein Haus' }], packs: new Set(['play']) }, me = { x: 0, y: 64, z: 0, facing: 'north', name: 'w' }, d = plan.expand('fill 0 0 0 4 0 4 stone\nfill 0 1 0 4 3 4 stone walls');
+  S.built(conv, me, S.anchor(conv, me, d.box, null), d.blocks, '73 von 73 Blöcken stehen.'); const { s, url, seen } = await script([{ text: 'Dein Haus ist fertig!' }, { text: 'Jetzt ist es fertig!' }, { text: 'Das Haus steht, das Dach fehlt noch.' }]), { o, events } = loopOpts(url, { conv });
+  assert.equal(await runLoop(o), 'Das Haus steht, das Dach fehlt noch.'); s.close(); assert.equal(seen.length, 3); assert.match(JSON.stringify(seen[1].messages.at(-1)), /noch nicht fertig, gemessen fehlt: ein Dach über dem Raum/); assert.ok(events.some((e) => e[0] === 'notice' && /Am Bau fehlt noch: ein Dach/.test(e[2])));
+  conv.messages.push({ role: 'user', content: 'Wie spät ist es?' }); assert.deepEqual(S.open(conv), []);
+});
 test('loop: writes a real file, reports errors back to the model, checks itself, stops', async () => {
   const { s, url, seen } = await script([{ calls: [['write_file', { path: 'a.txt', content: 'Hallo Welt' }], ['read_file', { path: 'fehlt.txt' }]] }, { calls: [['edit_file', { path: 'a.txt', old_text: 'Welt', new_text: 'Soul' }]] }, { text: 'Fertig, die Datei steht.' }, { text: 'OK' }]);
   const { o, dir, events } = loopOpts(url, { selfCheck: true }); const text = await runLoop(o); s.close();
