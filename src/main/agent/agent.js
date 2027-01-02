@@ -64,7 +64,7 @@ class Agent {
       const profile = brains.activeProfile(), frame = this.frame(conv, profile);
       if (!conv.system || conv.profileId !== (profile ? profile.id : null)) { conv.system = frame.system(); conv.profileId = profile ? profile.id : null; conv.lastContextTokens = 0; }
       const packs = new Set([...frame.base, ...(conv.packs || [])]), said = opts.shown || userText;
-      if (!justAsking(said)) for (const p of guessPacks(said)) if (!frame.code || !['pc', 'browser'].includes(p)) packs.add(p); // new tools mean reading everything again: not for a question that only mentions Python
+      if (!justAsking(said)) for (const p of guessPacks(said)) if (!frame.code || !['pc', 'browser', 'mail'].includes(p)) packs.add(p); // new tools mean reading everything again: not for a question that only mentions Python
       for (const p of frame.own) packs.add(p);
       if (opts.planMode) packs.add('plan'); else if (!frame.code) packs.delete('plan');
       this.repairDangling(conv);

@@ -15,6 +15,7 @@ const PACKS = {
   models: { label: 'Eigene Modelle anlegen, Gehirn wechseln', tools: ['model_create', 'model_list', 'model_delete', 'switch_model'] },
   knowledge: { label: 'Eigenes Wissen: Ordner und Dokumente durchsuchbar machen, Erinnerungen', tools: ['knowledge_add', 'knowledge_search', 'memory_search', 'memory_forget', 'list_projects'] },
   skills: { label: 'Skills: Fachanleitungen für Spiele, 3D, Engines suchen, lesen, installieren', tools: ['skill_search', 'skill_read', 'skill_install'] },
+  mail: { label: 'E-Mails lesen, suchen, schreiben, beantworten', tools: ['mail_list', 'mail_read', 'mail_send'] },
   plan: { label: 'Plan zur Freigabe vorlegen', hidden: true, tools: ['present_plan'] }, // only offered when the user switched on plan mode
 };
 const ORDER = Object.keys(PACKS);
@@ -31,6 +32,7 @@ const HINTS = [
   ['agents', /(agent|team|im hintergrund|parallel|gleichzeitig|alle \d+ minuten|regelmäßig|jede stunde)/i],
   ['models', /(eigenes? modell|neues modell|\b(erstell|mach|bau|leg|lösch|entfern|änder|wechsl)\w*\b.{0,40}\b(?<!3-?d[- ]?)modelle?\b|gehirn|wechsle? auf)/i],
   ['knowledge', /(erinner|weißt du noch|merk dir|gemerkt|wissen|durchsuch|dokumente|unterlagen|\bpdf|notizen|vergiss)/i],
+  ['mail', /(\be-?mails?\b|\bmails?\b|\bemails?\b|\bpostfach|posteingang|\binbox\b|\bgmail\b|\bgmx\b|\bweb\.de\b|\boutlook\b|\bhotmail\b|newsletter|\bgemailt|\be-?mailen\b|\bmaile\b)/i],
   ['skills', /(skill|unity|unreal|godot|roblox|minecraft|blender|three\.?js|shader|gameplay|spiel(e|s)?\b|\b3-?d\b)/i],
 ];
 

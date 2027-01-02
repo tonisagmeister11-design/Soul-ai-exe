@@ -51,6 +51,7 @@ class ToolRegistry {
       return { content: 'Planmodus: Lege zuerst mit present_plan einen Plan vor und warte auf die Freigabe. Bis dahin nur lesen und suchen.', isError: true };
     }
     try {
+      await require('./mail').guard(call.name, parsed.data, ctx); // links out of mails
       const r = await stoppable(tool.run(parsed.data, ctx), ctx.signal);
       if (typeof r === 'string') return { content: r, isError: false };
       return { content: r.content || r.text || 'OK', isError: !!r.isError, display: r.display, summary: r.text };
@@ -75,7 +76,7 @@ function withImage(base64, text, mime = 'image/jpeg') { return [{ type: 'image_u
 function buildRegistry() {
   return new ToolRegistry([
     require('./meta').tools(), require('./files').tools(), require('./code').tools(), require('./build').tools(), require('./java').tools(), require('./minecraft').tools(), require('./launcher').tools(), require('./creative').tools(),
-    require('./pc').tools(), require('./web').tools(), require('./agents').tools(), require('./knowledge').tools(), require('./skills').tools(),
+    require('./pc').tools(), require('./web').tools(), require('./agents').tools(), require('./knowledge').tools(), require('./skills').tools(), require('./mail').tools(),
   ]);
 }
 

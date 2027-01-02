@@ -61,6 +61,8 @@ class Store {
       const old = { files: 'auto', filesOutside: 'ask', terminal: 'ask', apps: 'auto', input: 'ask', screen: 'ask', web: 'auto', system: 'auto', blender: 'ask' };
       if (saved.permissions && Object.keys(old).some((k) => saved.permissions[k] && saved.permissions[k] !== old[k])) saved.access = 'custom'; else delete saved.permissions;
     }
+    // A capability that is new since then follows the access level of the user, not the default of a fresh installation.
+    if (saved.permissions) { const { ACCESS } = require('./permissions'), lvl = ACCESS[saved.access || 'standard']; for (const k of Object.keys(ACCESS.standard)) if (!saved.permissions[k]) saved.permissions[k] = (lvl && lvl[k]) || 'ask'; }
     this.settings = deepMerge(this.defaults, saved);
     this.listeners = new Set();
     fs.mkdirSync(dataDir, { recursive: true });

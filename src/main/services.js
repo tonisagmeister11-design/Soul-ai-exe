@@ -19,6 +19,7 @@ const { PcHelper } = require('./helpers/pc');
 const { ScreenService } = require('./screen');
 const { VoiceService, WindowsStt } = require('./voice');
 const { CodeSpace } = require('./code/space');
+const { Mail } = require('./mail');
 const files = require('./tools/files');
 
 /** host: { dataDir, docsDir, skillsDir, localDir, icon, emit, confirm, rendererCall, compact, isCompact, getWindow, focus, notify, shell, fork } */
@@ -31,7 +32,7 @@ function createServices(host) {
   const s = {
     dataDir, store, emit, shell: host.shell, memory: new Memory(dataDir), conversations: new Conversations(dataDir), projects: new Projects(dataDir),
     profiles: new Profiles(dataDir), skills: new Skills({ bundledDir: host.skillsDir, userDir: path.join(dataDir, 'skills') }), knowledge: new Knowledge(localDir),
-    registry: buildRegistry(), pc: new PcHelper(), pcLock: new PcLock(), workshop: new Workshop(), known: new Set(),
+    registry: buildRegistry(), pc: new PcHelper(), pcLock: new PcLock(), workshop: new Workshop(), known: new Set(), mail: new Mail({ dir: dataDir, vault: host.vault }),
   };
   s.perms = new Permissions({ store, logDir: dataDir, confirmFn: host.confirm, emit });
   s.engine = new Engine({ modelsDir: modelsDir(), settings: () => store.get().brain, emit, logDir: path.join(localDir, 'logs') });
@@ -48,7 +49,7 @@ function createServices(host) {
     recordChange: (c) => { s.known.add(path.resolve(c.path).toLowerCase()); if (recordChange) recordChange(c); },
     perms: actorName ? s.perms.forActor(actorName) : perms, tools: s.toolsDir,
     memory: s.memory, conversations: s.conversations, profiles: s.profiles, engine: s.engine, brains: s.brains, manager: s.manager, skills: s.skills, knowledge: s.knowledge,
-    pc: s.pc, pcLock: s.pcLock, screen: s.screen, browser: s.browser, workshop: s.workshop,
+    pc: s.pc, pcLock: s.pcLock, screen: s.screen, browser: s.browser, workshop: s.workshop, mail: s.mail,
     previewTest: (url, o) => s.workshop.preview(url, o),
     projectDir: () => files.projectDir({ store, projects }),
     renderer: host.rendererCall,

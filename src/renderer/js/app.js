@@ -95,7 +95,7 @@ class App {
     if (ch === 'brain-state') return this.brainState(p);
     if (ch === 'brain-download') { if (p.phase === 'installed') { this.dl = this.dlP = null; toast('Das Gehirn ist da und bleibt auf diesem PC.'); sfx.success(); this.refreshBrain(); } else if (p.phase === 'paused' || p.phase === 'error') { this.dl = this.dlP = null; if (p.phase === 'error') toast('Download: ' + p.error, 'err'); this.refreshBrain(); } else { this.dlP = p; this.dl = `Gehirn lädt: ${progressText(p)}`; if (!this.busy) { $('#stateLine').textContent = this.dl; this.bar(p.total ? p.done / p.total : 0); } const b = $('.hello .bar'); if (b) { b.firstChild.style.transform = `scaleX(${p.total ? p.done / p.total : 0})`; b.nextElementSibling.textContent = progressText(p); } } if (!this.dl) this.bar(null); if (this.setupProgress) this.setupProgress(p); return; }
     if (ch === 'voice-download') { this.voiceInfo.progress = p; if (p.phase === 'installed') { S.voiceStatus().then((v) => { this.voiceInfo = v; toast('Die Stimme ist bereit.'); if (this.onVoiceDone) this.onVoiceDone(); }); } else if (this.onVoiceProgress) this.onVoiceProgress(p); return; }
-    if (ch === 'confirm') return this.confirm(p);
+    if (ch === 'confirm') return this.confirm(p); if (ch === 'open-sheet') return this.sheets.cur === p.id ? null : this.sheet(p.id);
     if (ch === 'rreq') { if (p.method === 'plan:review') { this.state('waiting', 'Der Plan wartet auf deine Freigabe'); sfx.alert(); const el = planReview(p.data, (r) => { S.rendererReply(p.reqId, r); this.state('thinking'); }); (c.turn || c.begin()).el.append(el); c.down(true); this.planEl = el; } else S.rendererReply(p.reqId, null); return; }
     if (ch === 'killswitch') return this.halted(p.halted);
     if (ch === 'compact') { body.classList.toggle('compact', p); this.layout(); return; }
@@ -132,8 +132,17 @@ class App {
   setBusy(b) { this.busy = b; $('#hereticBox input').disabled = b || !!this.dl; body.classList.toggle('busy', b); $('#sendBtn').title = b ? 'Abbrechen (Esc)' : 'Senden'; }
   halted(on) { this.haltedNow = on; body.classList.toggle('halted', on); $('#killText').textContent = on ? 'Wieder freigeben' : 'Not-Aus'; if (on) { this.code.dropCard(); $('#ask').replaceChildren(); this.voice.hush(); this.voice.stop(); this.state('halted', 'Alles ist gestoppt. Soul tut nichts, bis du es freigibst.'); } else { this.cur = null; this.rest(); } }
 
+  /** A finished mail before it is sent: everything can still be changed here. */
+  async confirmMail(r) {
+    const before = [this.cur, $('#stateLine').textContent]; this.state('waiting', r.title); sfx.alert(); const box = h('<div class="mailform"></div>'), f = {};
+    for (const [k, label] of [['to', 'An'], ['subject', 'Betreff']]) { const i = h('<input type="text">'); i.value = r.form[k] || ''; f[k] = i; const l = h(`<label class="field"><span>${label}</span></label>`); l.append(i); box.append(l); }
+    const t = h('<textarea class="in" aria-label="Text der E-Mail"></textarea>'); t.value = r.form.text || ''; t.rows = Math.max(7, Math.min(16, t.value.split('\n').length + Math.ceil(t.value.length / 90) + 1)); f.text = t; box.append(t);
+    const v = await ask({ title: r.title, text: r.actor ? `Der Agent „${r.actor}“ möchte sie senden.` : 'Du kannst alles noch ändern. Gesendet wird erst, wenn du auf Senden klickst.', detail: r.detail, extra: box, critical: true, buttons: [{ label: 'Nicht senden', value: false }, { label: 'Senden', cls: 'go', value: () => ({ ok: true, edited: { to: f.to.value, subject: f.subject.value, text: f.text.value } }) }] });
+    S.confirmReply(r.id, v || false); if (this.busy) this.state(before[0] || 'thinking', before[1]); else this.rest();
+  }
+
   async confirm(r) {
-    if (this.code.on && this.code.st.folder && this.busy && !r.actor) { const was = [this.cur, $('#stateLine').textContent]; this.state('waiting', r.title); sfx.alert(); const v = await this.code.confirm(r); S.confirmReply(r.id, v); return this.busy ? this.state(was[0] || 'thinking', was[1]) : this.rest(); }
+    if (r.form) return this.confirmMail(r); if (this.code.on && this.code.st.folder && this.busy && !r.actor) { const was = [this.cur, $('#stateLine').textContent]; this.state('waiting', r.title); sfx.alert(); const v = await this.code.confirm(r); S.confirmReply(r.id, v); return this.busy ? this.state(was[0] || 'thinking', was[1]) : this.rest(); }
     const before = [this.cur, $('#stateLine').textContent]; this.state('waiting', r.title); sfx.alert(); let keep = null; if (r.allowRemember) { keep = h('<label class="row" style="border:0;padding:4px 0"><span>In dieser Sitzung nicht mehr fragen</span></label>'); const i = h('<input type="checkbox" class="switch">'); keep.append(i); }
     const v = await ask({ title: r.title, text: [r.actor ? `Der Agent „${r.actor}“ fragt.` : '', r.critical ? 'Das ist ein größerer Eingriff, bitte kurz prüfen.' : ''].filter(Boolean).join(' '), detail: r.detail, extra: keep, critical: r.critical, buttons: [{ label: 'Nicht erlauben', value: false }, { label: 'Erlauben', cls: 'go', value: () => (keep && keep.querySelector('input').checked ? 'remember' : true) }] }); S.confirmReply(r.id, v || false); if (this.busy) this.state(before[0] || 'thinking', before[1]); else this.rest();
   }

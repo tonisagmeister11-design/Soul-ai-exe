@@ -1,6 +1,6 @@
 'use strict';
 // Soul: window, tray and life cycle. Services live in services.js, requests from the window in ipc.js.
-const { app, BrowserWindow, ipcMain, shell, globalShortcut, screen, Menu, nativeImage, Tray, Notification, utilityProcess } = require('electron');
+const { app, safeStorage, BrowserWindow, ipcMain, shell, globalShortcut, screen, Menu, nativeImage, Tray, Notification, utilityProcess } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -89,10 +89,11 @@ else {
       dataDir: app.getPath('userData'), docsDir: app.getPath('documents'), skillsDir: app.isPackaged ? path.join(process.resourcesPath, 'skills') : path.join(root, 'skills'),
       localDir: app.isPackaged && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Soul') : app.getPath('userData'), icon: icon(), shell,
       emit: (ch, p) => { send(ch, p); if (ch === 'agents' && createTray.refresh) createTray.refresh(); }, confirm: confirmInWindow, rendererCall, compact: setCompact, through: (on) => { if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(!!on); }, isCompact: () => !!compact, getWindow: () => win, focus: show, notify,
+      vault: { available: () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'), seal: (t) => safeStorage.encryptString(t).toString('base64'), open: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) }, // Windows encrypts for this user only
       fork: (file) => utilityProcess.fork(file, [], { serviceName: 'Soul Stimme', stdio: 'ignore' }),
     });
     registerIpc(svc, { send, win: () => win, setCompact, isCompact: () => !!compact, killSwitch });
-    ipcMain.on('confirm:reply', (_e, id, answer) => { const c = confirms.get(id); if (c) { confirms.delete(id); if (answer && typeof answer === 'object') { c.req.said = String(answer.said || '').slice(0, 2000); answer = false; } c.resolve(answer === 'remember' ? 'remember' : answer === true); } if (win) win.flashFrame(false); });
+    ipcMain.on('confirm:reply', (_e, id, answer) => { const c = confirms.get(id); if (c) { confirms.delete(id); if (answer && typeof answer === 'object' && answer.ok === true) { c.req.edited = answer.edited && typeof answer.edited === 'object' ? answer.edited : null; answer = true; } else if (answer && typeof answer === 'object') { c.req.said = String(answer.said || '').slice(0, 2000); answer = false; } c.resolve(answer === 'remember' ? 'remember' : answer === true); } if (win) win.flashFrame(false); });
     ipcMain.on('renderer:reply', (_e, id, payload) => { const p = calls.get(id); if (!p) return; calls.delete(id); clearTimeout(p.timer); p.resolve(payload); });
     createWindow(); createTray();
     if (!globalShortcut.register('CommandOrControl+Alt+Q', () => killSwitch(true))) console.warn('Tastenkürzel für den Not-Aus ist belegt');

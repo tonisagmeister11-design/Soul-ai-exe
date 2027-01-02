@@ -21,17 +21,25 @@ function honest(text) { const l = parts(text); return l.some((s) => ADMITS.test(
 /** Trying one version number after the other gives the same error each time, only the number in it differs. */
 const MISSING = /was not found in any|Could not (find|resolve)/, core = (t) => MISSING.test(t) ? t.replace(/\d[\w.+-]*/g, '#') : t;
 
+// „I have sent the mail“, and only when the user wanted one sent: „Anna hat dir eine Mail gesendet“ is something else
+const SENT = /\b(ich habe|habe ich|hab ich)\b[^.]{0,120}\b(gesendet|verschickt|abgeschickt|versendet|versandt|rausgeschickt|gemailt|weitergeleitet|geantwortet|beantwortet)\b|\b(e-?mail|mail|antwort|nachricht)\b[^.]{0,80}\b(ist|wurde|ging|geht)\b[^.]{0,40}\b(gesendet|verschickt|abgeschickt|versendet|versandt|raus\w*|unterwegs|weitergeleitet)\b|^\s*(e-?mail|mail|antwort)[^.]{0,60}\b(gesendet|verschickt|abgeschickt)\b/i;
+const WANTS = /\b(schreib\w*|schick\w*|sende?n?|antworte\w*|beantworte\w*|leite|weiterleit\w*|mailen?|maile|mail an|e-?mail an|sag \w+ (bescheid|dass))\b/i;
+const claimsSent = (answer, task) => WANTS.test(task) && parts(answer).some((s) => SENT.test(s) && !NOT.test(s) && !/\b(soll|sollen|moechtest|willst|wenn|sobald|falls|bevor|entwurf)\b/i.test(s));
+
 class Proof {
-  constructor() { this.last = null; this.same = { text: '', n: 0 }; }
+  constructor() { this.mail = ''; this.last = null; this.same = { text: '', n: 0 }; }
   /** Call this after every tool that really ran. Returns a note for the model when a build gives exactly the same errors again. */
   add(name, input, res, text, changed) {
     if (changed && this.last && (name === 'run_command' || SOURCE.test(String((input && input.path) || '')) || !(input && input.path))) this.last.stale = true;
+    if (name === 'mail_send' && !res.isError) this.mail = /^Gesendet/.test(text) ? 'sent' : this.mail || 'draft'; if (name === 'browser_click' && !res.isError) this.mail = this.mail || 'web';
     if (!BUILDS.test(name)) return ''; if (!res.isError) { const open = (/nicht auffällt:\n((?:- .*\n?)+)/.exec(text) || [])[1] || ''; this.last = { ok: true, tool: name, open, left: open }; this.same = { text: '', n: 0 }; return ''; } if (!/fehlgeschlagen/.test(text)) return ''; // refused or stopped by the user is no failed build
     this.last = { ok: false, tool: name, text: text.slice(0, 1500) }; const key = core(text), other = this.same.raw !== text; this.same = { text: key, raw: text, n: this.same.text === key ? this.same.n + 1 : 0 };
     if (this.same.n && other) return '\n\nDas ist derselbe Fehler wie beim letzten Bau, nur mit einer anderen Versionsnummer. Rate keine weitere. Stelle die Baudatei so wieder her, wie sie war (file_versions zeigt die alten Stände).';
     return this.same.n ? '\n\nDas sind genau dieselben Fehler wie beim letzten Bau, deine Änderung hat daran nichts geändert. Lies die genannte Zeile mit read_file und ändere genau dort etwas.' : '';
   }
   get stuck() { return this.same.n >= 4; }
+  /** The user is told a mail is on its way, but none was sent. */
+  unsent(answer, task) { return this.mail !== 'sent' && this.mail !== 'web' && claimsSent(answer, task); }
   /** What is wrong with this answer, as a note to the model, or ''. */
   problem(answer, stopping) {
     const p = this.last; if (!p || (p.ok ? (!p.stale && !p.open) || stopping : honest(answer))) return '';
@@ -45,4 +53,4 @@ class Proof {
   /** For the user, when the model keeps saying it: the truth comes from the program. */
   get warning() { return this.last && !this.last.ok ? 'Achtung: Der letzte Bau ist fehlgeschlagen, eine fertige Datei mit diesem Stand gibt es nicht.' : ''; }
 }
-module.exports = { Proof, changes, honest, WRITES };
+module.exports = { Proof, changes, honest, claimsSent, WRITES };

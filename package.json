@@ -17,6 +17,8 @@
     "dist:win": "npm run pack:win && node scripts/make-installer.cjs"
   },
   "dependencies": {
+    "imapflow": "2.16.0",
+    "nodemailer": "11.4.1",
     "sherpa-onnx-node": "2.0.4",
     "zod": "3.25.76"
   },

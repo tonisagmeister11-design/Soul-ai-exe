@@ -14,15 +14,16 @@ const CATEGORIES = {
   input: 'Maus und Tastatur steuern',
   screen: 'Bildschirm sehen (Screenshots)',
   web: 'Internet und Soul-Browser',
+  mail: 'E-Mails lesen (vor dem Senden fragt Soul immer)',
   system: 'Systeminformationen lesen',
   blender: 'Blender-Skripte ausführen',
 };
 
 // Access levels the user picks once. "full" is only ever set through an explicit confirmation in the interface.
 const ACCESS = {
-  careful: { files: 'auto', filesOutside: 'ask', terminal: 'ask', apps: 'ask', input: 'ask', screen: 'ask', web: 'ask', system: 'auto', blender: 'ask' },
-  standard: { files: 'auto', filesOutside: 'ask', terminal: 'auto', apps: 'auto', input: 'auto', screen: 'auto', web: 'auto', system: 'auto', blender: 'auto' },
-  full: { files: 'auto', filesOutside: 'auto', terminal: 'auto', apps: 'auto', input: 'auto', screen: 'auto', web: 'auto', system: 'auto', blender: 'auto' },
+  careful: { files: 'auto', filesOutside: 'ask', terminal: 'ask', apps: 'ask', input: 'ask', screen: 'ask', web: 'ask', mail: 'ask', system: 'auto', blender: 'ask' },
+  standard: { files: 'auto', filesOutside: 'ask', terminal: 'auto', apps: 'auto', input: 'auto', screen: 'auto', web: 'auto', mail: 'auto', system: 'auto', blender: 'auto' },
+  full: { files: 'auto', filesOutside: 'auto', terminal: 'auto', apps: 'auto', input: 'auto', screen: 'auto', web: 'auto', mail: 'auto', system: 'auto', blender: 'auto' },
 };
 
 // Asked every time, even with full access: cannot be undone or weakens the PC's protection.
@@ -34,7 +35,7 @@ const CATASTROPHIC_CMD = [
   /\b(powershell|pwsh)(\.exe)?\b.*\s[-\/]e(n(c(odedcommand)?)?|c)?\s+[a-z0-9+\/=]{16,}/i, /frombase64string[\s\S]*(\biex\b|invoke-expression)|(\biex\b|invoke-expression)[\s\S]*frombase64string/i, // hides what it does
 ];
 // Reading stored credentials is never allowed, whatever the access level.
-const SECRET_CMD = /(mimikatz|lsass|vaultcmd|cmdkey\s+\/list|get-storedcredential|\\sam\b.*save|reg\s+save\s+hklm\\s(am|ecurity)|login data|\\cookies\b|key4\.db|logins\.json|\.ssh[\\/]id_|\bdpapi\b|unprotectdata|netsh\s+wlan\s+show\s+profile.*key=clear|launcher_(accounts|msa_credentials))/i;
+const SECRET_CMD = /(mail-accounts\.json|mimikatz|lsass|vaultcmd|cmdkey\s+\/list|get-storedcredential|\\sam\b.*save|reg\s+save\s+hklm\\s(am|ecurity)|login data|\\cookies\b|key4\.db|logins\.json|\.ssh[\\/]id_|\bdpapi\b|unprotectdata|netsh\s+wlan\s+show\s+profile.*key=clear|launcher_(accounts|msa_credentials))/i;
 
 // Commands that change the system, install software or destroy data -> always confirm.
 const CRITICAL_CMD = [
@@ -72,7 +73,7 @@ function protectedPaths() {
   const norm = (l) => l.map((p) => path.resolve(p).toLowerCase());
   return { secret: norm(secret), system: norm(system) };
 }
-const SECRET_FILE = /(^|[\\/])(\.env(\..*)?|id_rsa.*|id_ed25519.*|.*\.pem|.*\.pfx|.*\.p12|.*\.kdbx|credentials(\.json)?|secrets\.json|login data|cookies|launcher_(accounts|msa_credentials)[^\\/]*|(prismlauncher|multimc|\.lunarclient([\\/][^\\/]+)*)[\\/]accounts\.json)$/i; // also the sign-ins of Minecraft launchers
+const SECRET_FILE = /(^|[\\/])(\.env(\..*)?|id_rsa.*|id_ed25519.*|.*\.pem|.*\.pfx|.*\.p12|.*\.kdbx|credentials(\.json)?|secrets\.json|mail-accounts\.json|login data|cookies|launcher_(accounts|msa_credentials)[^\\/]*|(prismlauncher|multimc|\.lunarclient([\\/][^\\/]+)*)[\\/]accounts\.json)$/i; // also the sign-ins of Minecraft launchers
 
 function isInside(child, parent) {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
@@ -123,13 +124,13 @@ class Permissions {
 
   async confirm(req) {
     this.assertRunning();
-    const sent = { id: crypto.randomUUID(), actor: this.actorName || null, ...req }, ok = await this.confirmFn(sent); if (sent.said) req.said = sent.said; // what the user wrote next to a no
+    const sent = { id: crypto.randomUUID(), actor: this.actorName || null, ...req }, ok = await this.confirmFn(sent); if (sent.said) req.said = sent.said; if (sent.edited) req.edited = sent.edited; // what the user wrote next to a no, or changed before the yes
     this.log({ type: 'confirm', title: req.title, detail: String(req.detail || '').slice(0, 400), approved: ok, critical: !!req.critical });
     return ok;
   }
 
   /** Gate for a capability. Throws PermissionError when denied. catastrophic = asked even with full access. consent = agreeing to a contract: full access is no signature, so this is always asked too. */
-  async require(cat, { title, detail, critical = false, catastrophic = false, consent = false, grantKey = null } = {}) {
+  async require(cat, { title, detail, critical = false, catastrophic = false, consent = false, grantKey = null, form = null } = {}) { // form: fields the user may change before saying yes, changed in place
     this.assertRunning();
     const mode = this.mode(cat);
     if (mode === 'off') throw new PermissionError(`Berechtigung „${CATEGORIES[cat] || cat}“ ist deaktiviert. Der Nutzer kann sie unter Einstellungen → Berechtigungen aktivieren.`);
@@ -137,8 +138,9 @@ class Permissions {
     critical = critical || catastrophic || consent;
     if (!critical && mode === 'auto') return true;
     if (!critical && grantKey && this.sessionGrants.has(grantKey)) return true;
-    const req = { category: cat, categoryLabel: CATEGORIES[cat] || cat, title, detail, critical, allowRemember: !critical && !!grantKey }, ok = await this.confirm(req);
+    const req = { category: cat, categoryLabel: CATEGORIES[cat] || cat, title, detail, critical, allowRemember: !critical && !!grantKey, ...(form ? { form: { ...form } } : {}) }, ok = await this.confirm(req);
     if (!ok) throw new PermissionError(`Vom Nutzer abgelehnt: ${title || cat}${req.said ? `. Er sagt dazu: „${req.said}“` : ''}`);
+    if (form && req.edited) for (const k of Object.keys(form)) if (typeof req.edited[k] === 'string') form[k] = req.edited[k].slice(0, 200000);
     if (ok === 'remember' && grantKey) this.sessionGrants.add(grantKey);
     return true;
   }

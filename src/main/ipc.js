@@ -135,6 +135,10 @@ function registerIpc(svc, ui) {
 
   h('memory:list', () => svc.memory.list()); h('memory:add', (m) => svc.memory.add(m)); h('memory:update', (id, p) => svc.memory.update(id, p)); h('memory:delete', (id) => svc.memory.remove(id));
   h('memory:clear', () => { svc.memory.clear(); svc.perms.log({ type: 'memory', action: 'geleert' }); return true; });
+  h('mail:list', () => svc.mail.list()); h('mail:find', (address) => svc.mail.find(address));
+  h('mail:add', async (a) => { const r = await svc.mail.add(a || {}); svc.perms.log({ type: 'mail-account', action: 'verbunden', name: r.address }); return svc.mail.list(); });
+  h('mail:remove', (id) => { const was = svc.mail.list().find((x) => x.id === String(id)); const l = svc.mail.remove(id); if (was) svc.perms.log({ type: 'mail-account', action: 'entfernt', name: was.address }); return l; });
+  h('mail:web', async () => { const e = svc.browser.ensure('main'); await svc.browser.goto(e, 'https://outlook.live.com/mail/'); return true; });
   h('projects:list', () => ({ items: svc.projects.list(), active: svc.projects.active() }));
   h('projects:activate', (id) => { const p = svc.projects.setActive(id); send('project', p); return p; });
   h('projects:remove', (id) => { svc.projects.remove(id); return svc.projects.list(); });

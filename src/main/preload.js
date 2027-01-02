@@ -10,6 +10,7 @@ const api = {}; const map = {
   knowledge: 'knowledge:stats', addKnowledge: 'knowledge:add', cancelKnowledge: 'knowledge:cancel', removeKnowledge: 'knowledge:remove', skills: 'skills:list', readSkill: 'skills:read', removeSkill: 'skills:remove',
   send: 'chat:send', cancel: 'chat:cancel', revertChanges: 'changes:revert', conversations: 'conv:list', newConversation: 'conv:new', loadConversation: 'conv:load', deleteConversation: 'conv:delete',
   memoryList: 'memory:list', memoryAdd: 'memory:add', memoryUpdate: 'memory:update', memoryDelete: 'memory:delete', memoryClear: 'memory:clear', projects: 'projects:list', activateProject: 'projects:activate', removeProject: 'projects:remove',
+  mails: 'mail:list', mailFind: 'mail:find', addMail: 'mail:add', removeMail: 'mail:remove', mailWeb: 'mail:web',
   activity: 'activity:list', clearActivity: 'activity:clear', killSwitch: 'perm:kill', resetGrants: 'perm:grantsReset',
   readFile: 'file:read', saveAs: 'file:saveAs', saveData: 'file:saveData', reveal: 'file:reveal', openFile: 'file:open', pickFolder: 'dialog:folder', openLink: 'link:open', servePreview: 'preview:serve',
   voiceStatus: 'voice:status', installVoice: 'voice:install', cancelVoice: 'voice:cancel', removeVoice: 'voice:remove', speak: 'voice:speak', listen: 'voice:listen', sttStart: 'voice:sttStart', sttStop: 'voice:sttStop', compact: 'window:compact',
