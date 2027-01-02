@@ -1,0 +1,53 @@
+'use strict';
+// Keeps the parts of one building together and measures what stands. A small brain sends its house row by row and believes it is
+// finished when only the lowest row of the walls is there. This file never builds anything itself, it only says what is missing.
+const plan = require('./plan');
+
+const THIN = /torch|lantern$|carpet$|rail$|sign$|ladder$|button$|^lever$|pressure_plate$|_tulip$|^(poppy|dandelion|cornflower|allium|azure_bluet|oxeye_daisy|lily_of_the_valley|blue_orchid|short_grass|fern|vine|flower_pot|redstone_wire|campfire|air)$|fence(_gate)?$|_wall$|banner$|chain$|candle$|_bed$|^potted_/, LIGHT = /torch|lantern|glowstone|lamp|candle|campfire|shroomlight|froglight|end_rod|copper_bulb/, PANE = /glass|^iron_bars$/;
+const HOME = /haus|häus|hütte|villa|bungalow|cottage|house|\bhome\b|cabin|hof\b/i, BUILDING = new RegExp(`${HOME.source}|turm|türm|burg|schloss|schlösser|tempel|kirche|stall|scheune|laden|tower|castle`, 'i'), ANOTHER = new RegExp(`(zweite[nrs]?|weitere[nrs]?|neue[nrs]?|andere[nrs]?|noch (ein|eine|einen)|another|second|new)\\s+(\\S+\\s+){0,2}\\S*(${BUILDING.source}|brücke|statue|mauer)`, 'i');
+const key = (x, y, z) => `${x} ${y} ${z}`, bare = (s) => s.replace(/\[.*/, ''), textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).map((b) => b.text || '').join(' '));
+/** What the user said last, without what Soul adds to it. */
+const wish = (conv) => { const m = ((conv && conv.messages) || []).filter((x) => x.role === 'user' && !/^\s*(\[(System|Selbstkontrolle)|<tool_response>)/.test(textOf(x))).pop(); return m ? textOf(m).replace(/<(bisheriger_verlauf|kontext)>[\s\S]*?<\/\1>/g, '').trim() : ''; };
+
+/** blocks: Map "x y z" -> name. The heights count from the corner of the plan. */
+function survey(blocks, { home = true } = {}) {
+  const all = [...blocks].map(([k, v]) => [...k.split(' ').map(Number), bare(v)]).filter((b) => b[3] !== 'air'); if (!all.length) return null;
+  const lo = [0, 1, 2].map((i) => Math.min(...all.map((b) => b[i]))), hi = [0, 1, 2].map((i) => Math.max(...all.map((b) => b[i]))), name = new Map(all.map((b) => [key(b[0], b[1], b[2]), b[3]])), full = (x, y, z) => { const n = name.get(key(x, y, z)); return !!n && !THIN.test(n); };
+  /** The places of one height that lie behind walls. A gap of one block between two walls counts as a doorway. */
+  const room = (y, plug) => {
+    const shut = (x, z) => full(x, y, z) || (plug && ((full(x - 1, y, z) && full(x + 1, y, z)) || (full(x, y, z - 1) && full(x, y, z + 1)))), out = new Set(), go = [[lo[0] - 1, lo[2] - 1]]; out.add(`${lo[0] - 1} ${lo[2] - 1}`);
+    while (go.length) { const [x, z] = go.pop(); for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) { const k = `${a} ${b}`; if (a < lo[0] - 1 || a > hi[0] + 1 || b < lo[2] - 1 || b > hi[2] + 1 || out.has(k) || shut(a, b)) continue; out.add(k); go.push([a, b]); } }
+    const ins = []; for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) if (!shut(x, z) && !out.has(`${x} ${z}`)) ins.push([x, z]); return ins;
+  };
+  const lacks = [], rooms = new Map(); for (let y = lo[1]; y <= hi[1]; y++) { const r = room(y, true); if (r.length > 1) rooms.set(y, r); }
+  const first = rooms.size ? Math.min(...rooms.keys()) : null;
+  if (first === null) { const mass = all.filter((b) => b[1] === lo[1] + 1).length, area = (hi[0] - lo[0] + 1) * (hi[2] - lo[2] + 1); lacks.push(mass > area * 0.8 && area > 9 ? 'Räume: Innen ist alles ausgefüllt, nimm für die Wände walls statt voller Blöcke' : 'Wände, die rundherum geschlossen sind'); } else {
+    let top = first; while (rooms.has(top + 1)) top++; const cells = rooms.get(first), over = cells.map(([x, z]) => { for (let y = first + 1; y <= hi[1]; y++) if (full(x, y, z)) return y; return null; }), holes = cells.filter((c, i) => over[i] === null), low = Math.min(...over.filter((v) => v !== null));
+    if (top - first + 1 < 3 && !(holes.length < cells.length && low - first >= 3)) lacks.push(`höhere Wände: Sie gehen nur von Höhe ${first} bis ${top}, ein Raum braucht mindestens 3`); else if (Number.isFinite(low) && low > top + 1) lacks.push(`die Wand zwischen Höhe ${top} und dem Dach auf Höhe ${low}, dort ist es ringsum offen`);
+    if (holes.length === cells.length) lacks.push(`ein Dach über dem Raum, ab Höhe ${top + 1}`); else if (holes.length) lacks.push(`Dach an ${holes.length} Stellen, zum Beispiel über ${holes[0][0]} ${holes[0][1]} (x z)`);
+    const doors = all.filter((b) => /_door$/.test(b[3]) && !/_door$/.test(name.get(key(b[0], b[1] - 1, b[2])) || '')), free = (x, y, z) => !full(x, y, z) && !full(x, y + 1, z);
+    if (doors.length) { const stuck = doors.find(([x, y, z]) => !(free(x - 1, y, z) && free(x + 1, y, z)) && !(free(x, y, z - 1) && free(x, y, z + 1))); if (stuck) lacks.push(`freier Platz vor und hinter der Tür bei ${stuck.slice(0, 3).join(' ')}`); const high = doors.every((d) => d[1] !== first); if (high) lacks.push(`eine Tür auf Höhe ${first}: Die jetzige steht auf Höhe ${doors[0][1]}`); }
+    else if (room(first, false).length > 1 || (rooms.has(first + 1) && room(first + 1, false).length > 1)) lacks.push('ein Eingang: eine Tür, 2 hoch');
+    if (home) { if (!all.some((b) => PANE.test(b[3]))) lacks.push('Fenster'); if (!all.some((b) => LIGHT.test(b[3]))) lacks.push('Licht'); }
+  }
+  const rows = []; for (let y = lo[1]; y <= hi[1] && rows.length < 14; y++) rows.push(`${y}: ${all.filter((b) => b[1] === y).length || 'leer'}`);
+  return { size: lo.map((v, i) => hi[i] - v + 1), rows: rows.join(', '), lacks };
+}
+
+const sites = new WeakMap();
+/** Where the plan goes: to the place the brain names, to the building it has begun, or in front of the figure. */
+function anchor(conv, now, box, given) {
+  const old = conv && sites.get(conv), want = wish(conv), near = old && old.world === (now.name || '') && Math.hypot(now.x - old.at[0], now.z - old.at[2]) < 90, other = near && want !== old.want && ANOTHER.test(want);
+  if (given) { const same = near && !other && given.every((v, i) => v + box[i][0] <= old.hi[i] + 6 && v + box[i][1] >= old.lo[i] - 6); return { at: given, site: same ? old : null, same: same && given.every((v, i) => v === old.at[i]) }; }
+  if (near && !other) return { at: old.at, site: old, same: true };
+  const at = plan.spot(now, box); if (other) while ([0, 2].every((i) => at[i] + box[i][0] <= old.hi[i] + 2 && at[i] + box[i][1] >= old.lo[i] - 2)) at[0]++; return { at, site: null, same: false };
+}
+/** Notes what now stands and says what the building still lacks. */
+function built(conv, now, a, blocks) {
+  const s = a.site || { at: a.at, world: now.name || '', want: wish(conv), map: new Map(), lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
+  for (const b of blocks) { const p = [0, 1, 2].map((i) => b[i] + a.at[i]), k = key(p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]); if (b[3] === 'air') s.map.delete(k); else s.map.set(k, b[3]); p.forEach((v, i) => { s.lo[i] = Math.min(s.lo[i], v); s.hi[i] = Math.max(s.hi[i], v); }); } if (conv) sites.set(conv, s);
+  const want = wish(conv) || '', about = BUILDING.test(want) ? want : ''; if (!about) return ''; const m = survey(s.map, { home: HOME.test(about) }); if (!m) return '';
+  return `\nGemessen: Der ganze Bau ist bisher ${m.size[0]} breit, ${m.size[2]} tief, ${m.size[1]} hoch. Blöcke je Höhe: ${m.rows}. ${m.lacks.length ? `Es fehlt noch: ${m.lacks.join('; ')}. Baue das gleich mit weiter, in einem plan mit allen Zeilen.` : 'Wände, Dach und Eingang sind da.'}`;
+}
+
+module.exports = { survey, anchor, built, wish };

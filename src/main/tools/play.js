@@ -8,6 +8,7 @@ const L = require('../java/launcher');
 const G = require('./launcher');
 const M = require('../minecraft/spieler');
 const plan = require('../minecraft/plan');
+const S = require('../minecraft/site');
 const line = require('../minecraft/play');
 
 const ACTIONS = ['look', 'go', 'follow', 'mine', 'tunnel', 'craft', 'smelt', 'build', 'place', 'use', 'take', 'store', 'attack', 'eat', 'sleep', 'hold', 'drop', 'chat', 'wait', 'worlds', 'open', 'respawn', 'stop', 'setup'];
@@ -47,11 +48,11 @@ const tools = () => [{
   schema: z.object({
     action: z.enum(ACTIONS), what: z.string().max(80).optional(), count: z.number().min(1).max(2304).optional(), x: z.number().optional(), y: z.number().optional(), z: z.number().optional(), direction: z.enum(['north', 'south', 'east', 'west']).optional(), to_y: z.number().optional(), seconds: z.number().min(1).max(3600).optional(),
     with: z.string().max(60).optional().describe('nur use: Gegenstand in der Hand'), text: z.string().max(250).optional().describe('nur chat'),
-    plan: z.union([z.string(), z.array(z.any())]).optional().describe('nur build: dein eigener Entwurf, je Zeile „fill x1 y1 z1 x2 y2 z2 block [hollow|walls|outline]“ oder „setblock x y z block[facing=south]“. 0 0 0 ist die vordere linke Ecke, y 0 der Fußboden. Spätere Zeilen ersetzen frühere, air macht Öffnungen. x y z daneben = Ort der Ecke, leer = vor der Figur'),
+    plan: z.union([z.string(), z.array(z.any())]).optional().describe('nur build: dein eigener Entwurf, das ganze Gebäude in einem Aufruf, je Zeile „fill x1 y1 z1 x2 y2 z2 block [hollow|walls|outline]“ oder „setblock x y z block[facing=south]“. 0 0 0 ist die Ecke des Baus, y 0 der Fußboden, y 1 die erste Reihe der Wände. Spätere Zeilen ersetzen frühere, air macht Öffnungen. x y z daneben = Ort der Ecke, leer = vor der Figur'),
     partly: z.boolean().optional().describe('nur build: auch anfangen, wenn Material fehlt'), profile: z.string().optional().describe('nur setup'),
   }),
   async run(given, ctx) {
-    const inp = amount(given), a = inp.action; let design = null; if (a === 'build') { if (!inp.plan) throw new Error('Für build fehlt plan: Entwirf den Bau und schreibe ihn Zeile für Zeile, zum Beispiel „fill 0 0 0 6 0 6 oak_planks“.'); design = plan.expand(inp.plan); } // before anything else: a wrong plan is corrected without the game
+    const inp = amount(given), a = inp.action; let design = null, place = null; if (a === 'build') { if (!inp.plan) throw new Error('Für build fehlt plan: Entwirf den Bau und schreibe ihn Zeile für Zeile, zum Beispiel „fill 0 0 0 6 0 6 oak_planks“.'); design = plan.expand(inp.plan); } // before anything else: a wrong plan is corrected without the game
     if (a === 'setup') { await ctx.perms.require('system', { title: 'Minecraft-Profile nachsehen', detail: 'Liest Profile, Versionen und Mods, keine Anmeldedaten.', grantKey: 'minecraft-status' }); const s = await setup(ctx, inp.profile); return say(`„Soul Spieler“ ist eingebaut in ${G.title(s.inst)}. ${HOWTO}`); }
     await ctx.perms.require('input', { title: 'Minecraft spielen', detail: 'Soul steuert deine Figur im offenen Spiel. Mit einer Lauftaste, Stopp oder Not-Aus spielst du sofort selbst weiter.', grantKey: 'minecraft-play' });
     const r = await reach(ctx, inp); if (!r.l) return say(r.text, r.isError); const l = r.l, now = await line.hello(l), args = {};
@@ -62,12 +63,12 @@ const tools = () => [{
     }
     for (const k of ['what', 'count', 'x', 'y', 'z', 'direction', 'to_y', 'seconds', 'with', 'text', 'partly']) if (inp[k] !== undefined && inp[k] !== '') args[k] = inp[k]; let after = '', label = `Soul ${DOES[a] || a}${inp.what ? `: ${inp.what}` : ''}`;
     if (design) {
-      const at = inp.x !== undefined && inp.y !== undefined && inp.z !== undefined ? [inp.x, inp.y, inp.z].map(Math.floor) : plan.spot(now, design.box); for (const k of ['x', 'y', 'z', 'what', 'count']) delete args[k]; args.blocks = design.blocks.map((b) => [b[0] + at[0], b[1] + at[1], b[2] + at[2], b[3]]);
-      const s = design.box.map((d) => d[1] - d[0] + 1); label = `Soul baut: ${design.blocks.length} Blöcke`; after = `\nGröße ${s[0]} breit, ${s[2]} tief, ${s[1]} hoch. Die Ecke 0 0 0 liegt bei ${at.join(' ')}: Gib bei weiteren Teilen desselben Baus diese Werte als x, y, z an.`;
+      place = S.anchor(ctx.conv, now, design.box, inp.x !== undefined && inp.y !== undefined && inp.z !== undefined ? [inp.x, inp.y, inp.z].map(Math.floor) : null); const at = place.at; for (const k of ['x', 'y', 'z', 'what', 'count']) delete args[k]; args.blocks = design.blocks.map((b) => [b[0] + at[0], b[1] + at[1], b[2] + at[2], b[3]]);
+      const s = design.box.map((d) => d[1] - d[0] + 1); label = `Soul baut: ${design.blocks.length} Blöcke`; after = `\nDiese Zeilen: ${s[0]} breit, ${s[2]} tief, ${s[1]} hoch. ${place.same ? `Gleicher Bau wie eben, die Ecke 0 0 0 bleibt bei ${at.join(' ')}. Für einen anderen Platz gib x, y, z an.` : `Die Ecke 0 0 0 liegt bei ${at.join(' ')}. Weitere Teile desselben Baus zählen wieder ab dieser Ecke.`}`;
     }
     let step = ''; const show = (t) => { if (step && step !== t) ctx.progress({ phase: 'step', label: step, state: 'done' }); step = t; ctx.progress({ phase: 'step', label: t, state: 'on' }); }; let last = 0;
     const res = await l.ask(a, args, { label, signal: ctx.signal, limit: ((a === 'wait' || a === 'follow' ? inp.seconds || 60 : 0) + 900) * 1000, say: (t) => { if (!step || Date.now() - last > 4000) { last = Date.now(); show(t); } } }).catch((e) => { if (step) ctx.progress({ phase: 'step', label: step, state: 'fail' }); throw e; });
-    if (step) ctx.progress({ phase: 'step', label: step, state: res.ok ? 'done' : 'fail' }); ctx.perms.log({ type: 'minecraft-play', action: a, detail: [inp.what, inp.text, design && `${design.blocks.length} Blöcke`].filter(Boolean).join(' '), result: res.text.slice(0, 200) }); return say(res.text + (res.ok ? after : ''), !res.ok);
+    if (step) ctx.progress({ phase: 'step', label: step, state: res.ok ? 'done' : 'fail' }); ctx.perms.log({ type: 'minecraft-play', action: a, detail: [inp.what, inp.text, design && `${design.blocks.length} Blöcke`].filter(Boolean).join(' '), result: res.text.slice(0, 200) }); if (place && res.ok) { const n = /^(\d+) von (\d+)/.exec(res.text); if (!n || n[1] === n[2]) after += S.built(ctx.conv, now, place, design.blocks); } return say(res.text + (res.ok ? after : ''), !res.ok);
   },
 }];
 

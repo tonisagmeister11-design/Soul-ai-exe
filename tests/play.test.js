@@ -82,3 +82,15 @@ test('play: „bau in Minecraft“ means playing, „bau eine Minecraft-Mod“ m
   for (const t of ['Programmier mir ein Spiel wie Minecraft', 'Bau mir eine Minecraft-Mod mit Rubinen', 'Was ist in Minecraft der schnellste Weg, Diamanten zu finden?', 'Installiere Sodium in Minecraft', 'Wie baue ich in Minecraft ein Portal?', 'Mach mir ein Plugin für meinen Minecraft Server', 'Füge bei Minecraft einen Client hinzu', 'Erstelle einen Minecraft-Skin']) assert.equal(playHint(t), '', t);
   assert.ok(playHint('Jetzt hol noch 10 Kohle', true)); assert.equal(playHint('Jetzt hol noch 10 Kohle'), ''); assert.equal(playHint('Schreib Anna eine E-Mail', true), '');
 });
+
+test('play: what stands is measured, and the next part belongs to the same building', async () => {
+  const S = require('../src/main/minecraft/site'), lacks = (p, o) => S.survey(new Map(plan.expand(p).blocks.map((b) => [b.slice(0, 3).join(' '), b[3]])), o).lacks.join(' | '), box = 'fill 0 0 0 6 0 6 oak_planks\nfill 0 1 0 6 3 6 oak_log walls\n', whole = `${box}fill 0 4 0 6 4 6 spruce_planks\nsetblock 3 1 6 oak_door[facing=south]\nsetblock 0 2 3 glass_pane\nsetblock 3 3 3 lantern`;
+  assert.equal(lacks(whole), ''); assert.match(lacks('fill 0 0 0 4 0 4 oak_planks'), /Wände/); assert.match(lacks('fill 0 0 0 4 0 4 oak_planks\nfill 0 1 0 4 1 4 stone walls\nfill 0 4 0 4 4 4 stone'), /nur von Höhe 1 bis 1|Höhe 1 und dem Dach auf Höhe 4/); assert.match(lacks(box), /ein Dach[\s\S]*Eingang[\s\S]*Fenster[\s\S]*Licht/); assert.match(lacks('fill 0 0 0 6 5 6 stone'), /ausgefüllt/);
+  assert.match(lacks(`${whole}\nsetblock 3 1 5 chest`), /vor und hinter der Tür bei 3 1 6/); assert.match(lacks(`${whole}\nsetblock 2 4 2 air`), /Dach an 1 Stellen, zum Beispiel über 2 2/); assert.equal(lacks(whole.replace('setblock 3 1 6 oak_door[facing=south]', 'fill 3 1 6 3 2 6 air')), ''); assert.ok(!/Fenster|Licht/.test(lacks(box, { home: false })));
+  const p = pc(), g = await game(p.root, { creative: true }); try {
+    p.ctx.conv = { messages: [{ role: 'user', content: 'Bau mir ein kleines Haus' }] }; const a = await p.run({ action: 'build', plan: 'fill 1 60 1 5 60 5 oak_planks' }); assert.match(a.text, /Gemessen: [\s\S]*Es fehlt noch: Wände/); assert.ok([...g.blocks.keys()].every((k) => k.split(' ')[1] === '63'), 'auf dem Boden, nicht 60 Blöcke darüber');
+    const b = await p.run({ action: 'build', plan: 'fill 1 61 1 5 63 5 oak_log walls' }); assert.match(b.text, /Gleicher Bau wie eben[\s\S]*4 hoch[\s\S]*ein Dach über dem Raum, ab Höhe 64/); assert.equal(new Set([...g.blocks.keys()].map((k) => k.split(' ')[0])).size, 5);
+    p.ctx.conv.messages.push({ role: 'user', content: 'Mach einen Zaun drumherum' }); const f = await p.run({ action: 'build', plan: 'fill -1 61 -1 7 61 7 oak_fence walls' }); assert.ok(!/Gemessen/.test(f.text) && /Gleicher Bau/.test(f.text)); const before = g.blocks.size;
+    p.ctx.conv.messages.push({ role: 'user', content: 'Bau noch ein zweites Haus' }); const n = await p.run({ action: 'build', plan: 'fill 0 0 0 4 0 4 stone' }); assert.match(n.text, /Die Ecke 0 0 0 liegt bei/); assert.equal(g.blocks.size, before + 25);
+  } finally { g.end(); p.end(); }
+});
