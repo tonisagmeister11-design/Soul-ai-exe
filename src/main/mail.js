@@ -137,7 +137,12 @@ class Mail {
   }
 
   /** Newest first. */
-  async search({ account, folder, query, from, subject, unread, days, limit = 10, preview = 0 } = {}, signal) {
+  async search(what = {}, signal) {
+    const r = await this.look(what, signal); if (r.total) return r; // „IT Support“ is written „IT-Support“: then every word counts on its own
+    const split = (s) => String(s || '').split(/[^\p{L}\p{N}@.]+/u).filter(Boolean), k = split(what.query).length > 1 ? 'query' : split(what.from).length > 1 ? 'from' : ''; if (!k) return r; const words = split(what[k]), key = [...words].sort((a, b) => b.length - a.length)[0]; if (key.length < 3) return r;
+    const all = await this.look({ ...what, [k]: key, limit: 30 }, signal), hit = all.items.filter((m) => { const t = plain(`${m.from} ${m.to} ${m.subject} ${m.start || ''}`); return words.every((w) => t.includes(plain(w))); }); return hit.length ? { ...all, total: hit.length, items: hit.slice(0, what.limit || 10) } : r;
+  }
+  async look({ account, folder, query, from, subject, unread, days, limit = 10, preview = 0 } = {}, signal) {
     const acc = this.account(account), max = Math.max(1, Math.min(30, limit));
     return this.imap(acc, async (c) => {
       const box = await this.folder(c, folder), info = await c.mailboxOpen(box, { readOnly: true }); if (!info.exists) return { acc, box, total: 0, items: [] };
