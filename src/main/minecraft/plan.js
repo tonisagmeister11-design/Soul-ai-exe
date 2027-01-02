@@ -47,7 +47,7 @@ function needs(blocks) { const m = new Map(); for (const b of blocks) { const id
 /** Where 0 0 0 lies when the user names no place: the whole building in front of the figure, its floor level with the ground. */
 function spot({ x, y, z, facing }, box) {
   const wide = box[0][1] - box[0][0], deep = box[2][1] - box[2][0], mid = (c, w, lo) => c - Math.floor(w / 2) - lo;
-  const ox = facing === 'east' ? x + 3 - box[0][0] : facing === 'west' ? x - 3 - box[0][1] : mid(x, wide, box[0][0]), oz = facing === 'south' ? z + 3 - box[2][0] : facing === 'north' ? z - 3 - box[2][1] : mid(z, deep, box[2][0]); return [ox, y - 1 - (box[1][0] > 4 ? box[1][0] : 0), oz]; // some brains count the height from the sea, as the game does
+  const ox = facing === 'east' ? x + 3 - box[0][0] : facing === 'west' ? x - 3 - box[0][1] : mid(x, wide, box[0][0]), oz = facing === 'south' ? z + 3 - box[2][0] : facing === 'north' ? z - 3 - box[2][1] : mid(z, deep, box[2][0]); return [ox, y - 1, oz];
 }
 
 module.exports = { expand, needs, spot, stuck };

@@ -28,26 +28,39 @@ function survey(blocks, { home = true } = {}) {
     const doors = all.filter((b) => /_door$/.test(b[3]) && !/_door$/.test(name.get(key(b[0], b[1] - 1, b[2])) || '')), free = (x, y, z) => !full(x, y, z) && !full(x, y + 1, z);
     if (doors.length) { const stuck = doors.find(([x, y, z]) => !(free(x - 1, y, z) && free(x + 1, y, z)) && !(free(x, y, z - 1) && free(x, y, z + 1))); if (stuck) lacks.push(`freier Platz vor und hinter der Tür bei ${stuck.slice(0, 3).join(' ')}`); const high = doors.every((d) => d[1] !== first); if (high) lacks.push(`eine Tür auf Höhe ${first}: Die jetzige steht auf Höhe ${doors[0][1]}`); }
     else if (room(first, false).length > 1 || (rooms.has(first + 1) && room(first + 1, false).length > 1)) lacks.push('ein Eingang: eine Tür, 2 hoch');
+    // a torch or a lantern needs something to hold on to, otherwise it falls off in the game
+    const held = ([x, y, z, n]) => { const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => full(x + a, y, z + b)); return /wall_torch$/.test(n) ? side : /torch$/.test(n) ? full(x, y - 1, z) : /lantern$/.test(n) && !/^(sea_|jack_o_)/.test(n) ? full(x, y - 1, z) || full(x, y + 1, z) || name.has(key(x, y + 1, z)) || name.has(key(x, y - 1, z)) : true; };
+    const loose = all.find((b) => LIGHT.test(b[3]) && !held(b)); if (loose) lacks.push(`Halt für ${loose[3]} bei ${loose.slice(0, 3).join(' ')}: ${/wall_torch$/.test(loose[3]) ? 'Daneben ist keine Wand' : 'Darunter ist Luft'}, sie fällt ab. Setze sie auf einen Block`);
     if (home) { if (!all.some((b) => PANE.test(b[3]))) lacks.push('Fenster'); if (!all.some((b) => LIGHT.test(b[3]))) lacks.push('Licht'); }
   }
   const rows = []; for (let y = lo[1]; y <= hi[1] && rows.length < 14; y++) rows.push(`${y}: ${all.filter((b) => b[1] === y).length || 'leer'}`);
   return { size: lo.map((v, i) => hi[i] - v + 1), rows: rows.join(', '), lacks };
 }
 
-const sites = new WeakMap();
+// every message works on a fresh copy of the conversation, so its id counts, not the object
+const sites = new Map(), who = (conv) => (conv && conv.id) || conv, keep = (conv, s) => { const k = who(conv); sites.delete(k); sites.set(k, s); if (sites.size > 40) sites.delete(sites.keys().next().value); };
 /** Where the plan goes: to the place the brain names, to the building it has begun, or in front of the figure. */
 function anchor(conv, now, box, given) {
-  const old = conv && sites.get(conv), want = wish(conv), near = old && old.world === (now.name || '') && Math.hypot(now.x - old.at[0], now.z - old.at[2]) < 90, other = near && want !== old.want && ANOTHER.test(want);
+  const old = conv && sites.get(who(conv)), want = wish(conv), near = old && old.world === (now.name || '') && Math.hypot(now.x - old.at[0], now.z - old.at[2]) < 90, other = near && want !== old.want && ANOTHER.test(want);
   if (given) { const same = near && !other && given.every((v, i) => v + box[i][0] <= old.hi[i] + 6 && v + box[i][1] >= old.lo[i] - 6); return { given: true, at: given, site: same ? old : null, same: same && given.every((v, i) => v === old.at[i]) }; }
-  if (near && !other) return { at: old.at, site: old, same: true };
-  const at = plan.spot(now, box); if (other) while ([0, 2].every((i) => at[i] + box[i][0] <= old.hi[i] + 2 && at[i] + box[i][1] >= old.lo[i] - 2)) at[0]++; return { at, site: null, same: false };
+  // some brains count the height from the sea, as the game does: 60 is then their floor
+  const low = box[1][0], put = (base, lift) => ({ base, lift, at: [base[0], base[1] - lift, base[2]] });
+  if (near && !other) return { ...put(old.at, old.lift && low > old.lift - 4 ? old.lift : 0), site: old, same: true };
+  const at = plan.spot(now, box); if (other) while ([0, 2].every((i) => at[i] + box[i][0] <= old.hi[i] + 2 && at[i] + box[i][1] >= old.lo[i] - 2)) at[0]++; return { ...put(at, low > 4 ? low : 0), site: null, same: false };
+}
+const reach = (s) => `x ${s.lo[0] - s.at[0]} bis ${s.hi[0] - s.at[0]}, z ${s.lo[2] - s.at[2]} bis ${s.hi[2] - s.at[2]}`;
+/** A fence or a path goes around the building, not through its walls. Returns what is wrong, or ''. */
+const AROUND = /zaun|zäun|hecke|fence|\bweg\b|garten|beet|pool|teich/i;
+function clash(conv, a, blocks) {
+  const s = a.site, want = wish(conv); if (!s || !AROUND.test(want) || want === s.want) return ''; const hit = blocks.filter((b) => { const was = s.map.get(key(...[0, 1, 2].map((i) => b[i] + a.at[i] - s.at[i]))); return was && b[1] + a.at[1] > s.at[1] && bare(was) !== bare(b[3]); });
+  return hit.length ? `Es wurde nichts gebaut: Diese Zeilen würden ${hit.length} Blöcke vom Bau ersetzen. Der Bau reicht von ${reach(s)}, ab seiner Ecke 0 0 0 gezählt. Bleib mit den Zahlen außerhalb davon. Was rundherum geht, schreibst du als eine Zeile fill … walls, deren Ecken auf allen Seiten 2 weiter außen liegen, mit y 1.` : '';
 }
 /** Notes what now stands and says what the building still lacks. */
 function built(conv, now, a, blocks) {
-  const s = a.site || { at: a.at, world: now.name || '', want: wish(conv), map: new Map(), lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
-  for (const b of blocks) { const p = [0, 1, 2].map((i) => b[i] + a.at[i]), k = key(p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]); if (b[3] === 'air') s.map.delete(k); else s.map.set(k, b[3]); p.forEach((v, i) => { s.lo[i] = Math.min(s.lo[i], v); s.hi[i] = Math.max(s.hi[i], v); }); } if (conv) sites.set(conv, s);
+  const s = a.site || { at: a.base || a.at, lift: a.lift || 0, world: now.name || '', want: wish(conv), map: new Map(), lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
+  for (const b of blocks) { const p = [0, 1, 2].map((i) => b[i] + a.at[i]), k = key(p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]); if (b[3] === 'air') s.map.delete(k); else s.map.set(k, b[3]); p.forEach((v, i) => { s.lo[i] = Math.min(s.lo[i], v); s.hi[i] = Math.max(s.hi[i], v); }); } if (conv) keep(conv, s);
   const want = wish(conv) || '', about = BUILDING.test(want) ? want : ''; if (!about) return ''; const m = survey(s.map, { home: HOME.test(about) }); if (!m) return '';
-  return `\nGemessen: Der ganze Bau ist bisher ${m.size[0]} breit, ${m.size[2]} tief, ${m.size[1]} hoch. Blöcke je Höhe: ${m.rows}. ${m.lacks.length ? `Es fehlt noch: ${m.lacks.join('; ')}. Baue das gleich weiter, ab derselben Ecke, mit höchstens 8 Zeilen.` : 'Wände, Dach und Eingang sind da.'}`;
+  return `\nGemessen: Der ganze Bau ist bisher ${m.size[0]} breit, ${m.size[2]} tief, ${m.size[1]} hoch, ${reach(s)}. Blöcke je Höhe: ${m.rows}. ${m.lacks.length ? `Es fehlt noch: ${m.lacks.join('; ')}. Baue das gleich weiter, ab derselben Ecke, mit höchstens 8 Zeilen.` : 'Wände, Dach und Eingang sind da, der Bau ist fertig. Setze nichts mehr in den Raum oder an die Tür. Fehlt nichts, was der Nutzer verlangt hat, dann sag ihm jetzt kurz, was da steht.'}`;
 }
 
-module.exports = { survey, anchor, built, wish };
+module.exports = { survey, anchor, built, clash, wish };
