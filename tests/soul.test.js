@@ -497,3 +497,9 @@ test('without a graphics card the notes are written inside the conversation, so 
   const again = one.conv.messages[0].content; assert.equal((again.match(/bisheriger_verlauf>/g) || []).length, 2, 'nicht verschachtelt'); assert.match(again, /Nutzers:\nBaue die Mod$/);
   const two = await go([{ calls: [['run_command', { command: 'dir' }]] }, { text: long }]); two.a.s.close(); assert.equal(two.a.seen.length, 2); assert.match(two.a.seen[1].messages[0].content, /^Du schreibst Arbeitsnotizen/); assert.match(two.conv.messages[0].content, /offen ist der Name/); // called a tool instead: then the old way
 });
+test('self-check: what the compiler has just accepted does not „not exist“', () => {
+  const { refuted } = require('../src/main/agent/review'); let n = 0; const call = (name, a, out) => { const id = 'c' + n++; return [{ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(a) } }] }, { role: 'tool', tool_call_id: id, content: out }]; };
+  const edit = call('edit_file', { path: 'src/main/java/a/S.java', new_text: 'target.igniteForSeconds(5f); register("rubin_axt", p);' }, 'Bearbeitet'), ok = call('java_build', { task: 'build' }, 'Bauen erfolgreich (1 s).'), bad = call('java_build', {}, 'Bauen fehlgeschlagen'), f = 'Die Mod wurde gebaut, aber `S.java` verwendet `target.igniteForSeconds(5f)` – laut Minecraft-Lookup existiert diese Methode in Version 26.4 nicht (es gibt nur `igniteForTicks(int numberOfTicks)`).';
+  assert.ok(refuted(f, [...edit, ...ok])); assert.ok(!refuted(f, [...edit, ...bad])); assert.ok(!refuted(f, [...ok, ...edit]), 'nach dem Bauen geändert');
+  assert.ok(!refuted('Die Methode `setOnFire` gibt es nicht.', [...edit, ...ok]), 'steht nicht im Code'); assert.ok(!refuted('Die Textur für `rubin_axt` existiert nicht.', [...edit, ...ok]), 'das merkt der Compiler nicht'); assert.ok(!refuted('Die Methode `igniteForSeconds` bekommt 5 statt 8 Sekunden.', [...edit, ...ok]));
+});

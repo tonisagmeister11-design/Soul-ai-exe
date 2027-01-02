@@ -143,7 +143,7 @@ const list = (title, l) => (l.length ? `\n${title}:\n${l.map((x) => '- ' + x.rep
 /** For a name that does not exist: what it is called today, similar classes, members with that name or its words. Empty if nothing fits. */
 async function missing(ix, raw) {
   const last = raw.split('.').pop(), sim = ix.similar(last, 8).filter((f) => !/\.datafix\./.test(f)), now = await ix.today(last), ms = /^[a-zA-Z_]\w+$/.test(last) ? await ix.membersNamed(last, now.length ? 6 : 25) : [], near = now.length || ms.length > 5 ? [] : (await ix.byWords(raw)).filter((x) => !ms.includes(x));
-  return sim.length || ms.length || near.length || now.length ? `Eine Klasse „${raw}“ gibt es nicht.${list('Heißt heute', now)}${list('Ähnliche Klassen', sim)}${list('Methoden und Felder mit diesem Namen', ms)}${list('Mit ähnlichen Wörtern', near)}` : '';
+  return sim.length || ms.length || near.length || now.length ? `${ms.length ? `„${raw}“ gibt es, das ist keine Klasse:${list('Methoden und Felder mit diesem Namen', ms)}` : `Eine Klasse „${raw}“ gibt es nicht.`}${list('Heißt heute', now)}${list('Ähnliche Klassen', sim)}${list('Mit ähnlichen Wörtern', near)}` : '';
 }
 async function noMember(ix, full, member) {
   const name = full.replace(/\$/g, '.'), now = await ix.today(member), near = now.length ? [] : await ix.byWords(member, 8);
