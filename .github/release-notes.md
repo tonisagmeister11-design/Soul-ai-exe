@@ -11,7 +11,7 @@ Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt 
 - **Kein falsches „fertig“ mehr:** Soul vergleicht seine Antwort mit dem letzten Bau-Ergebnis. Ist der Bau fehlgeschlagen, arbeitet es weiter oder sagt ehrlich, woran es hängt
 - **Klarere Fehler beim Mod-Bauen:** jeder Fehler nur noch einmal, Erklärbares zuerst, und bei falschen Typen und final-Feldern steht die Lösung dabei
 - **Rezepte** am falschen Ort oder im Format einer älteren Minecraft-Version meldet Soul schon beim Speichern, mit der richtigen Zeile
-- **Vergessene Klassen:** Hat Soul einen eigenen Gegenstand geschrieben, aber nirgends eingebaut, fällt das jetzt auf
+- **Abstürze beim Spielstart vermeiden:** Soul merkt jetzt schon beim Bauen, wenn eine Mod etwas doppelt anmeldet, ein Gegenstand kein Modell hat oder eine eigene Klasse nirgends eingebaut ist
 - Findet Soul eine Textstelle nicht, sieht es sofort, ob die Änderung schon drin ist oder wie die Stelle wirklich aussieht
 
 ### Neu in 1.2.1
