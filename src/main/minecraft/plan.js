@@ -7,7 +7,7 @@ const TWO_HIGH = /_door$|^(tall_grass|large_fern|sunflower|lilac|rose_bush|peony
 
 /** Turns the text into [[x, y, z, 'name[state]'], …] around 0 0 0. Later lines replace earlier ones, as in the game. */
 function expand(text) {
-  const at = new Map(), bad = []; let n = 0;
+  const at = new Map(), bad = []; let n = 0; if (typeof text === 'string' && /^\s*\[\s*["[]/.test(text)) try { text = JSON.parse(text); } catch { text = text.replace(/^\s*\[|\]\s*$/g, '').replace(/"\s*,?\s*(?="|$)/g, '\n').replace(/"/g, ''); }
   const lines = (Array.isArray(text) ? text.map((l) => (typeof l === 'string' ? l : Array.isArray(l) ? l.join(' ') : JSON.stringify(l))) : String(text || '').split(/\r?\n|;/)).map((l) => l.replace(/```\w*|^\s*[-*•]\s+|^\s*\d+[.)]\s+(?=\/?[a-z])/g, '').replace(/(^|\s)(#|\/\/).*$/, '').trim()).filter(Boolean);
   for (const raw of lines) {
     n++; const m = /^\/?(?:execute .* run )?(fill|setblock|block|set)\b\s*(.*)$/i.exec(raw); if (!m) { bad.push(`Zeile „${raw.slice(0, 60)}“ beginnt nicht mit fill oder setblock`); continue; }

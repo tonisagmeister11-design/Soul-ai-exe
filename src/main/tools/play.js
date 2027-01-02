@@ -48,7 +48,7 @@ const tools = () => [{
   schema: z.object({
     action: z.enum(ACTIONS), what: z.string().max(80).optional(), count: z.number().min(1).max(2304).optional(), x: z.number().optional(), y: z.number().optional(), z: z.number().optional(), direction: z.enum(['north', 'south', 'east', 'west']).optional(), to_y: z.number().optional(), seconds: z.number().min(1).max(3600).optional(),
     with: z.string().max(60).optional().describe('nur use: Gegenstand in der Hand'), text: z.string().max(250).optional().describe('nur chat'),
-    plan: z.union([z.string(), z.array(z.any())]).optional().describe('nur build: dein eigener Entwurf, das ganze Gebäude in einem Aufruf, je Zeile „fill x1 y1 z1 x2 y2 z2 block [hollow|walls|outline]“ oder „setblock x y z block[facing=south]“. 0 0 0 ist die Ecke des Baus, y 0 der Fußboden, y 1 die erste Reihe der Wände. Spätere Zeilen ersetzen frühere, air macht Öffnungen. x y z daneben = Ort der Ecke, leer = vor der Figur'),
+    plan: z.preprocess((v) => (Array.isArray(v) ? v.map((l) => (typeof l === 'string' ? l : Array.isArray(l) ? l.join(' ') : JSON.stringify(l))).join('\n') : v), z.string()).optional().describe('nur build: dein eigener Entwurf, das ganze Gebäude in einem Aufruf, je Zeile „fill x1 y1 z1 x2 y2 z2 block [hollow|walls|outline]“ oder „setblock x y z block[facing=south]“. 0 0 0 ist die Ecke des Baus, y 0 der Fußboden, y 1 die erste Reihe der Wände. Spätere Zeilen ersetzen frühere, air macht Öffnungen. x y z daneben = Ort der Ecke, leer = vor der Figur'),
     partly: z.boolean().optional().describe('nur build: auch anfangen, wenn Material fehlt'), profile: z.string().optional().describe('nur setup'),
   }),
   async run(given, ctx) {

@@ -24,6 +24,7 @@ function pc(answer = async () => {}) {
 }
 
 test('play: a building plan becomes single blocks, later lines win', () => {
+  const d = new ToolRegistry([P.tools()]).definitions(['minecraft_play'])[0].function.parameters; assert.deepEqual(d.required, ['action']); assert.equal(d.properties.plan.type, 'string', 'als Text kommt der Plan Zeile für Zeile an'); assert.equal(plan.expand('["fill 0 0 0 1 0 1 stone","setblock 0 1 0 torch"]').blocks.length, 5);
   const p = plan.expand('fill 0 0 0 6 0 6 oak_planks\n/fill 0 1 0 6 4 6 minecraft:oak_log hollow\n```\n2. setblock 3,1,0 oak_door[facing=south]  # Tür\nsetblock 2 2 0 glass_pane'), at = (x, y, z) => (p.blocks.find((b) => b[0] === x && b[1] === y && b[2] === z) || [])[3];
   assert.deepEqual([at(0, 0, 0), at(0, 2, 0), at(3, 2, 3), at(3, 1, 0), at(3, 2, 0), at(2, 2, 0)], ['oak_planks', 'oak_log', 'air', 'oak_door[facing=south]', 'oak_door[facing=south,half=upper]', 'glass_pane']); assert.deepEqual(p.box, [[0, 6], [0, 4], [0, 6]]); assert.equal(new Map(plan.needs(p.blocks)).get('oak_door'), 1);
   const w = plan.expand('fill 0 0 0 4 2 4 stone walls'); assert.equal(w.blocks.length, 16 * 3); assert.deepEqual(plan.spot({ x: 100, y: 64, z: 200, facing: 'north' }, p.box), [97, 63, 191]); assert.deepEqual(plan.spot({ x: 100, y: 64, z: 200, facing: 'west' }, p.box), [91, 63, 197]);

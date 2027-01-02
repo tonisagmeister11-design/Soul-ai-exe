@@ -1,5 +1,6 @@
 'use strict';
 // Minimal streaming client for the local llama-server (chat completions with tools, images and reasoning).
+const http = require('http');
 const { parsePartial } = require('./partial-json');
 
 class EngineError extends Error { constructor(m, status, type) { super(m); this.name = 'EngineError'; this.status = status; this.type = type; } }
@@ -36,23 +37,28 @@ async function chat(ep, body, o = {}) {
   try { return await turn(ep, body, o); } finally { open.set(ep.url, open.get(ep.url) - 1); if (o.signal && o.signal.aborted) cut.add(ep.url); }
 }
 
+/** fetch gives up when nothing comes for five minutes. On a slow PC a long plan or file takes longer, and the engine sends it in one piece. */
+function post(url, key, body, signal) {
+  return new Promise((ok, fail) => {
+    const gone = () => { const e = new Error('Abgebrochen'); e.name = 'AbortError'; return e; }; if (signal && signal.aborted) return fail(gone());
+    const q = http.request(url, { method: 'POST', agent: false, signal, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Authorization: 'Bearer ' + key } }, ok);
+    q.on('error', (e) => fail(signal && signal.aborted ? gone() : e)); q.end(body);
+  });
+}
+
 /**
  * One model turn. on: { reasoning(delta), text(delta), toolStart({index,id,name}), toolInput({index,id,name,input}), progress({done,total}) }
  * Returns { text, reasoning, toolCalls:[{id,name,args(string)}], finish, usage, timings }
  */
 async function turn(endpoint, body, { signal, on = {} } = {}) {
-  const res = await fetch(endpoint.url + '/v1/chat/completions', {
-    method: 'POST', signal,
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + endpoint.key },
-    body: JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true }, return_progress: true, timings_per_token: false }),
-  });
-  if (!res.ok) {
-    let msg = 'Fehler ' + res.status, type; try { const j = await res.json(); msg = (j.error && j.error.message) || msg; type = j.error && j.error.type; } catch {}
-    throw new EngineError(msg, res.status, type);
+  const res = await post(endpoint.url + '/v1/chat/completions', endpoint.key, JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true }, return_progress: true, timings_per_token: false }), signal);
+  if (res.statusCode !== 200) {
+    let msg = 'Fehler ' + res.statusCode, type; try { const all = []; for await (const c of res) all.push(c); const j = JSON.parse(Buffer.concat(all).toString('utf8')); msg = (j.error && j.error.message) || msg; type = j.error && j.error.type; } catch {}
+    throw new EngineError(msg, res.statusCode, type);
   }
   const out = { text: '', reasoning: '', toolCalls: [], finish: null, usage: null, timings: null };
   const last = new Map();
-  for await (const ev of sse(res.body)) {
+  for await (const ev of sse(res)) {
     if (ev.error) throw new EngineError(ev.error.message || 'Fehler im Modell', ev.error.code, ev.error.type);
     if (ev.usage) out.usage = ev.usage;
     if (ev.timings) out.timings = ev.timings;
