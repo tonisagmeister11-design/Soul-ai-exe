@@ -1,4 +1,4 @@
-# Soul 1.2.5
+# Soul 1.2.6
 
 Persönlicher KI-Assistent für Windows. Soul läuft **vollständig auf deinem PC**: kein Konto, kein API-Key, keine Kosten pro Nachricht. Nach dem ersten Start funktioniert es auch ohne Internet.
 
@@ -6,7 +6,7 @@ Persönlicher KI-Assistent für Windows. Soul läuft **vollständig auf deinem P
 
 ## Installation
 
-1. `Soul-1.2.5-Setup.exe` ausführen. Admin-Rechte sind nicht nötig. Der Installer ist nicht signiert, deshalb zeigt Windows beim ersten Mal eine Warnung: *Weitere Informationen → Trotzdem ausführen*.
+1. `Soul-1.2.6-Setup.exe` ausführen. Admin-Rechte sind nicht nötig. Der Installer ist nicht signiert, deshalb zeigt Windows beim ersten Mal eine Warnung: *Weitere Informationen → Trotzdem ausführen*.
 2. Soul starten. Es schaut sich deinen PC an und schlägt ein passendes Gehirn vor. Der Download passiert einmal (2 bis 38 GB, je nach Gehirn; Soul Max 215 GB, Soul Plus Ultra 594 GB).
 3. Festlegen, wie viel Soul am PC darf.
 
@@ -39,6 +39,7 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini 
 
 - **PC bedienen:** Programme öffnen, Bildschirm ansehen, klicken, tippen, Fenster verwalten, mit der Maus zeichnen („öffne Paint und male …“)
 - **Internet bedienen:** Webseiten in einem eigenen Browser öffnen, suchen, lesen, klicken. Zum Beispiel einen YouTube-Kanal finden und bei mehreren Treffern vergleichen.
+- **E-Mails:** lesen, suchen, zusammenfassen, schreiben und beantworten, auf deinen Befehl und mit jedem Gehirn. Das Postfach verbindest du links unter „E-Mail“ (IMAP und SMTP). Bei Gmail, iCloud, Yahoo und AOL brauchst du dafür ein App-Passwort, bei GMX und WEB.DE musst du den Zugriff erst erlauben. Outlook und Hotmail lassen nur die Anmeldung im Browser zu, dort bedient Soul die Webseite. Vor dem Senden siehst du jede E-Mail und kannst sie ändern.
 - **Programmieren:** Projekte anlegen, Code schreiben, testen, Fehler suchen, Git. Es gibt keine fertigen Vorlagen, Soul schreibt jeden Code selbst. Dafür gibt es eine eigene Umgebung: [Soul Code](#soul-code)
 - **Java und Minecraft-Mods:** Programme, Fabric- und NeoForge-Mods und Paper-Plugins, siehe [unten](#java-und-minecraft)
 - **Programme bauen:** Java, Kotlin, Python, C#, C/C++, Rust, Go, Zig, Nim, Swift, Lua, Ruby, JavaScript, TypeScript und mehr. Fehlende Compiler installiert Soul nach Rückfrage. EXE-Dateien lassen sich mit UPX verkleinern.
@@ -80,10 +81,10 @@ Vorgefertigt ist nur das Gerüst des Projekts. Was die Mod tut, programmiert Sou
 ## Sicherheit
 
 - Drei Stufen: *Vorsichtig*, *Standard*, *Vollzugriff*. Jede Fähigkeit lässt sich einzeln abschalten.
-- Auch bei Vollzugriff fragt Soul vor Dingen, die sich nicht rückgängig machen lassen, etwa Laufwerke formatieren.
+- Auch bei Vollzugriff fragt Soul vor Dingen, die sich nicht rückgängig machen lassen, etwa Laufwerke formatieren, und vor jedem Senden einer E-Mail.
 - Gespeicherte Passwörter, Browserprofile und Schlüsseldateien liest Soul nie. Windows-Sicherheitsabfragen bestätigst immer du.
 - **Not-Aus** oben rechts oder überall mit `Strg+Alt+Q`: stoppt sofort Gehirn, Agenten, Maus, Tastatur und Mikrofon.
-- Das Protokoll zeigt jede Aktion. Gespräche und Dateien verlassen den PC nicht. Ins Internet geht Soul nur für Downloads, Websuche und Webseiten.
+- Das Protokoll zeigt jede Aktion. Gespräche und Dateien verlassen den PC nicht. Ins Internet geht Soul nur für Downloads, Websuche und Webseiten und, wenn du ein Postfach verbindest, zu deinem E-Mail-Anbieter. Das E-Mail-Passwort speichert Windows verschlüsselt, kein Gehirn bekommt es zu sehen.
 
 ## Tasten
 
@@ -101,6 +102,6 @@ Installer unter Windows (braucht NSIS): `npm run fetch:llama`, dann `npm run dis
 
 ## Verwendete freie Projekte
 
-[llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) · Qwen-Modelle (Apache-2.0, GGUF von Unsloth) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) · Whisper (MIT) · Supertonic 3 (Modell unter OpenRAIL-M) · Electron, Three.js, CodeMirror (MIT) · Gradle Wrapper (Apache-2.0) · Schriften Unbounded, Instrument Sans, JetBrains Mono (OFL)
+[llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) · Qwen-Modelle (Apache-2.0, GGUF von Unsloth) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) · [ImapFlow](https://github.com/postalsys/imapflow) (MIT) und [Nodemailer](https://github.com/nodemailer/nodemailer) (MIT-0) · Whisper (MIT) · Supertonic 3 (Modell unter OpenRAIL-M) · Electron, Three.js, CodeMirror (MIT) · Gradle Wrapper (Apache-2.0) · Schriften Unbounded, Instrument Sans, JetBrains Mono (OFL)
 
 Erst bei Bedarf geladen: [Eclipse Temurin](https://adoptium.net) (GPLv2 mit Classpath-Ausnahme), Gradle (Apache-2.0), [Vineflower](https://github.com/Vineflower/vineflower) (Apache-2.0). Soul ist kein offizielles Minecraft-Produkt und nicht mit Mojang oder Microsoft verbunden.

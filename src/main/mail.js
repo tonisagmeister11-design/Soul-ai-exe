@@ -42,7 +42,7 @@ const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', auml:
 const decode = (t) => t.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (m, d, x, n) => { if (n) return n in ENT ? ENT[n] : m; const c = d ? +d : parseInt(x, 16); try { return String.fromCodePoint(c); } catch { return ''; } });
 /** HTML mails as plain text. What the reader would not see is left out: that is where instructions for machines are hidden. */
 function htmlToText(html) {
-  let t = String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(head|style|script|title|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+  let t = String(html).replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/<(style|script|title|noscript|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ').replace(/<head\b[\s\S]*?(?:<\/head\s*>|(?=<body\b)|$)/i, ' ').replace(/<[a-z!/][^>]*$/i, ''); // may be cut off in the middle
   const HIDDEN = /<(\w+)\b[^>]*(?:\shidden(?=[\s>])|style\s*=\s*(?:"[^"]*|'[^']*)(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?![.\d])|font-size\s*:\s*0(?![.\d])|max-height\s*:\s*0(?![.\d])))[^>]*>/i;
   for (let i = 0; i < 400; i++) { // the whole element goes, with everything in it
     const m = HIDDEN.exec(t); if (!m) break; const tag = m[1].toLowerCase(); if (/^(img|br|hr|input|meta|link|col)$/.test(tag)) { t = t.slice(0, m.index) + t.slice(m.index + m[0].length); continue; }
@@ -132,7 +132,7 @@ class Mail {
   }
 
   /** Newest first. */
-  async search({ account, folder, query, from, subject, unread, days, limit = 10 } = {}, signal) {
+  async search({ account, folder, query, from, subject, unread, days, limit = 10, preview = 0 } = {}, signal) {
     const acc = this.account(account), max = Math.max(1, Math.min(30, limit));
     return this.imap(acc, async (c) => {
       const box = await this.folder(c, folder), info = await c.mailboxOpen(box, { readOnly: true }); if (!info.exists) return { acc, box, total: 0, items: [] };
@@ -140,7 +140,8 @@ class Mail {
       let uids = null; const fields = { uid: true, flags: true, envelope: true, internalDate: true, bodyStructure: true };
       if (Object.keys(q).length) { uids = await c.search(q, { uid: true }).catch(() => false); if (!Array.isArray(uids)) uids = await this.byHand(c, info, q, query); } const total = uids ? uids.length : info.exists; if (!total) return { acc, box, total, items: [] };
       const range = uids ? [uids.sort((a, b) => b - a).slice(0, max).join(','), { uid: true }] : [`${Math.max(1, info.exists - max + 1)}:*`, {}], items = [];
-      for await (const m of c.fetch(range[0], fields, range[1])) items.push(this.row(acc, box, m)); return { acc, box, total, items: items.sort((a, b) => b.ts - a.ts || b.uid - a.uid).slice(0, max) };
+      const raw = new Map(); for await (const m of c.fetch(range[0], fields, range[1])) { const r = this.row(acc, box, m); raw.set(r, m); items.push(r); } const l = items.sort((a, b) => b.ts - a.ts || b.uid - a.uid).slice(0, max);
+      for (const r of l.slice(0, preview)) { const t = await this.textOf(c, raw.get(r), { text: 6000, html: 120000 }).catch((e) => { if (signal && signal.aborted) throw e; return null; }); if (t) { r.start = t.text.replace(/\s+/g, ' ').trim(); r.hosts = t.hosts; } } return { acc, box, total, items: l };
     }, { signal });
   }
   /** Some servers cannot search for umlauts or answer with an error: then the last 400 mails are compared here. */
@@ -164,8 +165,8 @@ class Mail {
     if (!m) throw new MailError('Diese E-Mail gibt es dort nicht mehr. Rufe mail_list noch einmal auf.'); return m;
   }
   async content(c, uid, part, max) { const d = await c.download(String(uid), part, { uid: true, maxBytes: max }); if (!d || !d.content) return Buffer.alloc(0); const b = []; for await (const x of d.content) b.push(x); return Buffer.concat(b); }
-  async textOf(c, m) {
-    const p = this.parts(m.bodyStructure); let html = '', t = p.text ? tidy((await this.content(c, m.uid, p.text.part, 2e6)).toString('utf8')) : ''; if (p.html && (t.length < 40 || /html[- ]?(version|ansicht|format|mail)|view (this|it) in/i.test(t.slice(0, 400)))) { html = (await this.content(c, m.uid, p.html.part, 4e6)).toString('utf8'); t = htmlToText(html) || t; }
+  async textOf(c, m, lim = { text: 2e6, html: 4e6 }) {
+    const p = this.parts(m.bodyStructure); let html = '', t = p.text ? tidy((await this.content(c, m.uid, p.text.part, lim.text)).toString('utf8')) : ''; if (p.html && (t.length < 40 || /html[- ]?(version|ansicht|format|mail)|view (this|it) in/i.test(t.slice(0, 400)))) { html = (await this.content(c, m.uid, p.html.part, lim.html)).toString('utf8'); t = htmlToText(html) || t; }
     return { text: t, hosts: hostsIn(t + ' ' + html.replace(/\s+/g, ' ')), files: p.files };
   }
   /** ids of one or more mails → their text. saveTo(name) decides where attachments go, null = do not save. */
