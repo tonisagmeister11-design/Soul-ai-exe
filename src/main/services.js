@@ -86,7 +86,7 @@ function createServices(host) {
   const last = s.conversations.list().find((c) => c.kind !== 'code'); // sessions of the code workspace are opened there
   s.conv = (last && s.conversations.load(last.id)) || s.conversations.create('Soul');
   s.halt = () => { s.perms.halt(); s.agent.cancel(); s.manager.stopAll(); files.stopAllProcesses(); s.pc.stop(); s.pcLock.release(); s.stt.stop(); s.workshop.close(); s.browser.closeAll(); s.code.halt(); };
-  s.shutdown = () => { clearTimeout(s.aheadTimer); clearInterval(s.idleTimer); try { if (s.conv) s.conversations.save(s.conv); } catch {} s.manager.shutdown(); s.code.halt(); files.stopAllProcesses(); s.pc.stop(); s.stt.stop(); s.voice.stop(); s.workshop.close(); s.knowledge.close(); s.engine.cancelDownload(); s.voice.cancel(); s.engine.killNow(); };
+  s.shutdown = () => { clearTimeout(s.aheadTimer); clearInterval(s.idleTimer); try { if (s.conv) s.conversations.save(s.conv); } catch {} s.agent.cancel(); s.manager.shutdown(); s.code.halt(); files.stopAllProcesses(); s.pc.stop(); s.stt.stop(); s.voice.stop(); s.workshop.close(); s.knowledge.close(); s.engine.cancelDownload(); s.voice.cancel(); s.engine.killNow(); };
   return s;
 }
 module.exports = { createServices };

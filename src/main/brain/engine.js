@@ -124,6 +124,7 @@ class Engine {
     const p = this._open(id, o).finally(() => this.opening.delete(id)); this.opening.set(id, p); return p;
   }
   async _open(id, { exclusive = false } = {}) {
+    if (this.closed) throw new Error('Soul wird gerade beendet.');
     if (process.env.SOUL_ENGINE_URL) return { url: process.env.SOUL_ENGINE_URL, key: process.env.SOUL_ENGINE_KEY || 'x', ctx: Number(process.env.SOUL_ENGINE_CTX || 32768), slots: 2, base: id };
     await (this.reaped = this.reaped || this.reap());
     const cur = this.running.get(id);
@@ -156,6 +157,7 @@ class Engine {
     fs.mkdirSync(this.logDir, { recursive: true });
     const logFile = path.join(this.logDir, 'engine-' + id + '.log'); const log = fs.createWriteStream(logFile, { flags: 'w' });
     this.emit('brain-state', { id, state: 'loading', name: b.name, ctx });
+    if (this.closed) { log.end(); throw new Error('Soul wird gerade beendet.'); }
     const proc = spawn(exe, args, { env: childEnv(exe), cwd: path.dirname(exe), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     entry.proc = proc; let tail = '';
     for (const st of [proc.stdout, proc.stderr]) st.on('data', (d) => { tail = (tail + d).slice(-4000); log.write(d); });
@@ -185,7 +187,8 @@ class Engine {
     if (e.proc && e.proc.exitCode === null) { const gone = new Promise((r) => e.proc.once('exit', r)); e.proc.kill(); await Promise.race([gone, new Promise((r) => setTimeout(r, 4000))]); }
   }
   async stopAll() { for (const k of [...this.running.keys()]) await this.stop(k); }
-  killNow() { for (const e of this.running.values()) { e.wanted = true; try { e.proc && e.proc.kill(); } catch {} } this.running.clear(); this.note(); }
+  /** At the end of the program. A turn that is still running would otherwise start the brain again, and it would stay behind. */
+  killNow() { this.closed = true; for (const e of this.running.values()) { e.wanted = true; try { e.proc && e.proc.kill(); } catch {} } this.running.clear(); this.note(); }
 }
 
 module.exports = { Engine, detectHardware, parseDevices, threadPlan, pickContext, serverPath };

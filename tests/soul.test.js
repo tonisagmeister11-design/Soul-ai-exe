@@ -269,7 +269,7 @@ test('an engine left over from a crash is ended, a foreign program never', async
   fs.writeFileSync(file, JSON.stringify([own, open, other].map((x) => ({ pid: x.c.pid, url: x.url, key: 'geheim' }))));
   const gone = new Promise((r) => own.c.once('exit', r)), e = new Engine({ modelsDir: tmp(), settings: () => ({}), emit() {}, logDir });
   assert.equal(await e.reap(), 1); await gone; assert.ok(open.c.exitCode === null && other.c.exitCode === null && !fs.existsSync(file)); open.c.kill(); other.c.kill();
-  assert.equal(await e.reap(), 0);
+  assert.equal(await e.reap(), 0); e.killNow(); await assert.rejects(e.endpoint('soul-mini'), /beendet/);
 });
 test('a message that arrives while Soul reads ahead uses that work instead of throwing it away', async () => {
   const A = require('../src/main/agent/agent'), a = Object.create((A.Agent || A).prototype), conv = { system: 'S' }, mk = () => { let over; const w = { ctl: new AbortController(), conv, system: 'S', packs: new Set(['pc', 'browser']), done: new Promise((r) => { over = r; }) }; w.ctl.signal.addEventListener('abort', () => over()); return [w, () => over()]; };
