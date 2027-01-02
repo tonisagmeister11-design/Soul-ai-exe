@@ -16,7 +16,9 @@ function line(raw) {
   const word = (rest.shift() || '').toLowerCase(), mode = MODES[word]; if (word && mode === undefined) return `„${word}“ kenne ich nicht, erlaubt sind hollow, outline und walls`;
   const [a, b, c, d = a, e = b, f = c] = nums, lo = [Math.min(a, d), Math.min(b, e), Math.min(c, f)], hi = [Math.max(a, d), Math.max(b, e), Math.max(c, f)];
   if ([...lo, ...hi].some((v) => Math.abs(v) > WIDE)) return `„${raw.slice(0, 60)}“ liegt zu weit weg. Die Zahlen zählen ab der Ecke des Baus (0 0 0), nicht ab der Mitte der Welt`;
-  if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > MOST * 3) return `„${raw.slice(0, 60)}“ ist zu groß`; return { lo, hi, block, mode, fill };
+  if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > MOST * 3) return `„${raw.slice(0, 60)}“ ist zu groß`;
+  if (fill && !word && /(_fence|_wall|^iron_bars)(\[|$)/.test(block) && hi[0] - lo[0] > 1 && hi[2] - lo[2] > 1) return { lo, hi, block, mode: 'walls', fill }; // nobody wants a field full of fence posts
+  return { lo, hi, block, mode, fill };
 }
 /** The same fill again and again, only with other numbers: the brain has lost itself and would go on like this for a long time. */
 const SAME = 16; function circling(lines) { let n = 0, was = ''; for (const l of lines) { const k = l.fill ? `${l.block} ${l.mode}` : ''; n = k && k === was ? n + 1 : 1; was = k; if (k && n >= SAME) return `Der Plan dreht sich im Kreis: ${SAME} Zeilen fill … ${l.block} hintereinander. Ein fill deckt eine ganze Fläche oder alle vier Wände auf einmal ab, ein Haus braucht davon nur wenige: für den Boden, für die Wände (walls) und für das Dach. Tür, Fenster und Licht kommen mit setblock dazu. ${/^air/.test(l.block) ? 'Der Platz ist schon frei, air brauchst du nur für Öffnungen. ' : ''}Schreibe jetzt einen neuen plan mit höchstens 4 Zeilen, nur für Boden und Wände, das Dach kommt im nächsten Aufruf`; } return ''; }

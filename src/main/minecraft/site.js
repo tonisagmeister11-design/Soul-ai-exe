@@ -40,7 +40,7 @@ function survey(blocks, { home = true } = {}) {
     if (doors.length) { const stuck = doors.find(([x, y, z]) => !(free(x - 1, y, z) && free(x + 1, y, z)) && !(free(x, y, z - 1) && free(x, y, z + 1))); if (stuck) lacks.push(`freier Platz vor und hinter der Tür bei ${stuck.slice(0, 3).join(' ')}`); const high = doors.every((d) => d[1] !== first); if (high) lacks.push(`eine Tür auf Höhe ${first}: Die jetzige steht auf Höhe ${doors[0][1]}`); }
     else if (room(first, false).length > 1 || (rooms.has(first + 1) && room(first + 1, false).length > 1)) lacks.push('ein Eingang: eine Tür, 2 hoch');
     // a torch or a lantern needs something to hold on to, otherwise it falls off in the game
-    const held = ([x, y, z, n]) => { const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => full(x + a, y, z + b)); return /wall_torch$/.test(n) ? side : /torch$/.test(n) ? full(x, y - 1, z) : /lantern$/.test(n) && !/^(sea_|jack_o_)/.test(n) ? full(x, y - 1, z) || full(x, y + 1, z) || name.has(key(x, y + 1, z)) || name.has(key(x, y - 1, z)) : true; };
+    const held = ([x, y, z, n]) => { if (y <= 1 && !/wall_torch$/.test(n)) return true; const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => full(x + a, y, z + b)); return /wall_torch$/.test(n) ? side : /torch$/.test(n) ? full(x, y - 1, z) : /lantern$/.test(n) && !/^(sea_|jack_o_)/.test(n) ? full(x, y - 1, z) || full(x, y + 1, z) || name.has(key(x, y + 1, z)) || name.has(key(x, y - 1, z)) : true; };
     const lights = all.filter((b) => LIGHT.test(b[3])), loose = lights.find((b) => !held(b)), down = ([x, y, z]) => { let h = y; while (h > lo[1] && !full(x, h - 1, z)) h--; return h; };
     if (home) { if (!all.some((b) => PANE.test(b[3]))) lacks.push('Fenster'); if (!lights.some(held)) lacks.push(loose ? `Licht, das hält: ${loose[3]} bei ${loose.slice(0, 3).join(' ')} schwebt und fällt ab. Richtig ist „setblock ${loose[0]} ${down(loose)} ${loose[2]} ${loose[3].replace('wall_', '')}“` : 'Licht'); }
   }
@@ -65,6 +65,16 @@ function clash(conv, a, blocks) {
   const s = a.site, want = wish(conv); if (!s || !AROUND.test(want) || want === s.want) return ''; const hit = blocks.filter((b) => { const was = s.map.get(key(...[0, 1, 2].map((i) => b[i] + a.at[i] - s.at[i]))); return was && b[1] + a.at[1] > s.at[1] && bare(was) !== bare(b[3]); });
   return hit.length ? `Es wurde nichts gebaut: Diese Zeilen würden ${hit.length} Blöcke vom Bau ersetzen. Der Bau reicht von ${reach(s)}, ab seiner Ecke 0 0 0 gezählt. Bleib mit den Zahlen außerhalb davon. Rundherum geht so: „fill ${s.lo[0] - s.at[0] - 2} 1 ${s.lo[2] - s.at[2] - 2} ${s.hi[0] - s.at[0] + 2} 1 ${s.hi[2] - s.at[2] + 2} ${bare((blocks.find((b) => b[3] !== 'air') || [])[3] || 'oak_fence')} walls“.` : '';
 }
+/** A torch in mid-air falls off in the game. It is put on the next block below it, and the answer says so. Changes the blocks. */
+function settle(a, blocks) {
+  const s = a.site, rel = (b) => [0, 1, 2].map((i) => b[i] + a.at[i] - (s ? s.at : a.base || a.at)[i]), here = new Map(s ? s.map : []), moved = []; for (const b of blocks) { const k = key(...rel(b)); if (b[3] === 'air') here.delete(k); else here.set(k, b[3]); }
+  const solid = (x, y, z) => { const n = here.get(key(x, y, z)); return !!n && !THIN.test(bare(n)); };
+  for (const b of blocks) {
+    if (!/^(\w+_)?torch$/.test(bare(b[3])) || /wall_torch/.test(b[3])) continue; const [x, y, z] = rel(b); if (y <= 1 || solid(x, y - 1, z)) continue; let h = y - 1; while (h > 1 && !solid(x, h - 1, z)) h--; // y 0 is the ground itself
+    if (here.has(key(x, h, z))) continue; here.delete(key(x, y, z)); here.set(key(x, h, z), b[3]); b[1] -= y - h; moved.push(`${bare(b[3])} von ${x} ${y} ${z} auf ${x} ${h} ${z}`);
+  }
+  return moved.length ? `\nFackeln halten nicht in der Luft, Soul hat sie auf den Boden gestellt: ${moved.slice(0, 4).join(', ')}.` : '';
+}
 /** said: the answer of the game. It names blocks that could not be set („torch bei 1 2 3“), these do not count.
  * Notes what now stands and says what the building still lacks. */
 function built(conv, now, a, blocks, said = '') {
@@ -78,4 +88,4 @@ function built(conv, now, a, blocks, said = '') {
 /** What the building of this message still lacks: saying „fertig“ now would be untrue. */
 const open = (conv) => { const s = conv && sites.get(who(conv)); return s && s.open && s.open.want === wish(conv) ? s.open.lacks : []; };
 
-module.exports = { survey, anchor, built, clash, wish, open };
+module.exports = { survey, anchor, built, clash, settle, wish, open };
