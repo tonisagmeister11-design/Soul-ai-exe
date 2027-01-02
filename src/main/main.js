@@ -87,7 +87,7 @@ else {
     const root = path.join(__dirname, '..', '..');
     svc = createServices({
       dataDir: app.getPath('userData'), docsDir: app.getPath('documents'), skillsDir: app.isPackaged ? path.join(process.resourcesPath, 'skills') : path.join(root, 'skills'),
-      localDir: app.isPackaged && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Soul') : app.getPath('userData'), icon: icon(), shell,
+      localDir: app.isPackaged && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Soul') : app.getPath('userData'), icon: icon(), downloads: () => app.getPath('downloads'), shell,
       emit: (ch, p) => { send(ch, p); if (ch === 'agents' && createTray.refresh) createTray.refresh(); }, confirm: confirmInWindow, rendererCall, compact: setCompact, through: (on) => { if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(!!on); }, isCompact: () => !!compact, getWindow: () => win, focus: show, notify,
       vault: { available: () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'), seal: (t) => safeStorage.encryptString(t).toString('base64'), open: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) }, // Windows encrypts for this user only
       fork: (file) => utilityProcess.fork(file, [], { serviceName: 'Soul Stimme', stdio: 'ignore' }),

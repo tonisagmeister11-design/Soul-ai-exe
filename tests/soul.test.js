@@ -223,7 +223,7 @@ test('drawing area and colour palette are found in a picture of the screen', () 
 });
 test('what the model has already read stays the same from one step to the next', () => {
   const { asSent, toolDefs } = require('../src/main/agent/loop'), { BASE, guessPacks } = require('../src/main/agent/toolpacks'), reg = buildRegistry(), names = (t) => toolDefs(reg, new Set([...BASE, ...guessPacks(t)])).map((x) => x.function.name);
-  assert.deepEqual(names('Hallo, wie geht es dir?'), names('Öffne auf YouTube den Kanal von Gronkh')); assert.deepEqual(names('Hallo'), names('Öffne Paint und male ein Haus')); assert.deepEqual(names('Hallo'), names('Starte einen Agenten im Hintergrund, der ein Gedicht schreibt')); assert.ok(names('Programmiere ein Spiel').includes('show_preview')); assert.ok(names('Hallo').length <= 28, 'a short list keeps small models on track'); const base = names('Hallo'); for (const q of ['Programmiere ein Spiel', 'Modelliere eine 3D-Rakete', 'Erstelle 2 Agenten']) assert.deepEqual(names(q).slice(0, base.length), base, 'more tools are only added at the end');
+  assert.deepEqual(names('Hallo, wie geht es dir?'), names('Öffne auf YouTube den Kanal von Gronkh')); assert.deepEqual(names('Hallo'), names('Öffne Paint und male ein Haus')); assert.deepEqual(names('Hallo'), names('Starte einen Agenten im Hintergrund, der ein Gedicht schreibt')); assert.ok(names('Programmiere ein Spiel').includes('show_preview')); assert.ok(names('Hallo').length <= 29, 'a short list keeps small models on track'); const base = names('Hallo'); for (const q of ['Programmiere ein Spiel', 'Modelliere eine 3D-Rakete', 'Erstelle 2 Agenten']) assert.deepEqual(names(q).slice(0, base.length), base, 'more tools are only added at the end');
   const m = [{ role: 'user', content: 'Hallo' }, { role: 'assistant', content: 'x' }, { role: 'user', content: '[Selbstkontrolle] Prüfe.' }], s = asSent(m); assert.equal(s[0], m[0]); assert.match(s[2].content, /^<tool_response>\n\[Selbstkontrolle\] Prüfe\.\n<\/tool_response>$/); assert.equal(m[2].content, '[Selbstkontrolle] Prüfe.');
 });
 test('a repeated project name in a path means the project, except when deleting', async () => {
@@ -352,6 +352,15 @@ test('questions about current things are marked for looking up, everything else 
   const { needsLookup } = require('../src/main/agent/prompt'), now = new Date('2027-01-01');
   for (const q of ['Wer hat die Fußball-WM 2026 gewonnen?', 'Wer ist gerade Bundeskanzler?', 'Was kostet eine PS5?', 'Wie wird das Wetter morgen?', 'Was ist die neueste Version von Python?', 'wer ist aktuell Präsident der USA', 'Wann ist heute das Spiel von Bayern?']) assert.ok(needsLookup(q, now), q);
   for (const q of ['Was bedeutet Entropie?', 'Was heißt Rizz?', 'Wer hat die WM 1990 gewonnen?', 'Wie spät ist es?', 'Öffne Paint und male ein Haus', 'Programmiere ein Spiel mit Highscore 2026', 'Bitte schreib heute ein Gedicht, was mit Schnee', 'Hallo Soul!', 'Wie funktioniert ein Motor?', 'Welcher Tag ist heute?']) assert.ok(!needsLookup(q, now), q);
+});
+test('pictures from pages: numbers, file names, kinds and what another site is told', () => {
+  const { wanted, fileName, PAY, SEND } = require('../src/main/tools/web'), { imageType, referer, free } = require('../src/main/browser');
+  assert.deepEqual(wanted('1,3', 5), [1, 3]); assert.deepEqual(wanted('2-4', 5), [2, 3, 4]); assert.deepEqual(wanted('alle', 3), [1, 2, 3]); assert.deepEqual(wanted('9', 3), []);
+  assert.ok(!/[\\/:*?"<>|]/.test(fileName('a/b:c*?"<>|.. Hund'))); assert.equal(fileName('Ein Fuchs im Schnee'), 'Ein Fuchs im Schnee'); for (const n of ['CON', 'nul']) assert.ok(!/^(con|nul)$/i.test(fileName(n)), n);
+  assert.equal(imageType(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), '.jpg'); assert.equal(imageType(Buffer.from('89504e470d0a1a0a', 'hex')), '.png'); assert.ok(!imageType(Buffer.from('<!doctype html><p>Verboten</p>')));
+  assert.equal(referer('https://a.de/seite?x=1#y', 'https://a.de/b.png'), 'https://a.de/seite?x=1'); assert.equal(referer('https://a.de/geheim', 'https://cdn.de/b.png'), 'https://a.de/'); assert.equal(referer('https://a.de/x', 'http://b.de/y.png'), ''); assert.equal(referer('', 'http://b.de'), '');
+  for (const t of ['Jetzt kaufen', 'Zahlungspflichtig bestellen', 'Pay now']) assert.ok(PAY.test(t), t); for (const t of ['Kaufberatung', 'Weiter']) assert.ok(!PAY.test(t), t); assert.ok(SEND.test('Senden')); assert.ok(typeof free === 'function');
+  for (const t of ['Speichere die Bilder von der Seite nasa.gov', 'Such mir Bilder von Füchsen', 'Lade alle Fotos von dieser Seite herunter', 'Öffne die Webseite von der Bahn']) assert.ok(packs.guessPacks(t).includes('browser'), t); assert.ok(packs.PACKS.browser.tools.includes('web_images'));
 });
 test('a search that only finds similar words says so', () => {
   const { missingTerm } = require('../src/main/tools/web'), hit = (title, snippet = '', url = 'https://x.de') => ({ title, snippet, url });

@@ -39,14 +39,14 @@ function createServices(host) {
   s.modelsDir = modelsDir; s.toolsDir = path.join(localDir, 'tools'); // programs Soul sets up itself, for example Java
   try { require('./java/setup').adopt(s.toolsDir); } catch { /* without it Java is looked up again when it is needed */ }
   s.brains = new Brains({ engine: s.engine, store, profiles: s.profiles });
-  s.browser = new SoulBrowser({ icon: host.icon, log: (e) => s.perms.log({ type: 'browser', ...e }) });
+  s.browser = new SoulBrowser({ icon: host.icon, log: (e) => s.perms.log({ type: 'browser', ...e }), ask: (q) => s.perms.require('web', q), ...(host.downloads ? { downloads: host.downloads } : {}) });
   s.screen = new ScreenService(host.getWindow || (() => null));
   s.voice = new VoiceService({ dir: () => path.join(modelsDir(), 'voice'), emit, fork: host.fork });
   s.stt = new WindowsStt((ev) => emit('stt', ev));
 
   s.makeToolCtx = ({ toolId, signal, conv, progress, recordChange, actor = 'main', actorName = null, projects = s.projects, perms = s.perms }) => ({
     toolId, signal, conv, progress, actor, actorName, projects, emit, dataDir, store, shell: host.shell,
-    recordChange: (c) => { s.known.add(path.resolve(c.path).toLowerCase()); if (recordChange) recordChange(c); },
+    known: (p) => s.known.add(path.resolve(p).toLowerCase()), recordChange: (c) => { s.known.add(path.resolve(c.path).toLowerCase()); if (recordChange) recordChange(c); },
     perms: actorName ? s.perms.forActor(actorName) : perms, tools: s.toolsDir,
     memory: s.memory, conversations: s.conversations, profiles: s.profiles, engine: s.engine, brains: s.brains, manager: s.manager, skills: s.skills, knowledge: s.knowledge,
     pc: s.pc, pcLock: s.pcLock, screen: s.screen, browser: s.browser, workshop: s.workshop, mail: s.mail,

@@ -60,6 +60,17 @@ jobs:
         timeout-minutes: 6
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}
 
+      - name: Soul-Browser auf eigenen Testseiten
+        shell: pwsh
+        run: |
+          $env:SOUL_USER_DATA = "$env:RUNNER_TEMP\soul-browser"; $env:SOUL_TEST_HOOK = "$PWD\tests\integration\browser-hook.cjs"; $env:SOUL_NO_MAXIMIZE = '1'
+          $p = Start-Process node -ArgumentList 'node_modules/electron/cli.js', '.' -NoNewWindow -PassThru -RedirectStandardOutput browser.log
+          if (-not $p.WaitForExit(240000)) { $p.Kill($true); Get-Content browser.log; throw 'Zeit abgelaufen' }
+          Get-Content browser.log -Encoding utf8 | Select-String 'E2E'
+          if (Select-String -Path browser.log -Pattern 'FERTIG, Fehler: 0' -Quiet) { exit 0 } else { exit 1 }
+        timeout-minutes: 6
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+
       - name: NSIS und UPX bereitstellen
         run: choco install nsis upx -y --no-progress
 
