@@ -11,6 +11,12 @@ module.exports = async ({ svc, app, win }) => {
   try {
     const { ACCESS } = require('../../src/main/permissions'); svc.store.update({ access: 'full', permissions: ACCESS.full, ui: { setupDone: true, introEnabled: false } }); await nap(4000);
 
+    // E-mail: Windows encrypts the password, the finished mail is shown in the window, and a change made there is what goes out
+    const { imapServer, smtpServer, INBOX } = require('../mailserver'), imap = await imapServer({ INBOX: INBOX(), Gesendet: [] }), smtp = await smtpServer(), js = (c) => win().webContents.executeJavaScript(c, true); svc.mail.lookup = { mx: async () => [], autoconfig: async () => '' };
+    await svc.mail.add({ address: 'max@post.test', password: 'geheim', name: 'Max Muster', imap: { host: '127.0.0.1', port: imap.port }, smtp: { host: '127.0.0.1', port: smtp.port } }); assert.ok(!fs.readFileSync(svc.mail.file, 'utf8').includes('geheim')); console.log('HOOK Passwort verschlüsselt, Länge', JSON.parse(fs.readFileSync(svc.mail.file, 'utf8')).accounts[0].secret.length);
+    const inbox = await use('mail_list', {}); assert.match(String(inbox.content), /Samstag/); const sending = use('mail_send', { reply_to: 'Anna Berger', text: 'Hallo Anna, ich komme um sieben.' }); for (let i = 0; i < 40 && !(await js(`!!document.querySelector('.mailform textarea')`)); i++) await nap(250); await nap(600); await photo('e-mail-senden');
+    await js(`(()=>{const t=document.querySelector('.mailform textarea');t.value=t.value.replace('sieben','acht');[...document.querySelectorAll('.dialog button')].find(b=>b.textContent==='Senden').click()})()`); await sending; assert.match(smtp.got[0].data, /ich komme um acht/); assert.deepEqual(smtp.got[0].to, ['anna@post.test']); svc.mail.remove('1'); assert.ok(!fs.existsSync(svc.mail.file)); imap.srv.close(); smtp.srv.close(); await nap(500);
+
     // Editor: type into it, although Soul's own window has the focus, and read the text back
     await use('open', { target: 'editor' }); win().focus(); await nap(600); await use('keyboard', { text: 'Grüße aus Soul: äöü ß € 100 %' }); const look = await use('screen_look', {}); assert.match(look.text, /Grüße aus Soul: äöü ß € 100 %/); await photo('werkzeug-editor');
     await use('window', { action: 'close', title: 'notepad' }); await nap(900); await use('keyboard', { keys: 'tab enter' }).catch(() => {}); await nap(500);
