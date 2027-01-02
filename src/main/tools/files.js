@@ -67,7 +67,7 @@ function syntaxProblem(file, text) {
   }
   return '';
 }
-const importNote = (file, text) => (/\.java$/i.test(file) ? require('./java').importNote(file, text) : ''); // java.js needs this file too, so it is loaded late
+const importNote = (file, text) => (/\.java$/i.test(file) ? require('./java').importNote(file, text) : /[\\/]resources[\\/]/.test(file) ? require('../java/check').resourceNote(file, text) : ''); // java.js needs this file too, so it is loaded late
 const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return e ? `\nAchtung, Syntaxfehler: ${e}. Bitte gleich beheben.` : ''; };
 
 /** Only text can be changed as text: written back, a program, picture or 3D file would be destroyed. */
