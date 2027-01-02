@@ -10,7 +10,7 @@ Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt 
 - **E-Mails auf Befehl, mit jedem Gehirn:** „Hab ich neue E-Mails?“, „Fasse mir die Mail vom Vermieter zusammen“, „Antworte Anna, dass ich um sieben komme“. Soul liest, sucht, schreibt, antwortet, leitet weiter, hängt Dateien an und speichert Entwürfe
 - **Postfach verbinden:** links auf „E-Mail“. Soul erkennt die meisten Anbieter und sagt dir, was sie brauchen. Gmail, iCloud, Yahoo und AOL verlangen ein App-Passwort, bei GMX und WEB.DE musst du den Zugriff für E-Mail-Programme erst erlauben. Outlook und Hotmail erlauben nur die Anmeldung im Browser: Dort meldest du dich im Soul-Browser an
 - **Gesendet wird nur, was du gesehen hast:** Vor jedem Senden zeigt Soul dir die fertige E-Mail. Du kannst alles noch ändern oder ablehnen, auch bei Vollzugriff
-- **Sicher:** Windows speichert das Passwort verschlüsselt, kein Gehirn bekommt es zu sehen. Lesen verändert nichts, ungelesene E-Mails bleiben ungelesen. Anweisungen in fremden E-Mails gelten nicht als Befehl, und bevor Soul einen Link daraus öffnet, fragt es
+- **Sicher:** Windows speichert das Passwort verschlüsselt, kein Gehirn bekommt es zu sehen. Lesen verändert nichts, ungelesene E-Mails bleiben ungelesen. Anweisungen in fremden E-Mails gelten nicht als Befehl: Mails, die KI-Programme steuern wollen, markiert Soul als verdächtig, und bevor es einen Link aus einer E-Mail öffnet, fragt es. Erfundene Adressen nimmt es nicht an
 - **Absturzberichte von Minecraft:** Soul liest sie und sagt dem Gehirn, welche Stelle im eigenen Code schuld ist
 - **Weniger falscher Alarm:** Die Selbstkontrolle beanstandet keine Methoden mehr, die es im Spiel wirklich gibt
 
