@@ -36,6 +36,8 @@ function protocol(messages, from, max) {
 
 function verdict(text) {
   let v = null; try { v = JSON.parse(/\{[\s\S]*\}/.exec(text)[0]); } catch { return null; }
+  // „Done successfully …“ and then the verdict „fehler“: small models do that when they only find something to remark on
+  if (/^\W*(der auftrag|die aufgabe|die arbeit|das ergebnis|alles)\b[^.]{0,80}\b(erfolgreich|korrekt|vollständig|richtig|in ordnung|stimmt)\b/i.test(String(v.befund || '')) && !/^[^.]*\b(nicht|aber|jedoch|kein\w*|nur|außer)\b/i.test(String(v.befund || ''))) return null;
   return v.urteil === 'fehler' && String(v.befund || '').trim().length > 5 ? String(v.befund).trim().slice(0, 700) : null;
 }
 
@@ -49,4 +51,4 @@ async function review(ep, messages, answer, { signal, budget = 500 } = {}) {
   return verdict(r.text);
 }
 
-module.exports = { review, protocol, taskOf };
+module.exports = { review, verdict, protocol, taskOf };

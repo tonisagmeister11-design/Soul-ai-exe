@@ -439,3 +439,8 @@ test('honest: admits a failed build, and no sentence says the opposite', () => {
   for (const t of ['Der Bau ist fehlgeschlagen: BlockItem erwartet einen Block.', 'Die Mod ist noch nicht fertig. Es gibt noch 2 Fehler.', 'Ich habe es nicht geschafft, die JAR zu bauen.\nFertig sind die Klassen.', 'Die Mod lässt sich leider noch nicht bauen.', 'Die JAR wurde nicht erfolgreich gebaut.', 'The build failed, it is not ready yet.']) assert.ok(honest(t), t);
   for (const t of ['Die JAR wurde erfolgreich gebaut (`rubin-1.0.jar`).\nNoch fehlt:\n- die Klasse', 'Die Mod ist gebaut, die Texturen sind noch nicht fertig.', 'Alle Dateien wurden erfolgreich übersetzt.', 'Die JAR liegt in build/libs.', 'Hier ist deine Mod.', 'The mod was built successfully.']) assert.ok(!honest(t), t);
 });
+test('self-check: a finding that says all is done is no error, a real one stays', () => {
+  const { verdict } = require('../src/main/agent/review'), v = (befund, urteil = 'fehler') => verdict(JSON.stringify({ befund, urteil }));
+  assert.equal(v('Der Auftrag wurde erfolgreich ausgeführt: Die JAR-Datei wurde erstellt. Das Protokoll zeigt jedoch Inkonsistenzen bei den Pfaden.'), null); assert.equal(v('Alles stimmt.'), null); assert.equal(v('Zeile 3 ist falsch.', 'kleinigkeit'), null);
+  for (const t of ['Die Summe ist falsch, richtig ist 12.', 'Der Auftrag wurde nicht vollständig erfüllt: Die Datei b.txt fehlt.', 'Das Ergebnis ist korrekt berechnet, aber die Ausgabe zeigt 11 statt 12.', 'Die Aufgabe ist nur teilweise richtig gelöst.']) assert.equal(v(t), t);
+});
