@@ -96,8 +96,8 @@ function runStep(ctx, { label, cmd, args = [], cwd, env, timeoutSec = 1800, allo
     let out = '';
     const onData = (stream) => (d) => { const s = d.toString('utf8'); out += s; if (out.length > 400000) out = out.slice(-300000); ctx.progress({ phase: 'output', stream, chunk: s }); };
     child.stdout.on('data', onData('stdout')); child.stderr.on('data', onData('stderr'));
-    const timer = setTimeout(() => { out += '\n[Zeitlimit erreicht – abgebrochen]'; killTree(child); }, timeoutSec * 1000);
-    const onAbort = () => killTree(child);
+    const timer = setTimeout(() => { out += '\n[Zeitlimit erreicht – abgebrochen]'; killTree(child); setTimeout(() => finish(child.exitCode), 5000); }, timeoutSec * 1000);
+    const onAbort = () => { killTree(child); setTimeout(() => finish(child.exitCode), 5000); };
     ctx.signal.addEventListener('abort', onAbort, { once: true });
     child.on('error', (e) => { clearTimeout(timer); ctx.progress({ phase: 'step', label, state: 'fail' }); reject(new Error(`${label}: ${cmd} konnte nicht gestartet werden (${e.code === 'ENOENT' ? 'nicht installiert' : e.message})`)); });
     // Resolve when the process EXITS: build tools like the Gradle daemon can keep the output pipes open

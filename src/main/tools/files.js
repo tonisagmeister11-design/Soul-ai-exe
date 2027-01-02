@@ -67,12 +67,18 @@ function syntaxProblem(file, text) {
   }
   return '';
 }
-const importNote = (file, text) => (/\.java$/i.test(file) ? require('./java').importNote(file, text) : /[\\/]resources[\\/]/.test(file) ? require('../java/check').resourceNote(file, text) : ''); // java.js needs this file too, so it is loaded late
+const importNote = (file, text) => (/\.java$/i.test(file) ? require('./java').importNote(file, text) : /[\\/]resources[\\/]|[\\/](fabric\.mod\.json|(paper-)?plugin\.yml)$/.test(file) ? require('../java/check').resourceNote(file, text) : require('../java/keep').FILES.includes(path.basename(file)) ? require('../java/keep').note(file, text) : ''); // java.js needs this file too, so it is loaded late
 const syntaxNote = (file, text) => { const e = syntaxProblem(file, text); return e ? `\nAchtung, Syntaxfehler: ${e}. Bitte gleich beheben.` : ''; };
 
+/** A file that is not there: say so in plain words, and where one of that name lies. */
+function notThere(e, abs, root) {
+  if (!e || e.code !== 'ENOENT') return e; const name = path.basename(abs).toLowerCase(), hits = []; let seen = 0;
+  const go = (d, n) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of es) { if (hits.length >= 5 || ++seen > 20000) return; const f = path.join(d, x.name); if (x.isDirectory()) { if (n < 12 && !/^(\.git|\.soul|\.gradle|node_modules|build|dist|out|target)$/.test(x.name)) go(f, n + 1); } else if (x.name.toLowerCase() === name) hits.push(path.relative(root, f).split(path.sep).join('/')); } };
+  if (root) go(root, 0); return new Error(`Die Datei ${abs} gibt es nicht.${hits.length ? ` Eine mit diesem Namen liegt hier: ${hits.join(', ')}` : ''}`);
+}
 /** Only text can be changed as text: written back, a program, picture or 3D file would be destroyed. */
-async function readText(abs) {
-  const buf = await fsp.readFile(abs); if (!buf.subarray(0, 8000).includes(0)) return buf.toString('utf8');
+async function readText(abs, root) {
+  const buf = await fsp.readFile(abs).catch((e) => { throw notThere(e, abs, root); }); if (!buf.subarray(0, 8000).includes(0)) return buf.toString('utf8');
   throw new Error(/\.(glb|gltf|stl|obj)$/i.test(abs) ? 'Das ist die fertige 3D-Datei, darin steht kein Code. Ändere das Modell mit model3d_code, model_id und edits, die Datei wird dabei neu erzeugt.' : 'Das ist keine Textdatei, als Text bearbeitet wäre sie kaputt. Ändere den Quelltext, aus dem sie entsteht, und erzeuge sie neu. Es wurde nichts geändert.');
 }
 /** Why a passage was not found: the change is already there, or what the most similar place really looks like. Saves small models from searching for something that is done. */
@@ -138,6 +144,18 @@ function killTree(child) {
   else try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch {} }
 }
 
+/**
+ * Calls back once when a command has ended. What it opened itself may live on and keep the output open (a window like the editor, a server):
+ * 'close' then only comes when that is closed too, so the end of the command counts, plus a moment for its last output.
+ * Returns a function that ends the waiting in any case, for a program that cannot be stopped.
+ */
+function ended(child, cb) {
+  let done = false, last = 0; const note = () => { last = Date.now(); }, end = (code, left) => { if (done) return; done = true; for (const s of [child.stdout, child.stderr]) { s.removeAllListeners('data'); s.resume(); if (s.unref) s.unref(); } /* still read, so that the program left behind is not disturbed */ cb(code, left); };
+  child.stdout.on('data', note); child.stderr.on('data', note); child.on('close', (code) => end(code, false));
+  child.on('exit', (code) => { const gone = Date.now(), look = () => { if (done) return; if (Date.now() - last < 400 && Date.now() - gone < 5000) setTimeout(look, 200); else end(code, true); }; setTimeout(look, 1200); });
+  return () => setTimeout(() => end(child.exitCode, true), 3000);
+}
+
 // ---------- static preview server ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.obj': 'text/plain', '.stl': 'model/stl' };
 const servers = new Map(); // root -> {server, port}
@@ -167,7 +185,7 @@ const processes = new Map(); // name -> {child, log, cwd, command, started}
 /** Starts something that keeps running; its output can be read later with process_control. */
 function background(ctx, name, command, start, cwd) {
   if (processes.has(name)) { killTree(processes.get(name).child); processes.delete(name); } const child = start(), entry = { child, log: '', cwd, command, started: Date.now(), exit: null }, add = (d) => { entry.log = (entry.log + d.toString('utf8')).slice(-60000); ctx.emit('process-output', { name, chunk: d.toString('utf8') }); };
-  child.stdout.on('data', add); child.stderr.on('data', add); child.on('error', (e) => { add(e.message); entry.exit = -1; }); child.on('close', (c) => { entry.exit = c; }); processes.set(name, entry); ctx.perms.log({ type: 'process-start', name, command, cwd }); return entry;
+  child.stdout.on('data', add); child.stderr.on('data', add); child.on('error', (e) => { add(e.message); entry.exit = -1; }); child.on('close', (c) => { entry.exit = c; }); /* as long as something started by it lives, it counts as running */ processes.set(name, entry); ctx.perms.log({ type: 'process-start', name, command, cwd }); return entry;
 }
 const listProcesses = () => [...processes.entries()].map(([name, p]) => ({ name, command: p.command, running: p.exit === null, code: p.exit, started: p.started, output: p.log.slice(-8000) }));
 function stopProcess(name) { const p = processes.get(name); if (p) { killTree(p.child); processes.delete(name); } return listProcesses(); }
@@ -219,7 +237,7 @@ function tools() {
       schema: z.object({ path: z.string(), start_line: z.number().int().min(1).optional(), end_line: z.number().int().min(1).optional() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'read', projectDir(ctx));
-        const st = await fsp.stat(abs);
+        const st = await fsp.stat(abs).catch((e) => { throw notThere(e, abs, projectDir(ctx)); });
         if (st.size > 20 * 1024 * 1024) throw new Error('Datei zu groß (' + st.size + ' Bytes)');
         const imgType = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }[path.extname(abs).toLowerCase()];
         if (imgType) {
@@ -263,7 +281,7 @@ function tools() {
       schema: z.object({ path: z.string(), old_text: z.string(), new_text: z.string(), replace_all: z.boolean().optional() }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
-        const src = await readText(abs);
+        const src = await readText(abs, projectDir(ctx));
         const n = inp.old_text ? src.split(inp.old_text).length - 1 : 0, out = swap(src, inp, 'old_text steht so nicht in der Datei. Lies die Stelle mit read_file und übernimm sie genau.');
         if (ctx.perms.approveEdit) await ctx.perms.approveEdit({ abs, before: src, after: out });
         await trackBefore(ctx, abs);
@@ -319,14 +337,14 @@ function tools() {
         const res = await new Promise((resolve) => {
           const child = shellSpawn(inp.command, cwd);
           let out = '';
-          const timer = setTimeout(() => { out += '\n[Timeout – Prozess beendet]'; killTree(child); }, (inp.timeout_sec || 120) * 1000);
-          const onAbort = () => { out += '\n[Abgebrochen]'; killTree(child); };
+          const timer = setTimeout(() => { out += '\n[Timeout – Prozess beendet]'; killTree(child); force(); }, (inp.timeout_sec || 120) * 1000);
+          const onAbort = () => { out += '\n[Abgebrochen]'; killTree(child); force(); };
           ctx.signal.addEventListener('abort', onAbort, { once: true });
           child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8'); const onData = (stream) => (s) => { out += s; ctx.progress({ phase: 'output', stream, chunk: s }); };
           child.stdout.on('data', onData('stdout'));
           child.stderr.on('data', onData('stderr'));
           child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, failed: true, out: out + '\nDer Befehl konnte nicht gestartet werden: ' + e.message }); });
-          child.on('close', (code) => { clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); resolve({ code, out }); });
+          const force = ended(child, (code, left) => { clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); resolve({ code, out: out + (left && code === 0 ? '\n[Der Befehl ist fertig, ein damit gestartetes Programm läuft weiter.]' : '') }); });
         });
         const text = trimOutput(res.out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/^NOTE: Picked up JDK_\w+:.*\r?\n/gm, ''));
         return { text: `Exit-Code: ${res.code}\n${text || '(keine Ausgabe)'}`, isError: !!res.failed, display: { type: 'terminal', command: inp.command, cwd, code: res.code, output: text.slice(-12000) } };
@@ -418,4 +436,4 @@ async function listTree(root, depth, max) {
   return { items, text: lines.join('\n') };
 }
 
-module.exports = { swap, readText, tools, syntaxProblem, looseFind, projectDir, serveStatic, background, listProcesses, stopProcess, stopAllProcesses, killTree, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };
+module.exports = { swap, readText, tools, syntaxProblem, looseFind, projectDir, serveStatic, background, listProcesses, stopProcess, stopAllProcesses, killTree, ended, shellSpawn, trimOutput, listTree, safeName, snapshot, trackBefore };

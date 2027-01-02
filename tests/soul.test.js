@@ -444,3 +444,20 @@ test('self-check: a finding that says all is done is no error, a real one stays'
   assert.equal(v('Der Auftrag wurde erfolgreich ausgeführt: Die JAR-Datei wurde erstellt. Das Protokoll zeigt jedoch Inkonsistenzen bei den Pfaden.'), null); assert.equal(v('Alles stimmt.'), null); assert.equal(v('Zeile 3 ist falsch.', 'kleinigkeit'), null);
   for (const t of ['Die Summe ist falsch, richtig ist 12.', 'Der Auftrag wurde nicht vollständig erfüllt: Die Datei b.txt fehlt.', 'Das Ergebnis ist korrekt berechnet, aber die Ausgabe zeigt 11 statt 12.', 'Die Aufgabe ist nur teilweise richtig gelöst.']) assert.equal(v(t), t);
 });
+// ------------------------------------------------------------------ a command that opens a window must not hold Soul up
+test('run_command: a program left running does not hold up the command, neither do time limit and stop', async () => {
+  const d = tmp(), f = path.join(d, 'fenster.js'), reg = buildRegistry(), { p } = perms({ permissions: P.ACCESS.full, access: 'full' }, async () => true); fs.writeFileSync(f, "console.log('offen'); require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 12000)'], { stdio: 'inherit', detached: true }).unref();\n");
+  const go = (command, ac = new AbortController(), timeout_sec = 60) => { const t0 = Date.now(); return reg.execute({ name: 'run_command', input: { command, cwd: d, timeout_sec } }, { perms: p, conv: {}, signal: ac.signal, progress() {}, emit() {}, projects: { active: () => ({ path: d }) }, store: { get: () => ({ workspaceDir: d }) } }).then((r) => ({ ...r, ms: Date.now() - t0 })); };
+  const ac = new AbortController(); setTimeout(() => ac.abort(), 1500); const [a, b, c] = await Promise.all([go('node fenster.js'), go('node -e "setTimeout(()=>{},20000)"', ac), go('node -e "console.log(7)"')]);
+  assert.ok(a.ms < 9000, 'took ' + a.ms); assert.match(a.content, /offen[\s\S]*läuft weiter/); assert.ok(b.ms < 9000, 'stopped after ' + b.ms); assert.match(b.content, /Abgebrochen/); assert.match(c.content, /Exit-Code: 0\n7/); assert.doesNotMatch(c.content, /läuft weiter/);
+});
+test('stopping works even when a tool does not react to it', async () => {
+  const { stoppable } = require('../src/main/tools/index'), ac = new AbortController(); setTimeout(() => ac.abort(), 30); const t0 = Date.now(); await assert.rejects(stoppable(new Promise(() => {}), ac.signal, 100), /Abgebrochen/); assert.ok(Date.now() - t0 < 2000);
+  assert.equal(await stoppable(Promise.resolve(5), new AbortController().signal), 5); await assert.rejects(stoppable(Promise.reject(new Error('x')), new AbortController().signal), /x/);
+});
+test('a file that is not there: plain words and where one of that name lies', async () => {
+  const d = tmp(), reg = buildRegistry(), { p } = perms({ permissions: P.ACCESS.full, access: 'full' }, async () => true), ctx = { perms: p, conv: {}, signal: new AbortController().signal, progress() {}, emit() {}, recordChange() {}, projects: { active: () => ({ path: d }), touch() {} }, store: { get: () => ({ workspaceDir: d }) } };
+  for (const f of ['src/main/resources/fabric.mod.json', 'node_modules/x/fabric.mod.json']) { fs.mkdirSync(path.join(d, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(d, f), '{}'); }
+  const a = await reg.execute({ name: 'read_file', input: { path: 'fabric.mod.json' } }, ctx); assert.ok(a.isError); assert.match(a.content, /gibt es nicht\. Eine mit diesem Namen liegt hier: src\/main\/resources\/fabric\.mod\.json$/);
+  const b = await reg.execute({ name: 'edit_file', input: { path: 'weg.txt', old_text: 'a', new_text: 'b' } }, ctx); assert.ok(b.isError); assert.match(b.content, /weg\.txt gibt es nicht\.$/); assert.doesNotMatch(a.content + b.content, /ENOENT/);
+});

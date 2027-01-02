@@ -130,7 +130,7 @@ function tools() {
       schema: z.object({ path: z.string(), edits: z.array(z.object({ old_text: z.string().min(1), new_text: z.string(), replace_all: z.boolean().optional() })).min(1).max(100) }),
       async run(inp, ctx) {
         const abs = await ctx.perms.checkPath(inp.path, 'write', projectDir(ctx));
-        const before = await readText(abs);
+        const before = await readText(abs, projectDir(ctx));
         let src = before;
         inp.edits.forEach((e, i) => {
           try { src = swap(src, e, 'old_text steht so nicht in der Datei, übernimm die Stelle genau.'); } catch (x) { throw new Error(`Änderung ${i + 1}: ${x.message} Nichts wurde geändert.`); }

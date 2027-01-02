@@ -30,6 +30,7 @@ function registered(text) {
 }
 /** Right after a resource file is written: is it in the right place, and in the format of this version? */
 function resourceNote(file, text) {
+  const top = path.dirname(file), base = path.basename(file); if (/^(fabric\.mod\.json|plugin\.yml|paper-plugin\.yml)$/.test(base) && ['build.gradle', 'build.gradle.kts', 'pom.xml'].some((f) => fs.existsSync(path.join(top, f)))) { const there = fs.existsSync(path.join(top, 'src', 'main', 'resources', base)); return `\nDort wird diese Datei nicht gelesen. Sie gehört nach src/main/resources/${base}${there ? ', und dort liegt schon eine: lies und ändere diese' : ''}. Lösche die falsche mit delete_path.`; }
   const m = /^(.*)[\\/]src[\\/](?:main|client)[\\/]resources[\\/]((?:assets|data)[\\/].+)$/.exec(file); if (!m) return ''; const place = rightPlace(m[2].replace(/\\/g, '/')), out = []; if (place) out.push(`Dort liest das Spiel diese Datei nicht. Sie gehört nach ${place}. Speichere sie dort mit write_file und lösche diese hier mit delete_path.`);
   if (/^assets[\\/][^\\/]+[\\/]items[\\/].+\.json$/.test(m[2])) { try { const o = badItem(JSON.parse(text), m[2].replace(/\\/g, '/'), version(m[1])); if (o) out.push(o); } catch {} }
   if (/[\\/]recipe[\\/].+\.json$/.test(m[2])) { try { const o = oldRecipe(JSON.parse(text), version(m[1])); if (o) out.push(o); } catch {} } return out.length ? `\n${out.join('\n')}` : '';

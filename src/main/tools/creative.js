@@ -5,7 +5,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { spawn } = require('child_process');
 const { z } = require('zod/v4');
-const { projectDir, safeName, killTree, trimOutput, swap } = require('./files');
+const { projectDir, safeName, killTree, ended, trimOutput, swap } = require('./files');
 
 function registryFile(ctx) { return path.join(ctx.dataDir, 'models3d.json'); }
 function loadReg(ctx) { try { return JSON.parse(fs.readFileSync(registryFile(ctx), 'utf8')); } catch { return {}; } }
@@ -191,12 +191,12 @@ function tools() {
         const res = await new Promise((resolve) => {
           const child = spawn(exe, ['--background', '--factory-startup', '--python', scriptFile], { cwd: projectDir(ctx), windowsHide: true });
           let log = '';
-          const t = setTimeout(() => killTree(child), (inp.timeout_sec || 600) * 1000);
-          ctx.signal.addEventListener('abort', () => killTree(child), { once: true });
+          const t = setTimeout(() => { killTree(child); force(); }, (inp.timeout_sec || 600) * 1000);
+          ctx.signal.addEventListener('abort', () => { killTree(child); force(); }, { once: true });
           child.stdout.on('data', (d) => { log += d; ctx.progress({ phase: 'output', chunk: d.toString() }); });
           child.stderr.on('data', (d) => { log += d; });
           child.on('error', (e) => { clearTimeout(t); resolve({ code: -1, log: log + e.message }); });
-          child.on('close', (code) => { clearTimeout(t); resolve({ code, log }); });
+          const force = ended(child, (code) => { clearTimeout(t); resolve({ code, log }); });
         });
         let display = { type: 'terminal', command: 'blender --background --python ' + path.basename(scriptFile), code: res.code, output: trimOutput(res.log, 8000) };
         if (out && fs.existsSync(out)) {

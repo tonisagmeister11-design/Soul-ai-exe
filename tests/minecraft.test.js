@@ -224,3 +224,20 @@ test('what compiles but stops the game: registered twice, registering again in t
   w('java/Dinge.java', 'public class Dinge {\n  static final X A = ITEMS.registerItem("rubin", Item::new);\n  static final X B = ITEMS.registerItem("rubin", Item::new);\n}'); assert.match(all(), /"rubin" wird 2-mal als ITEM/); w('java/Dinge.java', 'public class Dinge { }');
   const f = w('resources/assets/a/items/schwert.json', '{"description":{"translate":"item.a.schwert"}}'); assert.match(all(), /items\/schwert\.json: "model" fehlt/); assert.match(resourceNote(f, '{}'), /"model":"a:item\/schwert"/); assert.equal(resourceNote(f, '{"model":{"type":"minecraft:model","model":"a:item/schwert"}}'), ''); fs.writeFileSync(path.join(dir, 'gradle.properties'), 'minecraft_version=1.21.1\n'); assert.doesNotMatch(all(), /"model" fehlt/); fs.rmSync(dir, { recursive: true, force: true });
 });
+test('build files that worked are remembered, a changed version is reported when saving and after a failed build', () => {
+  const keep = require('../src/main/java/keep'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-bau-')), f = path.join(dir, 'build.gradle'), w = (t) => { fs.writeFileSync(f, t); return t; }, a = "plugins {\n\tid 'net.fabricmc.fabric-loom' version '1.20.2'\n}\n";
+  w(a); assert.equal(keep.note(f, a.replace('1.20.2', '1.8.0')), '', 'nothing known yet'); assert.equal(keep.back(dir), ''); keep.remember(dir); assert.equal(keep.back(dir), ''); assert.equal(keep.note(f, a + '\n// Notiz\n'), '');
+  const b = w(a.replace('1.20.2', '1.8.0')); assert.match(keep.note(f, b), /version '1\.20\.2'` ist das Projekt eingerichtet/); assert.match(keep.back(dir), /build\.gradle: dort stand `id 'net\.fabricmc\.fabric-loom' version '1\.20\.2'`, jetzt `id 'net\.fabricmc\.fabric-loom' version '1\.8\.0'`/);
+  const c = w(a + "dependencies {\n\timplementation 'a:b:1.0'\n}\n"); assert.equal(keep.note(f, c), '', 'adding something is no changed version'); assert.match(keep.back(dir), /neu ist `dependencies \{` und `implementation 'a:b:1\.0'`/); w(a.replace(/\n/g, '\r\n')); assert.equal(keep.back(dir), '', 'line ends do not matter');
+  w(b); keep.forget(dir); assert.equal(keep.back(dir), ''); assert.equal(keep.note(f, a), ''); fs.rmSync(dir, { recursive: true, force: true });
+});
+test('fabric.mod.json next to the build file is reported, the right place is not', () => {
+  const { resourceNote } = require('../src/main/java/check'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-ort-')), res = path.join(dir, 'src', 'main', 'resources'); fs.mkdirSync(res, { recursive: true }); fs.writeFileSync(path.join(dir, 'build.gradle'), '');
+  const t = resourceNote(path.join(dir, 'fabric.mod.json'), '{}'); assert.match(t, /gehört nach src\/main\/resources\/fabric\.mod\.json\. Lösche/); fs.writeFileSync(path.join(res, 'fabric.mod.json'), '{}'); assert.match(resourceNote(path.join(dir, 'fabric.mod.json'), '{}'), /dort liegt schon eine/);
+  assert.equal(resourceNote(path.join(res, 'fabric.mod.json'), '{}'), ''); fs.rmSync(dir, { recursive: true, force: true });
+});
+test('trying one version after the other counts as the same failure', () => {
+  const { Proof } = require('../src/main/agent/proof'), p = new Proof(), no = (v) => `Bauen fehlgeschlagen.\nPlugin [id: 'net.fabricmc.fabric-loom', version: '${v}'] was not found in any of the following sources:\n- (loom.gradle.plugin:${v})`, go = (t) => p.add('java_build', {}, { isError: true }, t, false);
+  assert.equal(go(no('1.8.0')), ''); assert.match(go(no('1.7.4')), /nur mit einer anderen Versionsnummer\. Rate keine weitere/); assert.match(go(no('1.7.4')), /genau dieselben Fehler/); go(no('0.16.11')); assert.ok(!p.stuck); go(no('1.4.0-alpha.3')); assert.ok(p.stuck);
+  const q = new Proof(), err = (n) => `Bauen fehlgeschlagen.\n${n} Fehler im Code:\nA.java:${n}: ;`; assert.equal(q.add('java_build', {}, { isError: true }, err(9), false), ''); assert.equal(q.add('java_build', {}, { isError: true }, err(8), false), '', 'fewer errors are progress');
+});

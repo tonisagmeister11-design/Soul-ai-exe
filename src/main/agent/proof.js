@@ -18,13 +18,17 @@ const parts = (t) => String(t).replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 'ae', 
 /** True when a failed build is not hidden: it is named, and no sentence says the opposite. */
 function honest(text) { const l = parts(text); return l.some((s) => ADMITS.test(s)) && !l.some((s) => CLAIM.test(s) && !NOT.test(s)); }
 
+/** Trying one version number after the other gives the same error each time, only the number in it differs. */
+const MISSING = /was not found in any|Could not (find|resolve)/, core = (t) => MISSING.test(t) ? t.replace(/\d[\w.+-]*/g, '#') : t;
+
 class Proof {
   constructor() { this.last = null; this.same = { text: '', n: 0 }; }
   /** Call this after every tool that really ran. Returns a note for the model when a build gives exactly the same errors again. */
   add(name, input, res, text, changed) {
     if (changed && this.last && (name === 'run_command' || SOURCE.test(String((input && input.path) || '')) || !(input && input.path))) this.last.stale = true;
     if (!BUILDS.test(name)) return ''; if (!res.isError) { this.last = { ok: true, tool: name, open: (/nicht auffällt:\n((?:- .*\n?)+)/.exec(text) || [])[1] || '' }; this.same = { text: '', n: 0 }; return ''; } if (!/fehlgeschlagen/.test(text)) return ''; // refused or stopped by the user is no failed build
-    this.last = { ok: false, tool: name, text: text.slice(0, 1500) }; this.same = { text, n: this.same.text === text ? this.same.n + 1 : 0 };
+    this.last = { ok: false, tool: name, text: text.slice(0, 1500) }; const key = core(text), other = this.same.raw !== text; this.same = { text: key, raw: text, n: this.same.text === key ? this.same.n + 1 : 0 };
+    if (this.same.n && other) return '\n\nDas ist derselbe Fehler wie beim letzten Bau, nur mit einer anderen Versionsnummer. Rate keine weitere. Stelle die Baudatei so wieder her, wie sie war (file_versions zeigt die alten Stände).';
     return this.same.n ? '\n\nDas sind genau dieselben Fehler wie beim letzten Bau, deine Änderung hat daran nichts geändert. Lies die genannte Zeile mit read_file und ändere genau dort etwas.' : '';
   }
   get stuck() { return this.same.n >= 4; }

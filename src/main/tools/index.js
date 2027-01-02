@@ -51,7 +51,7 @@ class ToolRegistry {
       return { content: 'Planmodus: Lege zuerst mit present_plan einen Plan vor und warte auf die Freigabe. Bis dahin nur lesen und suchen.', isError: true };
     }
     try {
-      const r = await tool.run(parsed.data, ctx);
+      const r = await stoppable(tool.run(parsed.data, ctx), ctx.signal);
       if (typeof r === 'string') return { content: r, isError: false };
       return { content: r.content || r.text || 'OK', isError: !!r.isError, display: r.display, summary: r.text };
     } catch (e) {
@@ -59,6 +59,14 @@ class ToolRegistry {
       return { content: msg, isError: true, permission: e instanceof PermissionError };
     }
   }
+}
+
+/** Stopping must always work: a tool that does not react to it is left behind after a moment, whatever it is waiting for. */
+const GRACE = 8000;
+function stoppable(work, signal, grace = GRACE) {
+  if (!signal) return work; let timer = null, stop;
+  const late = new Promise((_, no) => { stop = () => { timer = setTimeout(() => no(Object.assign(new Error('Abgebrochen'), { name: 'AbortError' })), grace); }; if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true }); });
+  return Promise.race([work, late]).finally(() => { clearTimeout(timer); signal.removeEventListener('abort', stop); });
 }
 
 /** Tool result with an image the model can see. */
@@ -71,4 +79,4 @@ function buildRegistry() {
   ]);
 }
 
-module.exports = { ToolRegistry, buildRegistry, withImage };
+module.exports = { ToolRegistry, buildRegistry, withImage, stoppable };
