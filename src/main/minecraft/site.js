@@ -37,7 +37,10 @@ function survey(blocks, { home = true } = {}) {
     if (top - first + 1 < 3 && !(holes.length < cells.length && low - first >= 3)) lacks.push(`höhere Wände: Sie gehen nur von Höhe ${first} bis ${top}, ein Raum braucht mindestens 3`); else if (Number.isFinite(low) && low > top + 1) lacks.push(`die Wand zwischen Höhe ${top} und dem Dach auf Höhe ${low}, dort ist es ringsum offen`);
     if (holes.length === cells.length) lacks.push(`ein Dach über dem Raum, ab Höhe ${top + 1}: Über ${range(0)} und ${range(1)} ist alles offen`); else if (holes.length) lacks.push(`Dach an ${holes.length} Stellen, zum Beispiel über ${holes[0][0]} ${holes[0][1]} (x z)`);
     const doors = all.filter((b) => /_door$/.test(b[3]) && !/_door$/.test(name.get(key(b[0], b[1] - 1, b[2])) || '')), free = (x, y, z) => !full(x, y, z) && !full(x, y + 1, z);
-    if (doors.length) { const stuck = doors.find(([x, y, z]) => !(free(x - 1, y, z) && free(x + 1, y, z)) && !(free(x, y, z - 1) && free(x, y, z + 1))); if (stuck) lacks.push(`freier Platz vor und hinter der Tür bei ${stuck.slice(0, 3).join(' ')}`); const high = doors.every((d) => d[1] !== first); if (high) lacks.push(`eine Tür auf Höhe ${first}: Die jetzige steht auf Höhe ${doors[0][1]}`); }
+    if (doors.length) { const stuck = doors.find(([x, y, z]) => !(free(x - 1, y, z) && free(x + 1, y, z)) && !(free(x, y, z - 1) && free(x, y, z + 1))); if (stuck) { // in a corner nobody gets in: name the wall where the door belongs
+        const [x, y, z] = stuck, ex = x === lo[0] || x === hi[0], ez = z === lo[2] || z === hi[2], wall = (all.find((b) => b[1] === y && (b[0] === x || b[2] === z) && !THIN.test(b[3]) && !/_door$/.test(b[3]) && !PANE.test(b[3])) || [])[3] || 'stone';
+        lacks.push(ex && ez ? `ein Eingang: Die Tür bei ${x} ${y} ${z} steht in der Ecke, da kommt niemand hinein. Setze dort wieder ${wall} (auf Höhe ${y} und ${y + 1}) und die Tür in die Wand z ${z}, mit x zwischen ${lo[0] + 1} und ${hi[0] - 1}` : `freier Platz vor und hinter der Tür bei ${x} ${y} ${z}`);
+      } const high = doors.every((d) => d[1] !== first); if (high) lacks.push(`eine Tür auf Höhe ${first}: Die jetzige steht auf Höhe ${doors[0][1]}`); }
     else if (room(first, false).length > 1 || (rooms.has(first + 1) && room(first + 1, false).length > 1)) lacks.push('ein Eingang: eine Tür, 2 hoch');
     // a torch or a lantern needs something to hold on to, otherwise it falls off in the game
     const held = ([x, y, z, n]) => { if (y <= 1 && !/wall_torch$/.test(n)) return true; const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => full(x + a, y, z + b)); return /wall_torch$/.test(n) ? side : /torch$/.test(n) ? full(x, y - 1, z) : /lantern$/.test(n) && !/^(sea_|jack_o_)/.test(n) ? full(x, y - 1, z) || full(x, y + 1, z) || name.has(key(x, y + 1, z)) || name.has(key(x, y - 1, z)) : true; };
@@ -58,12 +61,21 @@ function anchor(conv, now, box, given) {
   if (near && !other) return { ...put(old.at, old.lift && low > old.lift - 4 ? old.lift : 0), site: old, same: true };
   const at = plan.spot(now, box); if (other) while ([0, 2].every((i) => at[i] + box[i][0] <= old.hi[i] + 2 && at[i] + box[i][1] >= old.lo[i] - 2)) at[0]++; return { ...put(at, low > 4 ? low : 0), site: null, same: false };
 }
-const reach = (s) => `x ${s.lo[0] - s.at[0]} bis ${s.hi[0] - s.at[0]}, z ${s.lo[2] - s.at[2]} bis ${s.hi[2] - s.at[2]}`;
+/** The building itself, without a fence around it or flowers in front: [from, to] for x y z, counted from its corner. */
+const core = (s) => { const l = [...s.map].filter(([, n]) => !THIN.test(bare(n))).map(([k]) => k.split(' ').map(Number)); return [0, 1, 2].map((i) => (l.length ? [Math.min(...l.map((p) => p[i])), Math.max(...l.map((p) => p[i]))] : [0, 0])); };
+const reach = (s) => { const [x, , z] = core(s); return `x ${x[0]} bis ${x[1]}, z ${z[0]} bis ${z[1]}`; };
 /** A fence or a path goes around the building, not through its walls. Returns what is wrong, or ''. */
-const AROUND = /zaun|zäun|hecke|fence|\bweg\b|garten|beet|pool|teich/i;
+const AROUND = /zaun|zäun|hecke|fence|\bweg\b|garten|beet|pool|teich/i, GATE = /_fence_gate$/;
 function clash(conv, a, blocks) {
-  const s = a.site, want = wish(conv); if (!s || !AROUND.test(want) || want === s.want) return ''; const hit = blocks.filter((b) => { const was = s.map.get(key(...[0, 1, 2].map((i) => b[i] + a.at[i] - s.at[i]))); return was && b[1] + a.at[1] > s.at[1] && bare(was) !== bare(b[3]); });
-  return hit.length ? `Es wurde nichts gebaut: Diese Zeilen würden ${hit.length} Blöcke vom Bau ersetzen. Der Bau reicht von ${reach(s)}, ab seiner Ecke 0 0 0 gezählt. Bleib mit den Zahlen außerhalb davon. Rundherum geht so: „fill ${s.lo[0] - s.at[0] - 2} 1 ${s.lo[2] - s.at[2] - 2} ${s.hi[0] - s.at[0] + 2} 1 ${s.hi[2] - s.at[2] + 2} ${bare((blocks.find((b) => b[3] !== 'air') || [])[3] || 'oak_fence')} walls“.` : '';
+  const s = a.site, want = wish(conv); if (!s || !AROUND.test(want) || want === s.want) return ''; const rel = (b) => [0, 1, 2].map((i) => b[i] + a.at[i] - s.at[i]), was = (b) => s.map.get(key(...rel(b))) || '', fence = [...s.map].filter(([, n]) => /_fence$/.test(bare(n))).map(([k, n]) => [...k.split(' ').map(Number), bare(n)]);
+  const gate = blocks.find((b) => GATE.test(bare(b[3])) && !/_fence(_gate)?$/.test(bare(was(b))));
+  if (gate && fence.length && blocks.every((b) => GATE.test(bare(b[3])))) { // the gate belongs into the fence, as near to the door as possible, but not into a corner
+    const g = rel(gate), d = [...s.map].filter(([, n]) => /_door$/.test(bare(n))).map(([k]) => k.split(' ').map(Number))[0] || g, line = fence.filter(([x, y, z]) => ['1 0', '0 1'].some((v) => { const [p, q] = v.split(' ').map(Number); return [1, -1].every((m) => fence.some((f) => f[1] === y && f[0] === x + p * m && f[2] === z + q * m)); })).sort((p, q) => Math.hypot(p[0] - d[0], p[2] - d[2]) - Math.hypot(q[0] - d[0], q[2] - d[2]))[0];
+    const has = [...s.map].find(([, n]) => GATE.test(bare(n))); if (has) return `Es wurde nichts gebaut: Der Zaun hat schon ein Tor bei ${has[0]}. Er ist fertig.`;
+    return line ? `Es wurde nichts gebaut: Bei ${g.join(' ')} ist kein Zaun. Das Tor ersetzt einen Pfosten im Zaun, am nächsten an der Tür ist „setblock ${line.slice(0, 3).join(' ')} ${bare(gate[3])}“.` : '';
+  }
+  const hit = blocks.filter((b) => { const n = was(b); return n && !THIN.test(bare(n)) && rel(b)[1] > 0 && bare(n) !== bare(b[3]); }), [x, , z] = core(s);
+  return hit.length ? `Es wurde nichts gebaut: Diese Zeilen würden ${hit.length} Blöcke vom Bau ersetzen. Der Bau reicht von ${reach(s)}, ab seiner Ecke 0 0 0 gezählt. Bleib mit den Zahlen außerhalb davon. Rundherum geht so: „fill ${x[0] - 2} 1 ${z[0] - 2} ${x[1] + 2} 1 ${z[1] + 2} ${bare((blocks.find((b) => b[3] !== 'air' && !GATE.test(bare(b[3]))) || [])[3] || 'oak_fence')} walls“.` : '';
 }
 /** A torch in mid-air falls off in the game. It is put on the next block below it, and the answer says so. Changes the blocks. */
 function settle(a, blocks) {
