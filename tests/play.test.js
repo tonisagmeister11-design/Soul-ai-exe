@@ -30,6 +30,11 @@ test('play: a building plan becomes single blocks, later lines win', () => {
   for (const bad of ['', 'ein schönes Haus', 'setblock 1 2 stone', 'fill 100 64 300 110 70 310 stone', 'fill 0 0 0 5 5 5 stone rund', 'fill 0 0 0 3 3 3']) assert.throws(() => plan.expand(bad), /fill 0 0 0 6 0 6 oak_planks/);
 });
 
+test('play: a number in the name counts as the amount', () => {
+  const f = (what, count, action = 'craft') => { const r = P.amount({ action, what, count }); return [r.what, r.count]; };
+  assert.deepEqual([f('oak_planks 5'), f('stone_pickaxe;1', 1), f('3x cobblestone'), f('3 stone', 8), f('oak_log x4'), f('oak_log')], [['oak_planks', 5], ['stone_pickaxe', 1], ['cobblestone', 3], ['stone', 8], ['oak_log', 4], ['oak_log', undefined]]); assert.deepEqual(f('Welt 2', undefined, 'open'), ['Welt 2', undefined]);
+});
+
 test('play: plays in the running game, step by step', async () => {
   const p = pc(), g = await game(p.root); try {
     const look = await p.run({ action: 'look' }); assert.ok(!look.bad && /oak_log x24/.test(look.text), look.text); assert.equal(p.asked[0].title, 'Minecraft spielen');

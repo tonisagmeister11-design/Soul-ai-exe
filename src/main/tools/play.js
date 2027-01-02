@@ -13,6 +13,11 @@ const line = require('../minecraft/play');
 const ACTIONS = ['look', 'go', 'follow', 'mine', 'tunnel', 'craft', 'smelt', 'build', 'place', 'use', 'take', 'store', 'attack', 'eat', 'sleep', 'hold', 'drop', 'chat', 'wait', 'worlds', 'open', 'respawn', 'stop', 'setup'];
 const DOES = { look: 'sieht sich um', go: 'geht', follow: 'geht mit', mine: 'baut ab', tunnel: 'gräbt einen Stollen', craft: 'craftet', smelt: 'schmilzt', build: 'baut', place: 'setzt', use: 'benutzt', take: 'nimmt aus der Truhe', store: 'legt in die Truhe', attack: 'kämpft', eat: 'isst', sleep: 'schläft', hold: 'nimmt in die Hand', drop: 'lässt fallen', chat: 'schreibt', wait: 'wartet', worlds: 'sieht nach Welten', open: 'öffnet die Welt', respawn: 'steht wieder auf' };
 const nap = (ms, signal) => new Promise((ok) => { const t = setTimeout(ok, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true }); }), say = (text, isError = false) => ({ text, isError, display: { type: 'text', text } });
+/** "oak_planks 5", "3x stone": small brains put the number into the name. */
+function amount(inp) {
+  if (!inp.what || !['mine', 'craft', 'smelt', 'take', 'store', 'attack', 'drop'].includes(inp.action)) return inp; const s = String(inp.what).trim(), m = /^(\D.*?)[\s;,:]+x?(\d{1,4})x?$/i.exec(s), f = !m && /^(\d{1,4})\s*(?:x\s+|x(?=[a-z_]{3})|×\s*|\s)(.+)$/i.exec(s);
+  return m || f ? { ...inp, what: (m ? m[1] : f[2]).trim(), count: inp.count > 1 ? inp.count : Math.max(1, +(m ? m[2] : f[1])) } : inp;
+}
 const servers = new Set(); // where the user has agreed to a computer playing, until Soul is closed
 const has = (i) => L.mods(i.dir).some((m) => m.on && m.id === M.ID), HOWTO = 'Öffne den Launcher mit minecraft_launcher (action open), wähle dort das Profil und drücke Spielen. Anmelden macht der Nutzer selbst. Danach minecraft_play noch einmal, es wartet auf das Spiel.';
 
@@ -45,8 +50,8 @@ const tools = () => [{
     plan: z.union([z.string(), z.array(z.any())]).optional().describe('nur build: dein eigener Entwurf, je Zeile „fill x1 y1 z1 x2 y2 z2 block [hollow|walls|outline]“ oder „setblock x y z block[facing=south]“. 0 0 0 ist die vordere linke Ecke, y 0 der Fußboden. Spätere Zeilen ersetzen frühere, air macht Öffnungen. x y z daneben = Ort der Ecke, leer = vor der Figur'),
     partly: z.boolean().optional().describe('nur build: auch anfangen, wenn Material fehlt'), profile: z.string().optional().describe('nur setup'),
   }),
-  async run(inp, ctx) {
-    const a = inp.action; let design = null; if (a === 'build') { if (!inp.plan) throw new Error('Für build fehlt plan: Entwirf den Bau und schreibe ihn Zeile für Zeile, zum Beispiel „fill 0 0 0 6 0 6 oak_planks“.'); design = plan.expand(inp.plan); } // before anything else: a wrong plan is corrected without the game
+  async run(given, ctx) {
+    const inp = amount(given), a = inp.action; let design = null; if (a === 'build') { if (!inp.plan) throw new Error('Für build fehlt plan: Entwirf den Bau und schreibe ihn Zeile für Zeile, zum Beispiel „fill 0 0 0 6 0 6 oak_planks“.'); design = plan.expand(inp.plan); } // before anything else: a wrong plan is corrected without the game
     if (a === 'setup') { await ctx.perms.require('system', { title: 'Minecraft-Profile nachsehen', detail: 'Liest Profile, Versionen und Mods, keine Anmeldedaten.', grantKey: 'minecraft-status' }); const s = await setup(ctx, inp.profile); return say(`„Soul Spieler“ ist eingebaut in ${G.title(s.inst)}. ${HOWTO}`); }
     await ctx.perms.require('input', { title: 'Minecraft spielen', detail: 'Soul steuert deine Figur im offenen Spiel. Mit einer Lauftaste, Stopp oder Not-Aus spielst du sofort selbst weiter.', grantKey: 'minecraft-play' });
     const r = await reach(ctx, inp); if (!r.l) return say(r.text, r.isError); const l = r.l, now = await line.hello(l), args = {};
@@ -66,4 +71,4 @@ const tools = () => [{
   },
 }];
 
-module.exports = { tools, setup, servers };
+module.exports = { tools, setup, servers, amount };

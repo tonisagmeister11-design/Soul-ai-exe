@@ -153,8 +153,10 @@ jobs:
       - name: Java und Minecraft-Werkzeuge wirklich benutzen
         run: node tests/integration/java.integration.js
       - uses: actions/setup-java@v4
+        if: ${{ !cancelled() }}
         with:
           distribution: temurin
           java-version: 25
       - name: Mitspieler-Mod gegen die echten Spielklassen bauen
+        if: ${{ !cancelled() }}
         run: node scripts/spieler.cjs --check
