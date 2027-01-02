@@ -10,8 +10,20 @@ import java.util.Set;
 
 /** Works out which things have to be made first. Knows nothing of Minecraft either. */
 public final class Craft {
-	/** Every ingredient is a list of things that fit there. */
-	public record Recipe(Object id, String makes, int count, List<List<String>> needs, boolean big) {
+	/** Every ingredient is a list of things that fit there. Without an id the player does not know the recipe yet: then it is laid out by hand, spots says which ingredient belongs into which place of the grid. */
+	public record Recipe(Object id, String makes, int count, List<List<String>> needs, boolean big, int wide, int[] spots) {
+		public Recipe(Object id, String makes, int count, List<List<String>> needs, boolean big) {
+			this(id, makes, count, needs, big, 0, null);
+		}
+
+		/** The recipes of the whole game, without the ones that are already in the list. */
+		static List<Recipe> join(List<Recipe> known, List<Recipe> all) {
+			Set<Object> there = new HashSet<>();
+			for (Recipe r : known) there.add(List.of(r.makes, r.needs));
+			List<Recipe> out = new ArrayList<>(known);
+			for (Recipe r : all) if (there.add(List.of(r.makes, r.needs))) out.add(r);
+			return out;
+		}
 	}
 
 	public record Job(Recipe recipe, int times) {
@@ -24,6 +36,8 @@ public final class Craft {
 	}
 
 	private final Map<String, List<Recipe>> by = new HashMap<>();
+	/** Some things can be made from each other in countless ways. The game stands still meanwhile, so there is an end to it. */
+	private int left;
 
 	public Craft(Iterable<Recipe> recipes) {
 		for (Recipe r : recipes) if (!r.needs.isEmpty()) by.computeIfAbsent(r.makes, k -> new ArrayList<>()).add(r);
@@ -38,6 +52,7 @@ public final class Craft {
 		Plan best = null;
 		for (Recipe r : by.getOrDefault(what, List.of())) {
 			Plan p = new Plan();
+			left = 1500;
 			make(r, more, new HashMap<>(have), p, new HashSet<>(Set.of(what)));
 			if (best == null || lacking(p) < lacking(best) || lacking(p) == lacking(best) && p.jobs.size() < best.jobs.size()) best = p;
 			if (p.missing.isEmpty() && p.jobs.size() == 1) break;
@@ -56,38 +71,40 @@ public final class Craft {
 		Map<List<String>, Integer> need = new LinkedHashMap<>();
 		for (List<String> n : r.needs) need.merge(n, times, Integer::sum);
 		for (Map.Entry<List<String>, Integer> e : need.entrySet()) {
-			int left = e.getValue();
+			int open = e.getValue();
 			List<String> any = new ArrayList<>(e.getKey());
 			any.sort((a, b) -> have.getOrDefault(b, 0) - have.getOrDefault(a, 0));
 			for (String a : any) {
-				int take = Math.min(left, have.getOrDefault(a, 0));
+				int take = Math.min(open, have.getOrDefault(a, 0));
 				if (take > 0) have.merge(a, -take, Integer::sum);
-				left -= take;
+				open -= take;
 			}
-			if (left <= 0) continue;
+			if (open <= 0) continue;
 			Plan sub = null;
 			String chosen = null;
+			search:
 			for (String a : e.getKey()) for (Recipe q : by.getOrDefault(a, List.of())) {
 				if (busy.contains(a) || busy.size() > 6) continue;
+				if (--left < 0) break search;
 				Plan t = new Plan();
 				Set<String> deeper = new HashSet<>(busy);
 				deeper.add(a);
-				make(q, left, new HashMap<>(have), t, deeper);
+				make(q, open, new HashMap<>(have), t, deeper);
 				if (sub == null || lacking(t) < lacking(sub)) {
 					sub = t;
 					chosen = a;
 				}
-				if (t.missing.isEmpty()) break;
+				if (t.missing.isEmpty()) break search;
 			}
-			if (sub != null && (sub.missing.isEmpty() || lacking(sub) <= left * 9 && !raw(e.getKey()))) {
+			if (sub != null && (sub.missing.isEmpty() || lacking(sub) <= open * 9 && !raw(e.getKey()))) {
 				for (Job j : sub.jobs) {
 					p.jobs.add(j);
 					used(j, have);
 				}
 				p.big |= sub.big;
 				sub.missing.forEach((k, v) -> p.missing.merge(k, v, Integer::sum));
-				have.merge(chosen, -left, Integer::sum);
-			} else p.missing.merge(word(e.getKey()), left, Integer::sum);
+				have.merge(chosen, -open, Integer::sum);
+			} else p.missing.merge(word(e.getKey()), open, Integer::sum);
 		}
 		p.jobs.add(new Job(r, times));
 		p.big |= r.big;
@@ -108,7 +125,7 @@ public final class Craft {
 
 	/** Things you dig or smelt. Blocks of iron can be made from ingots and ingots from blocks: that leads nowhere. */
 	private static boolean raw(List<String> names) {
-		for (String n : names) if (n.endsWith("_ingot") || n.endsWith("diamond") || n.endsWith("emerald") || n.endsWith("coal") || n.endsWith("redstone") || n.endsWith("lapis_lazuli") || n.endsWith("_log") || n.endsWith("cobblestone")) return true;
+		for (String n : names) if (n.endsWith("_ingot") || n.endsWith("diamond") || n.endsWith("emerald") || n.endsWith("coal") || n.endsWith("redstone") || n.endsWith("lapis_lazuli") || n.endsWith("_log") || n.endsWith("cobblestone") || n.equals("leather") || n.equals("string") || n.equals("slime_ball") || n.equals("wheat")) return true;
 		return false;
 	}
 

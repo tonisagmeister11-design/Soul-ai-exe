@@ -10,15 +10,26 @@ version = '1.0.0'
 group = 'soul.spieler'
 base { archivesName = "soul-spieler-${mc}" }
 
+repositories { mavenCentral() }
+
 dependencies {
 	minecraft "com.mojang:minecraft:${mc}"
 	if (mapped) {
 		mappings loom.officialMojangMappings()
 		modImplementation "net.fabricmc:fabric-loader:${loader}"
 	} else implementation "net.fabricmc:fabric-loader:${loader}"
+	testImplementation "net.fabricmc:fabric-loader-junit:${loader}"
 }
 
-sourceSets { main { java { folder.split(',').each { srcDir "src/${it}/java" } } } }
+sourceSets {
+	main { java { folder.split(',').each { srcDir "src/${it}/java" } } }
+	test { java { if (folder.contains('mc263')) srcDir 'src/test26/java' } }
+}
+
+test {
+	useJUnitPlatform()
+	testLogging { events 'failed'; exceptionFormat = 'full' }
+}
 
 // written into the JAR, so that a test can tell whether the finished JAR still belongs to this source
 def source = java.security.MessageDigest.getInstance('SHA-256')

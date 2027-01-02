@@ -64,6 +64,11 @@ final class Api {
 		mc.gameMode.handleInventoryMouseClick(menu, slot, 0, ClickType.PICKUP, mc.player);
 	}
 
+	/** Right click on a place: puts down one piece of what is held. */
+	static void one(Minecraft mc, int menu, int slot) {
+		mc.gameMode.handleInventoryMouseClick(menu, slot, 1, ClickType.PICKUP, mc.player);
+	}
+
 	/** May the player give commands such as /setblock? */
 	static boolean commands(Minecraft mc) {
 		return mc.player.hasPermissions(2);
@@ -139,12 +144,12 @@ final class Api {
 		Ver.open(mc, world);
 	}
 
-	/** All crafting recipes the player knows. */
+	/** All crafting recipes. */
 	static List<Craft.Recipe> crafting(Minecraft mc) {
 		return Ver.recipes(mc, RecipeType.CRAFTING);
 	}
 
-	/** All furnace recipes the player knows. */
+	/** All furnace recipes. */
 	static List<Craft.Recipe> smelting(Minecraft mc) {
 		return Ver.recipes(mc, RecipeType.SMELTING);
 	}

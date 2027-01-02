@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -87,7 +88,6 @@ final class Jobs {
 			case "respawn": return respawn();
 			default: break;
 		}
-		if (!g.me().isAlive()) throw new Game.Trouble("Die Figur ist gestorben. Mit respawn geht es am Startpunkt weiter, die Sachen liegen dort, wo sie gestorben ist.");
 		if (g.me().containerMenu != g.me().inventoryMenu) g.closeMenu();
 		return switch (what) {
 			case "look" -> look();
@@ -360,7 +360,8 @@ final class Jobs {
 			for (Craft.Job j : p.jobs) {
 				for (int i = 0; i < j.times(); i++) {
 					var menu = g.me().containerMenu;
-					g.turn.run(() -> Api.lay(g.mc, menu.containerId, j.recipe().id()));
+					if (j.recipe().id() != null) g.turn.run(() -> Api.lay(g.mc, menu.containerId, j.recipe().id()));
+					else byHand(j.recipe());
 					for (int k = 0; k < 30 && !made(j.recipe().makes()); k++) g.turn.next();
 					if (!made(j.recipe().makes())) throw new Game.Trouble("Beim Craften von " + j.recipe().makes() + " kam nichts heraus.");
 					g.turn.run(() -> Api.shift(g.mc, menu.containerId, 0));
@@ -371,6 +372,26 @@ final class Jobs {
 			}
 		} finally {
 			if (g.mc.player != null && g.me().containerMenu != g.me().inventoryMenu) g.closeMenu();
+		}
+	}
+
+	/** Lays out a recipe that the player's book does not know yet: takes a stack, puts one piece down, puts the rest back. */
+	private void byHand(Craft.Recipe r) {
+		var menu = g.me().containerMenu;
+		int side = menu == g.me().inventoryMenu ? 2 : 3;
+		for (int i = 0; i < r.spots().length; i++) {
+			if (r.spots()[i] < 0) continue;
+			List<String> fits = r.needs().get(r.spots()[i]);
+			int to = 1 + i / r.wide() * side + i % r.wide(), from = -1;
+			for (var s : menu.slots) if (from < 0 && g.mine(s) && !s.getItem().isEmpty() && fits.contains(Api.id(s.getItem().getItem()))) from = s.index;
+			if (from < 0) throw new Game.Trouble("Für " + r.makes() + " fehlt noch " + Craft.word(fits) + ".");
+			int at = from;
+			g.turn.run(() -> {
+				Api.pick(g.mc, menu.containerId, at);
+				Api.one(g.mc, menu.containerId, to);
+				Api.pick(g.mc, menu.containerId, at);
+			});
+			g.turn.next();
 		}
 	}
 
@@ -454,6 +475,9 @@ final class Jobs {
 	private record Block(BlockPos p, String id, Map<String, String> how, String full) {
 	}
 
+	/** These need something to hold on to and come last. */
+	private static final Pattern HANGS = Pattern.compile("torch$|_door$|_bed$|_button$|^lever$|_sign$|^ladder$|_carpet$|_pressure_plate$|rail$|lantern$|^vine$|^redstone_wire$|^repeater$|^comparator$|_sapling$|^flower_pot$|^potted_|^(dandelion|poppy|cornflower|allium|azure_bluet|oxeye_daisy|lily_of_the_valley|blue_orchid|sunflower|lilac|rose_bush|peony|short_grass|fern|tall_grass|large_fern)$|_tulip$|_banner$|^bell$");
+
 	private Block block(BlockPos p, String full) {
 		int i = full.indexOf('[');
 		String id = Names.tidy(i < 0 ? full : full.substring(0, i));
@@ -473,10 +497,11 @@ final class Jobs {
 			plan.put(p, block(p, b.get(3).getAsString()));
 		}
 		List<Block> todo = new ArrayList<>(plan.values());
-		todo.sort(Comparator.<Block>comparingInt(b -> b.p.getY()).thenComparingInt(b -> b.id.equals("air") ? 0 : 1));
+		todo.sort(Comparator.<Block>comparingInt(b -> HANGS.matcher(b.id).find() ? 1 : 0).thenComparingInt(b -> b.p.getY()).thenComparingInt(b -> b.id.equals("air") ? 0 : 1));
 		if (g.creative() && Api.commands(g.mc)) return command(todo);
 		todo.removeIf(b -> g.id(b.p).equals(b.id) || "upper".equals(b.how.get("half")) || "head".equals(b.how.get("part"))); // doors and beds come as one piece
 		if (todo.isEmpty()) return "Das steht dort schon.";
+		for (Block b : plan.values()) if (!b.id.equals("air") && g.id(b.p).equals(b.id)) g.keep.add(b.p);
 		Map<String, Integer> lack = new LinkedHashMap<>();
 		for (Block b : todo) if (!b.id.equals("air")) lack.merge(item(b.id), 1, Integer::sum);
 		if (!g.creative()) {
@@ -496,6 +521,7 @@ final class Jobs {
 			}
 			if (one(b, plan)) {
 				done++;
+				if (!b.id.equals("air")) g.keep.add(b.p);
 				if (done % 10 == 0) say.accept(done + " von " + all + " Blöcken gesetzt");
 			} else later.add(b);
 			if (todo.isEmpty() && !later.isEmpty()) {
@@ -574,11 +600,16 @@ final class Jobs {
 	}
 
 	private String command(List<Block> l) {
+		// rows of the same block in one command: fewer lines in the chat, and much faster
+		l.sort(Comparator.<Block>comparingInt(b -> HANGS.matcher(b.id).find() ? 1 : 0).thenComparingInt(b -> b.p.getY()).thenComparingInt(b -> b.id.equals("air") ? 0 : 1).thenComparingInt(b -> b.p.getZ()).thenComparingInt(b -> b.p.getX()));
 		int n = 0;
-		for (Block b : l) {
-			g.turn.run(() -> g.mc.getConnection().sendCommand("setblock " + where(b.p) + " minecraft:" + b.full));
-			if (++n % 24 == 0) g.turn.next();
-			if (n % 480 == 0) say.accept(n + " von " + l.size() + " Blöcken gesetzt");
+		for (int i = 0, k; i < l.size(); i = k) {
+			Block b = l.get(i);
+			for (k = i + 1; k < l.size() && l.get(k).full.equals(b.full) && l.get(k).p.equals(b.p.offset(k - i, 0, 0)); k++) ;
+			String c = k - i == 1 ? "setblock " + where(b.p) + " minecraft:" + b.full : "fill " + where(b.p) + " " + where(l.get(k - 1).p) + " minecraft:" + b.full;
+			g.turn.run(() -> g.mc.getConnection().sendCommand(c));
+			if (++n % 12 == 0) g.turn.next();
+			if (n % 240 == 0) say.accept(k + " von " + l.size() + " Blöcken gesetzt");
 		}
 		g.wait(20);
 		int there = 0;
@@ -783,8 +814,9 @@ final class Jobs {
 	}
 
 	private String respawn() {
-		if (g.me().isAlive()) return "Die Figur lebt.";
-		g.turn.run(() -> g.me().respawn());
+		if (g.mc.player == null) throw new Game.Trouble("Es ist gerade keine Welt offen.");
+		if (g.mc.player.isAlive()) return "Die Figur lebt.";
+		g.turn.run(() -> g.mc.player.respawn());
 		for (int i = 0; i < 100 && (g.mc.player == null || !g.mc.player.isAlive()); i++) g.turn.next();
 		g.wait(20);
 		return "Die Figur ist wieder da, bei " + where(g.me().blockPosition()) + ".";

@@ -2,6 +2,7 @@ package soul.spieler;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
@@ -17,12 +18,17 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.minecraft.world.item.crafting.display.FurnaceRecipeDisplay;
 import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
 import net.minecraft.world.item.crafting.display.RecipeDisplayId;
@@ -74,6 +80,11 @@ final class Api {
 	/** Left click on a place: takes what is there, or puts down what is held. */
 	static void pick(Minecraft mc, int menu, int slot) {
 		mc.gameMode.handleContainerInput(menu, slot, 0, ContainerInput.PICKUP, mc.player);
+	}
+
+	/** Right click on a place: puts down one piece of what is held. */
+	static void one(Minecraft mc, int menu, int slot) {
+		mc.gameMode.handleContainerInput(menu, slot, 1, ContainerInput.PICKUP, mc.player);
 	}
 
 	/** May the player give commands such as /setblock? */
@@ -151,7 +162,7 @@ final class Api {
 		mc.createWorldOpenFlows().openWorld(world, () -> { });
 	}
 
-	/** All crafting recipes the player knows. */
+	/** All crafting recipes: the ones the player knows, and in an own world also the others. */
 	static List<Craft.Recipe> crafting(Minecraft mc) {
 		List<Craft.Recipe> out = new ArrayList<>();
 		var ctx = SlotDisplayContext.fromLevel(mc.level);
@@ -162,18 +173,34 @@ final class Api {
 			else continue;
 			add(out, e, ctx, big);
 		}
+		return mc.getSingleplayerServer() == null ? out : Craft.Recipe.join(out, every(mc.getSingleplayerServer().getRecipeManager().getRecipes(), false, ctx));
+	}
+
+	/** The recipes of the game itself, for the crafting table or for the furnace. */
+	static List<Craft.Recipe> every(Collection<RecipeHolder<?>> all, boolean oven, ContextMap ctx) {
+		List<Craft.Recipe> out = new ArrayList<>();
+		for (RecipeHolder<?> h : all) {
+			var r = h.value();
+			if (!(oven ? r instanceof SmeltingRecipe : r instanceof CraftingRecipe) || r.placementInfo().isImpossibleToPlace() || r.display().isEmpty()) continue;
+			ItemStack made = r.display().get(0).result().resolveForFirstStack(ctx);
+			List<List<String>> needs = new ArrayList<>();
+			for (Ingredient i : r.placementInfo().ingredients()) needs.add(i.items().map(x -> id(x.value())).collect(Collectors.toList()));
+			if (made.isEmpty() || needs.isEmpty()) continue;
+			boolean big = r instanceof ShapedRecipe s ? s.getWidth() > 2 || s.getHeight() > 2 : needs.size() > 4;
+			out.add(new Craft.Recipe(null, id(made.getItem()), made.getCount(), needs, big, r instanceof ShapedRecipe s ? s.getWidth() : big ? 3 : 2, r.placementInfo().slotsToIngredientIndex().toIntArray()));
+		}
 		return out;
 	}
 
-	/** All furnace recipes the player knows. */
+	/** All furnace recipes, as above. */
 	static List<Craft.Recipe> smelting(Minecraft mc) {
 		List<Craft.Recipe> out = new ArrayList<>();
 		var ctx = SlotDisplayContext.fromLevel(mc.level);
 		for (RecipeCollection c : mc.player.getRecipeBook().getCollections()) for (RecipeDisplayEntry e : c.getRecipes()) if (e.display() instanceof FurnaceRecipeDisplay) add(out, e, ctx, false);
-		return out;
+		return mc.getSingleplayerServer() == null ? out : Craft.Recipe.join(out, every(mc.getSingleplayerServer().getRecipeManager().getRecipes(), true, ctx));
 	}
 
-	private static void add(List<Craft.Recipe> out, RecipeDisplayEntry e, net.minecraft.util.context.ContextMap ctx, boolean big) {
+	private static void add(List<Craft.Recipe> out, RecipeDisplayEntry e, ContextMap ctx, boolean big) {
 		List<ItemStack> made = e.resultItems(ctx);
 		if (made.isEmpty() || e.craftingRequirements().isEmpty()) return;
 		List<List<String>> needs = new ArrayList<>();

@@ -48,7 +48,7 @@ final class Fight {
 					g.mc.gameMode.attack(g.me(), e);
 					Api.swing(g.me());
 				});
-				g.keys().keyUp.setDown(e.distanceTo(g.me()) > 2.4);
+				Game.press(g.keys().keyUp, e.distanceTo(g.me()) > 2.4);
 				g.turn.next();
 			}
 		} finally {
@@ -69,10 +69,10 @@ final class Fight {
 			g.take(i);
 			g.look(g.me().getYRot(), -80);
 			g.turn.next();
-			g.keys().keyUse.setDown(true);
+			Game.press(g.keys().keyUse, true);
 			g.turn.run(() -> g.mc.gameMode.useItem(g.me(), net.minecraft.world.InteractionHand.MAIN_HAND));
 			for (int k = 0; k < 45 && g.me().getFoodData().getFoodLevel() == level; k++) g.turn.next();
-			g.keys().keyUse.setDown(false);
+			Game.press(g.keys().keyUse, false);
 			g.turn.next();
 			return g.me().getFoodData().getFoodLevel() > level ? id : null;
 		}

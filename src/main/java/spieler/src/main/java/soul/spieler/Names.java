@@ -62,9 +62,27 @@ final class Names {
 	}
 
 	private static String like(String id, Set<String> all) {
-		List<String> l = new ArrayList<>();
-		for (String part : id.split("_")) if (part.length() > 2) for (String n : all) if (n.contains(part) && !l.contains(n) && l.size() < 8) l.add(n);
+		List<String> l = new ArrayList<>(all);
+		l.removeIf(n -> differ(id, n) > Math.max(2, id.length() / 3) && !(id.length() > 3 && n.contains(id)));
+		l.sort(java.util.Comparator.comparingInt((String n) -> differ(id, n)).thenComparing(n -> n));
+		if (l.size() > 6) l = l.subList(0, 6);
 		return l.isEmpty() ? " Nimm den englischen Namen, zum Beispiel oak_log." : " Ähnlich heißen: " + String.join(", ", l) + ".";
+	}
+
+	/** How many letters have to be changed to turn one word into the other. */
+	private static int differ(String a, String b) {
+		int[] row = new int[b.length() + 1];
+		for (int j = 0; j < row.length; j++) row[j] = j;
+		for (int i = 1; i <= a.length(); i++) {
+			int old = row[0];
+			row[0] = i;
+			for (int j = 1; j < row.length; j++) {
+				int now = Math.min(Math.min(row[j], row[j - 1]) + 1, old + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+				old = row[j];
+				row[j] = now;
+			}
+		}
+		return row[b.length()];
 	}
 
 	static Set<String> items(String word) {

@@ -126,7 +126,7 @@ public final class Spieler implements ClientModInitializer {
 				}).run(what));
 			} catch (Game.Trouble | Turn.Stopped e) {
 				answer.say("done", false, e.getMessage());
-			} catch (RuntimeException e) {
+			} catch (Throwable e) {
 				answer.say("done", false, mc.level == null ? "Die Welt wurde verlassen." : "Im Spiel ging etwas schief: " + e);
 			} finally {
 				g.free();

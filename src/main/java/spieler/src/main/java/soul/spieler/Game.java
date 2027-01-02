@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
@@ -52,6 +53,8 @@ final class Game {
 	final Turn turn;
 	/** Blocks Soul has put down as a help: they may be dug away again, and are at the end of a building job. */
 	final Set<BlockPos> own = new HashSet<>();
+	/** What belongs to the building: no way leads through it. */
+	final Set<BlockPos> keep = new HashSet<>();
 
 	Game(Turn turn) {
 		this.turn = turn;
@@ -59,6 +62,7 @@ final class Game {
 
 	LocalPlayer me() {
 		if (mc.player == null || mc.level == null) throw new Trouble("Es ist gerade keine Welt offen.");
+		if (!mc.player.isAlive()) throw new Trouble("Die Figur ist gestorben. Mit respawn geht es am Startpunkt weiter, die Sachen liegen dort, wo sie gestorben ist.");
 		return mc.player;
 	}
 
@@ -66,8 +70,15 @@ final class Game {
 		return mc.options;
 	}
 
+	/** Holds a key down or lets it go. Who has sneaking set to switch on and off has a key that changes with every press. */
+	static void press(KeyMapping k, boolean down) {
+		if (k.isDown() == down) return;
+		k.setDown(down);
+		if (k.isDown() != down) k.setDown(true);
+	}
+
 	void free() {
-		for (var k : List.of(keys().keyUp, keys().keyDown, keys().keyLeft, keys().keyRight, keys().keyJump, keys().keyShift, keys().keySprint, keys().keyUse)) k.setDown(false);
+		for (var k : List.of(keys().keyUp, keys().keyDown, keys().keyLeft, keys().keyRight, keys().keyJump, keys().keyShift, keys().keySprint, keys().keyUse)) press(k, false);
 	}
 
 	// ---- what is there
@@ -128,7 +139,7 @@ final class Game {
 		public double dig(int x, int y, int z) {
 			BlockPos p = new BlockPos(x, y, z);
 			BlockState s = at(p);
-			if (s.getDestroySpeed(mc.level, p) < 0 || !natural(Api.id(s.getBlock())) && !own.contains(p)) return -1;
+			if (keep.contains(p) || s.getDestroySpeed(mc.level, p) < 0 || !natural(Api.id(s.getBlock())) && !own.contains(p)) return -1;
 			for (Direction d : Direction.values()) if (d != Direction.DOWN && !at(p.relative(d)).getFluidState().isEmpty()) return -1;
 			return creative() ? 6 : ticks(s, p);
 		}
@@ -310,16 +321,16 @@ final class Game {
 			int y = (int) Math.floor(p.getY() + 0.5);
 			boolean wet = p.isInWater(), climbs = p.onClimbable(), close = far < (then == null || then.put != null || !then.dig.isEmpty() ? 0.2 : 0.42);
 			if (close && (y == s.y && (p.onGround() || wet || climbs) || wet && Math.abs(p.getY() - s.y) < 0.9)) {
-				keys().keyJump.setDown(false);
+				press(keys().keyJump, false);
 				return true;
 			}
 			if (p.isInLava()) throw new Trouble("Die Figur steht in Lava!");
 			if (p.getY() < s.y - 4.5 && !wet) return false;
 			if (far > 0.05) look((float) Math.toDegrees(Math.atan2(-dx, dz)), 15);
-			keys().keyUp.setDown(far > 0.12);
-			keys().keySprint.setDown(flat && !wet);
-			keys().keyJump.setDown(wet && p.getY() < s.y + 0.3 || climbs && p.getY() < s.y || s.up && p.onGround() && p.getY() < s.y - 0.55 && (far < 1.15 || p.horizontalCollision) || n > 25 && n % 12 == 0 && p.horizontalCollision && p.onGround());
-			keys().keyShift.setDown((wet || climbs) && p.getY() > s.y + 0.6 && far < 0.5);
+			press(keys().keyUp, far > 0.12);
+			press(keys().keySprint, flat && !wet);
+			press(keys().keyJump, wet && p.getY() < s.y + 0.3 || climbs && p.getY() < s.y || s.up && p.onGround() && p.getY() < s.y - 0.55 && (far < 1.15 || p.horizontalCollision) || n > 25 && n % 12 == 0 && p.horizontalCollision && p.onGround());
+			press(keys().keyShift, (wet || climbs) && p.getY() > s.y + 0.6 && far < 0.5);
 			turn.next();
 		}
 		return false;
@@ -336,17 +347,17 @@ final class Game {
 		double x = p.getX() + 0.5, z = p.getZ() + 0.5;
 		for (int i = 0; i < 30 && Math.hypot(x - me().getX(), z - me().getZ()) > 0.22; i++) {
 			look((float) Math.toDegrees(Math.atan2(me().getX() - x, z - me().getZ())), 60);
-			keys().keyUp.setDown(true);
-			keys().keyShift.setDown(true);
+			press(keys().keyUp, true);
+			press(keys().keyShift, true);
 			turn.next();
 		}
 		still();
 		for (int i = 0; i < 20 && !me().onGround(); i++) turn.next();
 		double from = me().getY();
 		look(me().getYRot(), 90);
-		keys().keyJump.setDown(true);
+		press(keys().keyJump, true);
 		for (int i = 0; i < 12 && me().getY() < from + 1.05; i++) turn.next();
-		keys().keyJump.setDown(false);
+		press(keys().keyJump, false);
 		if (me().getY() < from + 1) return false;
 		click(p.below(), Direction.UP, 0.5);
 		own.add(p);
@@ -472,7 +483,7 @@ final class Game {
 
 	/** Right click on a block, as with a door, a lever or a chest. */
 	void use(BlockPos p) {
-		keys().keyShift.setDown(false);
+		press(keys().keyShift, false);
 		look(Vec3.atCenterOf(p));
 		turn.next();
 		click(p, side(p), 0.5);
@@ -511,7 +522,7 @@ final class Game {
 		if (on == null) return false;
 		BlockPos n = p.relative(on);
 		boolean opens = at(n).getMenuProvider(mc.level, n) != null || door(id(n)) || id(n).endsWith("_trapdoor") || id(n).endsWith("_bed") || id(n).endsWith("_button") || id(n).equals("lever") || id(n).equals("crafting_table");
-		keys().keyShift.setDown(opens);
+		press(keys().keyShift, opens);
 		look(Vec3.atCenterOf(n).add(on.getOpposite().getStepX() * 0.5, on.getOpposite().getStepY() * 0.5, on.getOpposite().getStepZ() * 0.5));
 		if (wish != null && wish.getAxis() != Direction.Axis.Y) {
 			boolean same = held.endsWith("_stairs") || held.endsWith("_door") || held.endsWith("_bed") || held.endsWith("_fence_gate") || held.endsWith("campfire");
@@ -520,7 +531,7 @@ final class Game {
 		wait(2);
 		click(n, on.getOpposite(), top ? 0.9 : 0.3);
 		for (int i = 0; i < 6 && at(p).canBeReplaced(); i++) turn.next();
-		keys().keyShift.setDown(false);
+		press(keys().keyShift, false);
 		return !at(p).canBeReplaced();
 	}
 
@@ -588,7 +599,7 @@ final class Game {
 			if (!walk(Way.at(b.getX(), b.getY(), b.getZ(), 1.2), true)) miss++;
 			else {
 				look(e.position());
-				keys().keyUp.setDown(true);
+				press(keys().keyUp, true);
 				for (int k = 0; k < 14 && e.isAlive(); k++) turn.next();
 				free();
 				if (e.isAlive()) miss++;
