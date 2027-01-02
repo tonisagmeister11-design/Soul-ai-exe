@@ -162,7 +162,8 @@ class Agent {
 function inputPreview(p, snap) {
   const out = {};
   if (typeof snap.path === 'string') out.path = snap.path;
-  for (const field of ['content', 'new_text', 'svg', 'script', 'code', 'command']) {
+  if (typeof snap.action === 'string') out.action = snap.action;
+  for (const field of ['content', 'new_text', 'svg', 'script', 'code', 'plan', 'command']) {
     if (typeof snap[field] !== 'string') continue;
     const prev = p.lastLen[field] || 0;
     if (snap[field].length >= prev) { out[field + 'Delta'] = snap[field].slice(prev); out[field + 'Offset'] = prev; } else { out[field + 'Delta'] = snap[field]; out[field + 'Offset'] = 0; }

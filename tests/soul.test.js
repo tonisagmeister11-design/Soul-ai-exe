@@ -184,6 +184,14 @@ function loopOpts(url, extra = {}) {
   const { p, dir } = perms({ permissions: P.ACCESS.standard }, async () => true), events = [], sink = new Proxy({}, { get: (_t, k) => (...a) => { events.push([k, ...a]); } });
   return { dir, events, o: { endpoint: async () => ({ url, key: 'k', ctx: 32768 }), registry: buildRegistry(), conv: { system: 's', messages: [{ role: 'user', content: 'los' }], packs: new Set(['code']) }, params: { thinking: 'off' }, signal: new AbortController().signal, sink, makeCtx: ({ conv, signal, progress }) => ({ perms: p, conv, signal, progress, projects: { active: () => ({ path: dir }) }, recordChange() {}, store: { get: () => ({ workspaceDir: dir }) } }), ...extra } };
 }
+test('loop: a call that can only fail is stopped while it is being written, and the brain learns why', async () => {
+  const seen = []; let cut = 0; const { s, url } = await listen(async (q, r) => {
+    let b = ''; for await (const c of q) b += c; if (q.url === '/slots') return r.end('[]'); seen.push(JSON.parse(b)); r.writeHead(200, { 'content-type': 'text/event-stream' }); const ev = (d, f) => r.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: d, finish_reason: f || null }] }) + '\n\n');
+    if (seen.length > 1) { ev({ content: 'Ich versuche es anders.' }, 'stop'); return r.end('data: [DONE]\n\n'); } ev({ content: 'Ich baue.' }); ev({ tool_calls: [{ index: 0, id: 'k1', function: { name: 'minecraft_play', arguments: '{"action":"build","plan":"' } }] });
+    const t = setInterval(() => ev({ tool_calls: [{ index: 0, function: { arguments: 'ein Haus mit Dach\\n' } }] }), 40); r.on('close', () => { clearInterval(t); cut++; }); // never ends by itself
+  });
+  const { o } = loopOpts(url); assert.equal(await runLoop(o), 'Ich versuche es anders.'); s.close(); s.closeAllConnections(); assert.equal(cut, 1); const m = seen[1].messages; const call = m.find((x) => x.tool_calls), res = m.find((x) => x.role === 'tool'); assert.equal(call.content, 'Ich baue.'); assert.match(JSON.parse(call.tool_calls[0].function.arguments).plan, /^ein Haus mit Dach\n/); assert.match(res.content, /beginnt nicht mit fill oder setblock/);
+});
 test('loop: writes a real file, reports errors back to the model, checks itself, stops', async () => {
   const { s, url, seen } = await script([{ calls: [['write_file', { path: 'a.txt', content: 'Hallo Welt' }], ['read_file', { path: 'fehlt.txt' }]] }, { calls: [['edit_file', { path: 'a.txt', old_text: 'Welt', new_text: 'Soul' }]] }, { text: 'Fertig, die Datei steht.' }, { text: 'OK' }]);
   const { o, dir, events } = loopOpts(url, { selfCheck: true }); const text = await runLoop(o); s.close();

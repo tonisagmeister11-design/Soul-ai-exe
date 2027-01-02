@@ -58,7 +58,7 @@ async function turn(endpoint, body, { signal, on = {} } = {}) {
   }
   const out = { text: '', reasoning: '', toolCalls: [], finish: null, usage: null, timings: null };
   const last = new Map();
-  for await (const ev of sse(res)) {
+  try { for await (const ev of sse(res)) {
     if (ev.error) throw new EngineError(ev.error.message || 'Fehler im Modell', ev.error.code, ev.error.type);
     if (ev.usage) out.usage = ev.usage;
     if (ev.timings) out.timings = ev.timings;
@@ -78,7 +78,7 @@ async function turn(endpoint, body, { signal, on = {} } = {}) {
       }
     }
     if (c.finish_reason) out.finish = c.finish_reason;
-  }
+  } } catch (e) { e.partial = out; throw e; } // what has come so far
   out.toolCalls = out.toolCalls.filter(Boolean);
   return out;
 }

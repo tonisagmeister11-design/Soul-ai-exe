@@ -28,7 +28,10 @@ test('play: a building plan becomes single blocks, later lines win', () => {
   const p = plan.expand('fill 0 0 0 6 0 6 oak_planks\n/fill 0 1 0 6 4 6 minecraft:oak_log hollow\n```\n2. setblock 3,1,0 oak_door[facing=south]  # Tür\nsetblock 2 2 0 glass_pane'), at = (x, y, z) => (p.blocks.find((b) => b[0] === x && b[1] === y && b[2] === z) || [])[3];
   assert.deepEqual([at(0, 0, 0), at(0, 2, 0), at(3, 2, 3), at(3, 1, 0), at(3, 2, 0), at(2, 2, 0)], ['oak_planks', 'oak_log', 'air', 'oak_door[facing=south]', 'oak_door[facing=south,half=upper]', 'glass_pane']); assert.deepEqual(p.box, [[0, 6], [0, 4], [0, 6]]); assert.equal(new Map(plan.needs(p.blocks)).get('oak_door'), 1);
   const w = plan.expand('fill 0 0 0 4 2 4 stone walls'); assert.equal(w.blocks.length, 16 * 3); assert.deepEqual(plan.spot({ x: 100, y: 64, z: 200, facing: 'north' }, p.box), [97, 63, 191]); assert.deepEqual(plan.spot({ x: 100, y: 64, z: 200, facing: 'west' }, p.box), [91, 63, 197]);
-  for (const bad of ['', 'ein schönes Haus', 'setblock 1 2 stone', 'fill 100 64 300 110 70 310 stone', 'fill 0 0 0 5 5 5 stone rund', 'fill 0 0 0 3 3 3']) assert.throws(() => plan.expand(bad), /fill 0 0 0 6 0 6 oak_planks/);
+  for (const bad of ['', 'ein schönes Haus', 'setblock 1 2 stone', 'fill 100 64 300 110 70 310 stone', 'fill 0 0 0 5 5 5 stone rund', 'fill 0 0 0 3 3 3']) assert.throws(() => plan.expand(bad), /fill 2 0 1 7 0 5 stone_bricks/);
+  // seen with a small brain: numbers in front, the word block, the mode in brackets, and the same line without end
+  assert.deepEqual(plan.expand('0 0 1 fill 3 2 4 block oak_planks[hollow]').box, [[0, 3], [0, 2], [1, 4]]); const many = Array.from({ length: 40 }, (_, i) => `fill 0 0 0 ${8 + i} 3 8 oak_planks hollow`).join('\n'); assert.throws(() => plan.expand(many), /im Kreis/);
+  assert.equal(plan.stuck(many), true); assert.equal(plan.stuck('Haus\nDach\nTür\n'), true); assert.equal(plan.stuck('Haus\nfill 0 0 0 1 1 1 stone\nDach\nfill 0'), false); assert.equal(plan.stuck(Array.from({ length: 40 }, (_, i) => `setblock ${i} 1 0 glass_pane`).join('\n')), false);
 });
 
 test('play: a number in the name counts as the amount', () => {

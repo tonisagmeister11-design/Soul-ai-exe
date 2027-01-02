@@ -79,17 +79,18 @@ async function runLoop(o) {
       ...sampling(ep, o.params.temperature, o.params.exact), max_tokens: maxOut, cache_prompt: true, ...thinkingParams(ep, o.params.thinking, Math.min(think, Math.floor(maxOut * 0.7))),
     };
     if (force) { body.tool_choice = { type: 'function', function: { name: force } }; force = ''; } // for this one step
-    let r;
+    let r, early = null; const halt = new AbortController();
     try {
-      r = await chat(ep, body, { signal, on: {
+      r = await chat(ep, body, { signal: AbortSignal.any([signal, halt.signal]), on: {
         progress: (p) => sink.progress(p), reasoning: (d) => sink.reasoning(msgId, d), text: (d) => sink.text(msgId, d),
-        toolStart: (t) => sink.toolPending(msgId, t), toolInput: (t) => sink.toolInput(msgId, t),
+        toolStart: (t) => sink.toolPending(msgId, t), toolInput: (t) => { sink.toolInput(msgId, t); const k = registry.get(t.name); if (!early && k && k.peek && k.peek(t.input)) { early = t; halt.abort(); } }, // what can only fail is not written to the end: on a slow PC that takes a quarter of an hour
       } });
     } catch (e) {
       if (signal.aborted) throw new Cancelled();
+      if (early && e.partial) { const p = e.partial; r = { ...p, finish: 'tool_calls', usage: p.usage || { prompt_tokens: conv.lastContextTokens || 0 }, toolCalls: p.toolCalls.filter(Boolean).map((c) => (c.id === early.id ? { ...c, args: JSON.stringify(early.input) } : c)) }; } else {
       if (e instanceof EngineError && /context|exceed/i.test(e.message) && nudges++ < 3) { H.trimOld(conv.messages, { keep: 2, maxChars: 400, keepImages: 0 }); await summarize(o, ep, Math.floor(budget * 0.3)); sink.discard(msgId); continue; }
       if (!(e instanceof EngineError) && nudges++ < 3) { sink.notice('warn', 'Verbindung zum Gehirn unterbrochen, ich versuche es erneut …'); sink.discard(msgId); await new Promise((res) => setTimeout(res, 1500)); if (o.restart) await o.restart(); continue; }
-      throw e;
+      throw e; }
     }
     account(o, conv, r);
     const calls = r.toolCalls.map((c) => { let input = null; try { input = JSON.parse(c.args || '{}'); } catch {} return { id: c.id, name: c.name, input, raw: c.args }; }).filter((c, i, l) => { const t = registry.get(c.name); return !(t && t.acts === false && l.findIndex((x) => x.name === c.name && x.raw === c.raw) < i); }); // small brains ask for the same mail seven times at once
