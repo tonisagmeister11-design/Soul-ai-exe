@@ -1,7 +1,7 @@
 {
   "name": "soul",
   "productName": "Soul",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "Soul: persönlicher KI-Assistent, der vollständig auf diesem PC läuft",
   "main": "src/main/main.js",
   "author": "Soul",

@@ -1,10 +1,18 @@
-## Soul 1.2.6
+## Soul 1.2.7
 
 Soul läuft jetzt **vollständig auf deinem PC**. Kein Konto, kein API-Key, keine Kosten.
 
-**Download:** `Soul-1.2.6-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
+**Download:** `Soul-1.2.7-Setup.exe` unten bei „Assets“. Der Installer ist nicht signiert, bei der Windows-Warnung: *Weitere Informationen → Trotzdem ausführen*. Die alte Version wird ersetzt, Gespräche und Erinnerungen bleiben.
 
 Beim ersten Start lädt Soul einmal ein Gehirn herunter, das zu deinem PC passt (2 bis 38 GB, Soul Max 215 GB, Soul Plus Ultra 594 GB), dazu auf Wunsch die Stimme (0,5 GB). Wie klug und schnell Soul ist, hängt davon ab: Programme bedienen und programmieren klappt ab „Soul Basis“ brauchbar, ohne Grafikkarte dauern größere Aufgaben mehrere Minuten. 3D-Modelle sind mit den kleineren Gehirnen noch einfach, und einzelne Teile können falsch sitzen; Soul vermisst sein Modell und bessert nach, trifft es aber nicht immer.
+
+### Neu in 1.2.7
+- **Soul spielt Minecraft für dich:** „Spiel für mich Minecraft und mach eine Steinspitzhacke“, „Bau mir ein Haus“, „Hol mir 10 Eisen“. Soul steuert deine Figur: laufen, abbauen, craften, schmelzen, bauen, kämpfen, essen, schlafen, Truhen benutzen. Häuser plant das Gehirn selbst, es gibt keine fertigen Vorlagen
+- **So geht es los:** Soul fragt und baut dann die kleine Mod „Soul Spieler“ in dein Fabric-Profil ein. Fabric richtet es bei Bedarf auch ein. Danach startest du das Spiel mit diesem Profil. Läuft mit Minecraft Java 1.20 bis 1.20.1, 1.21 bis 1.21.1 und ab 26.1
+- **Du behältst die Kontrolle:** Sobald du eine Lauftaste drückst, hört Soul auf. Die Mod hört nur auf deinen PC und tut ohne Auftrag nichts. Auf fremden Servern fragt Soul erst, denn manche sperren Spieler, die einen Computer spielen lassen, und dort siehst du jede Nachricht vorher
+- **Noch neu:** Die Mod ist gegen die echten Dateien von fünf Minecraft-Versionen geprüft, aber noch nicht in einem laufenden Spiel. Probiere sie zuerst in einer Testwelt aus
+- **Auf viel mehr Seiten:** Der Soul-Browser bedient jetzt auch eingebettete Fenster, Anmeldefenster, Karten, Zeichenflächen und Browserspiele, lädt Dateien herunter und liest PDFs. Manche Seiten sperren Programme aus, dann sagt Soul das ehrlich
+- **Bilder von Seiten:** „Speichere die Bilder von dieser Seite auf dem Desktop“ oder „Such mir Bilder von Füchsen“
 
 ### Neu in 1.2.6
 - **E-Mails auf Befehl, mit jedem Gehirn:** „Hab ich neue E-Mails?“, „Fasse mir die Mail vom Vermieter zusammen“, „Antworte Anna, dass ich um sieben komme“. Soul liest, sucht, schreibt, antwortet, leitet weiter, hängt Dateien an und speichert Entwürfe

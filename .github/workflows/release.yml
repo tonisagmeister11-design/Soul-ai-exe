@@ -96,7 +96,7 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright-core
           Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v1.2.1/SOUL-AI-Setup-1.2.1.exe" -OutFile old-setup.exe
           $env:SOUL_OLD_SETUP = (Resolve-Path old-setup.exe).Path
-          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/soul-1.2.5/Soul-1.2.5-Setup.exe" -OutFile prev-setup.exe
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/soul-1.2.6/Soul-1.2.6-Setup.exe" -OutFile prev-setup.exe
           $env:SOUL_PREV_SETUP = (Resolve-Path prev-setup.exe).Path
           node tests/integration/windows-app.js
         timeout-minutes: 75
@@ -143,7 +143,7 @@ jobs:
   java:
     if: github.ref != 'refs/heads/main'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -152,3 +152,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Java und Minecraft-Werkzeuge wirklich benutzen
         run: node tests/integration/java.integration.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Mitspieler-Mod gegen die echten Spielklassen bauen
+        run: node scripts/spieler.cjs --check

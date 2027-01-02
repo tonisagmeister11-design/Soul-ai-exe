@@ -1,4 +1,4 @@
-# Soul 1.2.6
+# Soul 1.2.7
 
 Persönlicher KI-Assistent für Windows. Soul läuft **vollständig auf deinem PC**: kein Konto, kein API-Key, keine Kosten pro Nachricht. Nach dem ersten Start funktioniert es auch ohne Internet.
 
@@ -6,7 +6,7 @@ Persönlicher KI-Assistent für Windows. Soul läuft **vollständig auf deinem P
 
 ## Installation
 
-1. `Soul-1.2.6-Setup.exe` ausführen. Admin-Rechte sind nicht nötig. Der Installer ist nicht signiert, deshalb zeigt Windows beim ersten Mal eine Warnung: *Weitere Informationen → Trotzdem ausführen*.
+1. `Soul-1.2.7-Setup.exe` ausführen. Admin-Rechte sind nicht nötig. Der Installer ist nicht signiert, deshalb zeigt Windows beim ersten Mal eine Warnung: *Weitere Informationen → Trotzdem ausführen*.
 2. Soul starten. Es schaut sich deinen PC an und schlägt ein passendes Gehirn vor. Der Download passiert einmal (2 bis 38 GB, je nach Gehirn; Soul Max 215 GB, Soul Plus Ultra 594 GB).
 3. Festlegen, wie viel Soul am PC darf.
 
@@ -38,10 +38,12 @@ Wie klug und schnell Soul ist, hängt vom Gehirn und damit vom PC ab. Soul Mini 
 ## Was Soul kann
 
 - **PC bedienen:** Programme öffnen, Bildschirm ansehen, klicken, tippen, Fenster verwalten, mit der Maus zeichnen („öffne Paint und male …“)
-- **Internet bedienen:** Webseiten in einem eigenen Browser öffnen, suchen, lesen, klicken. Zum Beispiel einen YouTube-Kanal finden und bei mehreren Treffern vergleichen.
+- **Internet bedienen:** Webseiten in einem eigenen Browser öffnen, suchen, lesen, klicken, Dateien herunterladen, PDFs lesen. Zum Beispiel einen YouTube-Kanal finden und bei mehreren Treffern vergleichen. Manche Seiten sperren Programme aus, das sagt Soul dann.
+- **Bilder aus dem Internet:** alle Bilder einer Seite ansehen und speichern, oder nach Bildern suchen
 - **E-Mails:** lesen, suchen, zusammenfassen, schreiben und beantworten, auf deinen Befehl und mit jedem Gehirn. Das Postfach verbindest du links unter „E-Mail“ (IMAP und SMTP). Bei Gmail, iCloud, Yahoo und AOL brauchst du dafür ein App-Passwort, bei GMX und WEB.DE musst du den Zugriff erst erlauben. Outlook und Hotmail lassen nur die Anmeldung im Browser zu, dort bedient Soul die Webseite. Vor dem Senden siehst du jede E-Mail und kannst sie ändern.
 - **Programmieren:** Projekte anlegen, Code schreiben, testen, Fehler suchen, Git. Es gibt keine fertigen Vorlagen, Soul schreibt jeden Code selbst. Dafür gibt es eine eigene Umgebung: [Soul Code](#soul-code)
 - **Java und Minecraft-Mods:** Programme, Fabric- und NeoForge-Mods und Paper-Plugins, siehe [unten](#java-und-minecraft)
+- **Minecraft spielen:** Soul steuert deine Figur und baut nach eigenen Plänen, siehe [unten](#minecraft-spielen)
 - **Programme bauen:** Java, Kotlin, Python, C#, C/C++, Rust, Go, Zig, Nim, Swift, Lua, Ruby, JavaScript, TypeScript und mehr. Fehlende Compiler installiert Soul nach Rückfrage. EXE-Dateien lassen sich mit UPX verkleinern.
 - **3D:** Modelle per Code bauen und als GLB, OBJ oder STL exportieren, auf Wunsch mit Blender. Mit Mini, Basis und Plus bleiben die Modelle einfach, und Teile können falsch sitzen
 - **Agenten:** mehrere Helfer arbeiten gleichzeitig im Hintergrund, auch nach Zeitplan
@@ -77,6 +79,16 @@ Soul richtet Java (Eclipse Temurin) und Gradle selbst ein und fragt vorher. Welc
 - **Texturen** malt Soul als Pixelbild.
 
 Vorgefertigt ist nur das Gerüst des Projekts. Was die Mod tut, programmiert Soul selbst, und das gelingt umso besser, je größer das Gehirn ist.
+
+## Minecraft spielen
+
+„Spiel für mich Minecraft und mach eine Steinspitzhacke“ oder „Bau mir ein kleines Haus“: Soul steuert deine Figur, schaut sich um, läuft, baut ab, craftet, schmilzt, baut, kämpft, isst und schläft. Was als Nächstes zu tun ist und wie ein Haus aussieht, überlegt sich das Gehirn selbst.
+
+- **Voraussetzung:** Minecraft Java 1.20 bis 1.20.1, 1.21 bis 1.21.1 oder ab 26.1. Soul baut nach Rückfrage die kleine Mod „Soul Spieler“ in dein Fabric-Profil ein und richtet Fabric ein, wenn es fehlt. Ihr Quelltext liegt in [`src/main/java/spieler`](src/main/java/spieler).
+- **Anhalten:** Eine Lauftaste drücken, Abbrechen in Soul oder Not-Aus. Die Figur bleibt sofort stehen.
+- **Nur auf deinem PC:** Die Mod nimmt nur Aufträge von diesem PC an, mit einem Schlüssel, der bei jedem Spielstart neu ist.
+- **Fremde Server:** Viele verbieten automatisches Spielen. Soul fragt deshalb vorher, und jede Nachricht im Chat zeigt es dir erst.
+- **Stand:** geprüft gegen die echten Dateien von 1.20.1, 1.21.1, 26.1, 26.2 und 26.4.1, aber noch nicht in einem laufenden Spiel. Erst in einer Testwelt ausprobieren.
 
 ## Sicherheit
 
