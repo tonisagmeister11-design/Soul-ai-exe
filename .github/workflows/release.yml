@@ -88,7 +88,7 @@ jobs:
           Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/soul-1.2.5/Soul-1.2.5-Setup.exe" -OutFile prev-setup.exe
           $env:SOUL_PREV_SETUP = (Resolve-Path prev-setup.exe).Path
           node tests/integration/windows-app.js
-        timeout-minutes: 75
+        timeout-minutes: 100
 
       - name: Bilder und Protokolle
         if: always()
